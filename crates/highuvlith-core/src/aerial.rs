@@ -337,8 +337,10 @@ const SOCS_WORKSPACE_BYTES: usize = 256 << 20;
 /// or not lit at all, up to [`MAX_PROBE_HALF_WIDTH`].
 const PROBE_HALF_WIDTH: f64 = 2.0;
 /// Source probe: the largest level-0 search square (half-width, σ units).
-/// A fill still lit on its edge, or not lit inside it, is an error.
-const MAX_PROBE_HALF_WIDTH: f64 = 64.0;
+/// A fill still lit on its edge, or not lit inside it, is an error. The
+/// source constructors accept disks below it
+/// ([`crate::source::MAX_DISK_SIGMA`]).
+const MAX_PROBE_HALF_WIDTH: f64 = crate::source::MAX_DISK_SIGMA;
 /// Source probe: points per axis of the first level-0 square (step 1/32 σ).
 /// A grown square keeps the step: `64·half-width + 1` points per axis.
 const PROBE_POINTS: usize = 129;

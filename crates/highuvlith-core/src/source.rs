@@ -310,13 +310,28 @@ pub struct VuvSource {
     pub illumination: IlluminationShape,
 }
 
-/// Validate sigma for conventional illumination. Shared across source types.
-pub(crate) fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
-    if sigma.is_nan() || sigma <= 0.0 || sigma > 1.0 {
+/// The largest disk fill the source constructors accept: `sigma` (the
+/// illumination's NA over the objective's) must be below this. The imaging
+/// engine's source probe searches squares up to |σ| = 64 and refuses a fill
+/// lit on that square's edge, so a disk below it is sampled whole
+/// (`tests/overfilled_source_sampling.rs`). A fill wider than the pupil
+/// (σ > 1) overfills it, as a projector's wide cone does a microscope
+/// objective's narrow one. The engine's kernel matrix grows with σ: its
+/// mask frequencies reach `(1 + σ)·NA/λ` and its source points cover the
+/// disk, so a wide fill can exceed its memory limit
+/// ([`crate::error::LithographyError::PupilSamplingTooDense`]);
+/// [`crate::incoherent::IncoherentImager`] computes the σ → ∞ limit directly.
+pub const MAX_DISK_SIGMA: f64 = 64.0;
+
+/// Validate sigma for a conventional (uniform disk) fill: `0 < sigma <
+/// MAX_DISK_SIGMA`. Shared across source types.
+pub fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
+    if !(sigma > 0.0 && sigma < MAX_DISK_SIGMA) {
         return Err(crate::error::LithographyError::InvalidParameter {
             name: "sigma",
-            value: if sigma.is_nan() { f64::NAN } else { sigma },
-            reason: "must be in range (0, 1]",
+            value: sigma,
+            reason: "must be in range (0, 64): a uniform disk below the source probe's \
+                     largest square",
         });
     }
     Ok(())
@@ -1859,7 +1874,7 @@ mod tests {
         assert!(LpaFelSource::bella_target_25nm(0.0).is_err());
         assert!(LpaFelSource::bella_target_25nm(-0.5).is_err());
         assert!(LpaFelSource::bella_target_25nm(f64::NAN).is_err());
-        assert!(LpaFelSource::new(25.0, 1.5).is_err());
+        assert!(LpaFelSource::new(25.0, MAX_DISK_SIGMA).is_err());
         assert!(LpaFelSource::new(-10.0, 0.7).is_err());
         assert!(LpaFelSource::new(f64::NAN, 0.7).is_err());
     }
@@ -1972,7 +1987,39 @@ mod tests {
         let krf = VuvSource::krf_laser(0.7).unwrap();
         assert_relative_eq!(krf.average_power_w().unwrap(), 40.0, max_relative = 1e-12);
         assert!(VuvSource::arf_laser(0.0).is_err());
-        assert!(VuvSource::hg_i_line(1.5).is_err());
+        assert!(VuvSource::hg_i_line(MAX_DISK_SIGMA).is_err());
+    }
+
+    /// A disk fill may overfill the pupil, up to the source probe's largest
+    /// square: every value strictly inside (0, 64) is accepted, the ends and
+    /// non-finite values are not.
+    #[test]
+    fn disk_fills_wider_than_the_pupil_are_accepted_below_64() {
+        assert_eq!(MAX_DISK_SIGMA, 64.0);
+        for ok in [1e-9, 0.7, 1.0, 1.0 + 1e-12, 1.5, 11.76, 63.99] {
+            assert!(validate_sigma(ok).is_ok(), "sigma {ok} refused");
+            let lamp = VuvSource::hg_h_line(ok).unwrap();
+            assert!(
+                matches!(lamp.illumination, IlluminationShape::Conventional { sigma } if sigma == ok)
+            );
+        }
+        for bad in [
+            0.0,
+            -0.5,
+            MAX_DISK_SIGMA,
+            MAX_DISK_SIGMA + 1e-9,
+            100.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert!(validate_sigma(bad).is_err(), "sigma {bad} accepted");
+            assert!(
+                VuvSource::f2_laser(bad).is_err(),
+                "f2_laser({bad}) accepted"
+            );
+        }
+        assert!(LpaFelSource::new(25.0, 11.76).is_ok());
     }
 
     #[test]

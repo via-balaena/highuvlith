@@ -13,7 +13,9 @@ use highuvlith_core::incoherent::IncoherentImager;
 use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
 use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
 use highuvlith_core::optics::ProjectionOptics;
-use highuvlith_core::source::{IlluminationShape, LithographySource, SpectralShape, VuvSource};
+use highuvlith_core::source::{
+    validate_sigma, IlluminationShape, LithographySource, SpectralShape, VuvSource, MAX_DISK_SIGMA,
+};
 use highuvlith_core::types::{Complex64, GridConfig};
 
 const NA: f64 = 0.25;
@@ -232,6 +234,28 @@ fn a_disk_of_any_sigma_is_sampled_as_the_disk() {
         );
         assert!((inside * sigma * sigma - 1.0).abs() < 0.01);
     }
+}
+
+/// The source constructors' bound is the probe's: a disk just below
+/// `MAX_DISK_SIGMA` is found and sampled whole, and a disk at it, built as a
+/// struct literal past the constructors' check, is refused by the probe.
+#[test]
+fn the_widest_disk_the_constructors_accept_is_sampled_whole() {
+    let below = MAX_DISK_SIGMA - 0.01;
+    assert!(validate_sigma(below).is_ok());
+    assert!(validate_sigma(MAX_DISK_SIGMA).is_err());
+    let pts = sample_source(&led(below, 400.0), Some(257), 0.01).unwrap();
+    let sxx: f64 = pts.iter().map(|p| p.weight * p.sx * p.sx).sum();
+    let rmax = pts.iter().map(|p| p.sx.hypot(p.sy)).fold(0.0, f64::max);
+    println!(
+        "σ {below}: {} points, ⟨sx²⟩/(σ²/4) {:.5}, max radius {rmax:.4}",
+        pts.len(),
+        sxx / (below * below / 4.0)
+    );
+    assert!(rmax <= below + 1e-9 && rmax > below - 1.0);
+    assert!((sxx / (below * below / 4.0) - 1.0).abs() < 0.01);
+    let err = sample_source(&led(MAX_DISK_SIGMA, 400.0), Some(257), 0.01).unwrap_err();
+    assert!(err.to_string().contains("reaches |sigma| = 64"), "{err}");
 }
 
 /// Fills the first square does not hold: a ring lit only outside |σ| = 2

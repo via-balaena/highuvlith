@@ -563,7 +563,8 @@ mod tests {
     #[test]
     fn test_validation() {
         assert!(DppSource::xe_13nm5(0.0).is_err());
-        assert!(DppSource::sn_13nm5(1.5).is_err());
+        assert!(DppSource::sn_13nm5(crate::source::MAX_DISK_SIGMA).is_err());
+        assert!(DppSource::sn_13nm5(1.5).is_ok());
         let base = DppSource::sn_13nm5(0.9).unwrap();
         let mut s = base.clone();
         s.conversion_efficiency = 0.0;

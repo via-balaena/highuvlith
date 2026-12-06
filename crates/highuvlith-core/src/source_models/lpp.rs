@@ -638,7 +638,8 @@ mod tests {
     #[test]
     fn test_invalid_sigma_rejected() {
         assert!(LppSource::sn_13nm5(0.0).is_err());
-        assert!(LppSource::gd_6nm7(1.5).is_err());
+        assert!(LppSource::gd_6nm7(crate::source::MAX_DISK_SIGMA).is_err());
+        assert!(LppSource::gd_6nm7(1.5).is_ok());
     }
 
     #[test]

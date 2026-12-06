@@ -133,7 +133,7 @@ The programme that followed the 1997 demonstration reached step-and-scan hardwar
 
 ## What the model does
 
-`VuvSource` in [`source.rs`](../../crates/highuvlith-core/src/source.rs) deliberately gained **no new fields** in the source-physics overhaul (struct literals in the CLI, GUI, bindings and imaging tests construct it directly), so everything new is derived from `wavelength_nm`, `bandwidth_pm`, `spectral_samples`, `spectral_shape`, `pulse_energy_mj`, `rep_rate_hz` and `illumination`. Factories `f2_laser(sigma)` and `ar2_laser(sigma)` validate σ ∈ (0, 1]; the same struct carries the [heritage presets](duv-heritage.md).
+`VuvSource` in [`source.rs`](../../crates/highuvlith-core/src/source.rs) deliberately gained **no new fields** in the source-physics overhaul (struct literals in the CLI, GUI, bindings and imaging tests construct it directly), so everything new is derived from `wavelength_nm`, `bandwidth_pm`, `spectral_samples`, `spectral_shape`, `pulse_energy_mj`, `rep_rate_hz` and `illumination`. Factories `f2_laser(sigma)` and `ar2_laser(sigma)` validate σ ∈ (0, 64) (`MAX_DISK_SIGMA`: σ > 1 overfills the pupil); the same struct carries the [heritage presets](duv-heritage.md).
 
 - **`wavelength_nm()` / `bandwidth_pm()`** — the stored line and its FWHM; only the 157.63 nm line of the F₂ doublet is modelled.
 - **`spectral_weights()`** — five Lorentzian samples by default (`SpectralShape::Lorentzian`; Gaussian, Tabulated and SincSquared available — use `Tabulated` with a measured spectrum to model a broadband Ar₂* lamp and expect severe chromatic blur).
