@@ -1,5 +1,10 @@
 # The status check main's ruleset requires. The ruleset matches the job's `name:`, so renaming the
 # job blocks every merge until the ruleset follows.
+#
+# Every Rust check CONTRIBUTING.md's "Tests and lints" lists, on all four crates: where the guide
+# leaves the GUI out (its cargo test and cargo doc lines), this gate keeps it in, and clippy covers
+# every target, not only the libraries. The Python checks the guide lists (pytest, ruff, mypy, the
+# notebooks) are not here yet; the README's fork note says so.
 name: Quality Gate
 
 on:
@@ -22,11 +27,23 @@ jobs:
   gate:
     name: Quality Gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install the toolchain rust-toolchain.toml pins
         run: rustup toolchain install && rustup show active-toolchain
+      # highuvlith-py builds against a Python, and pyo3 0.25.1 refuses one newer than 3.14. This
+      # one is pinned by its patch release, so every run builds against the same.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        id: python
+        with:
+          python-version: '3.12.16'
+      - name: Point pyo3 at that Python
+        run: |
+          echo "PYO3_PYTHON=${{ steps.python.outputs.python-path }}" >> "$GITHUB_ENV"
+          "${{ steps.python.outputs.python-path }}" -V
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -37,7 +54,12 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
       - run: cargo fmt --all --check
-      # The Python package (highuvlith-py) and the GUI (highuvlith-gui) are not in the gate yet:
-      # the README's fork note says why.
-      - run: cargo clippy -p highuvlith-core -p highuvlith-cli --all-targets --locked -- -D warnings
-      - run: cargo test -p highuvlith-core -p highuvlith-cli --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      # highuvlith-core's features one at a time; the line above ran both, its default.
+      - run: cargo test -p highuvlith-core --no-default-features --locked
+      - run: cargo test -p highuvlith-core --no-default-features --features parallel --locked
+      - run: cargo test -p highuvlith-core --no-default-features --features image-export --locked
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
