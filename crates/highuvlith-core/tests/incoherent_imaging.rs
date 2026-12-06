@@ -159,33 +159,30 @@ fn gauss(n: usize, a: f64, b: f64) -> Vec<(f64, f64)> {
 }
 
 /// Pupil autocorrelation `∫ P(ρ + δ) P*(ρ) d²ρ / ∫ |P|²` in polar
-/// coordinates on the unit disk, for `|δ| < 1` (the origin then lies inside
-/// the shifted disk, so each ray from it leaves the lens at
-/// `min(1, r₊(α))`, `r₊ = −b + √(b² + 1 − d²)`, `b = δ·â`; the arcs are split
-/// where `r₊ = 1`, i.e. `b = −d²/2`, at `α = arg δ ± acos(−d/2)`).
-fn polar_otf(o: &dyn OpticalSystem, dx: f64, dy: f64, z: f64, lambda: f64) -> Complex64 {
-    let d = dx.hypot(dy);
-    assert!(d < 1.0);
-    let a0 = dy.atan2(dx);
+/// coordinates about the lens's centre `m = −δ/2`, for `|δ| < 2`. The lens
+/// (`|ρ| ≤ 1` and `|ρ + δ| ≤ 1`) is convex and holds `m`, so each ray from
+/// `m` leaves it at `r(α) = −|b| + √(b² + 1 − |δ|²/4)`, `b = (δ/2)·â`: at the
+/// shifted circle where `b > 0`, at the unit circle where `b < 0`. The
+/// angles are split where `b = 0`, at `arg δ ± π/2`.
+fn lens_polar_otf(o: &dyn OpticalSystem, dx: f64, dy: f64, z: f64, lambda: f64) -> Complex64 {
     let integral = |sx: f64, sy: f64| -> Complex64 {
-        let edge = (-0.5 * sx.hypot(sy)).acos();
-        let cuts = [a0 + edge, a0 + 2.0 * PI - edge, a0 + 2.0 * PI];
-        let mut lo = a0;
+        let d = sx.hypot(sy);
+        assert!(d < 2.0);
+        let a0 = sy.atan2(sx);
+        let (mx, my) = (-0.5 * sx, -0.5 * sy);
         let mut acc = Complex64::new(0.0, 0.0);
-        for &hi in &cuts {
-            for (alpha, wa) in gauss(96, lo, hi) {
+        for lo in [a0 - 0.5 * PI, a0 + 0.5 * PI] {
+            for (alpha, wa) in gauss(96, lo, lo + PI) {
                 let (ca, sa) = (alpha.cos(), alpha.sin());
-                let b = sx * ca + sy * sa;
-                let r_plus = -b + (b * b + 1.0 - sx * sx - sy * sy).sqrt();
-                let rmax = r_plus.min(1.0);
+                let b = 0.5 * (sx * ca + sy * sa);
+                let rmax = -b.abs() + (b * b + 1.0 - 0.25 * d * d).sqrt();
                 for (r, wr) in gauss(96, 0.0, rmax) {
-                    let (x, y) = (r * ca, r * sa);
+                    let (x, y) = (mx + r * ca, my + r * sa);
                     let v = o.pupil_function(x + sx, y + sy, z, lambda)
                         * o.pupil_function(x, y, z, lambda).conj();
                     acc += wa * wr * r * v;
                 }
             }
-            lo = hi;
         }
         acc
     };
@@ -250,6 +247,12 @@ fn defocused_otf_matches_the_one_dimensional_reduction() {
                 );
             let (h, order, change) = im.transfer_function(nu * band, 0.0, z, 400.0).unwrap();
             println!("z {z} nm, ν {nu}: H {:.12} ({order}, change {change:.1e}), reference {reference:.12}", h.re);
+            // Below the largest order, the doubling stopped because two
+            // orders agreed to 1e-10.
+            assert!(
+                order == 256 || change <= 1e-10,
+                "order {order}, change {change:.1e}"
+            );
             worst = worst.max((h - reference).norm());
             highest = highest.max(order);
         }
@@ -260,8 +263,9 @@ fn defocused_otf_matches_the_one_dimensional_reduction() {
     assert!(highest >= 64, "highest order used {highest}");
 }
 
-/// Exact defocus, and an aberrated pupil (complex H), against the polar
-/// quadrature; and H(−z) = H(z) for a pupil with defocus only.
+/// Exact defocus, and an aberrated, apodized pupil (complex H), against the
+/// polar quadrature about the lens's centre, out to ν = 0.97 (97 % of the
+/// band); and H(−z) = H(z) for a pupil with defocus only.
 #[test]
 fn otf_matches_polar_quadrature_with_defocus_and_aberrations() {
     let grid = GridConfig::new(64, 33.75).unwrap();
@@ -270,21 +274,37 @@ fn otf_matches_polar_quadrature_with_defocus_and_aberrations() {
     aberrated.zernike_coefficients = vec![(5, 0.05), (7, 0.08), (9, -0.04)];
     aberrated.apodization = Apodization::Gaussian { alpha: 0.3 };
     let mut worst: f64 = 0.0;
-    for o in [optics(), aberrated] {
+    for (clear, o) in [(true, optics()), (false, aberrated)] {
         let im = imager(400.0, &o, &grid);
         for z in [0.0, 3200.0, 6000.0, 10_000.0] {
-            for (nu, angle) in [(0.185, 0.0), (0.37, 0.7), (0.45, 2.0)] {
+            for (nu, angle) in [
+                (0.185, 0.0),
+                (0.37, 0.7),
+                (0.45, 2.0),
+                (0.6, 1.2),
+                (0.741, 3.5),
+                (0.9, 5.0),
+                (0.97, 0.3),
+            ] {
                 let (dx, dy) = (2.0 * nu * f64::cos(angle), 2.0 * nu * f64::sin(angle));
-                let reference = polar_otf(&o, dx, dy, z, 400.0);
-                let (h, _, _) = im
+                let reference = lens_polar_otf(&o, dx, dy, z, 400.0);
+                if clear && z == 0.0 {
+                    // The reference's own check: the clear pupil's MTF.
+                    assert!((reference - mtf(nu)).norm() < 1e-12, "ν {nu}: {reference}");
+                }
+                let (h, order, change) = im
                     .transfer_function(nu * band * angle.cos(), nu * band * angle.sin(), z, 400.0)
                     .unwrap();
+                assert!(
+                    order == 256 || change <= 1e-10,
+                    "order {order}, change {change:.1e}"
+                );
                 worst = worst.max((h - reference).norm());
             }
         }
     }
     println!("max |H − polar reference|: {worst:.2e}");
-    assert!(worst < 1e-9);
+    assert!(worst < 1e-12);
 
     let im = imager(400.0, &optics(), &grid);
     for z in [3200.0, 10_000.0] {
@@ -328,8 +348,8 @@ fn clear_mask_images_to_one() {
 
 /// The DMD's 1:1 line gratings, 1 to 4 mirrors wide, at 400 and 410 nm:
 /// the whole image row equals the closed-form Fourier sum at every pixel.
-/// The contrast printed is max/min over the pixels, which include the line
-/// and space centres; for 4-mirror lines the brightest point is not the
+/// The contrast printed is (max − min)/(max + min) over the pixels, which
+/// include the line and space centres; for 4-mirror lines the brightest point is not the
 /// line centre (the 3rd and 5th orders pass), so the centre-to-centre
 /// contrast is printed too.
 #[test]
@@ -504,6 +524,69 @@ fn aberrated_grating_images_use_h_at_each_order() {
             "the aberrations must make the image asymmetric for this to test anything"
         );
     }
+}
+
+/// An aberrated pupil images a 2-D lattice of rectangles as
+/// `Σ_{m,n} c_mn·H(m/p_x, n/p_y)·e^{2πi(m(x − x₀)/p_x + n(y − y₀)/p_y)}`
+/// at every pixel, with each order's H from the single-frequency
+/// quadrature: this checks the table's mirrored half off the axes, where
+/// both frequency components are non-zero.
+#[test]
+fn aberrated_rect_array_images_use_h_at_each_order() {
+    let grid = GridConfig::new(128, 33.75).unwrap();
+    let mut o = optics();
+    o.zernike_coefficients = vec![(5, 0.04), (6, -0.03), (7, 0.08), (8, 0.05), (10, 0.03)];
+    let im = imager(400.0, &o, &grid);
+    let (w, h, px, py) = (900.0, 500.0, 2160.0, 1440.0);
+    let (x0, y0) = (3.0 * grid.pixel_nm, -5.0 * grid.pixel_nm);
+    let mask = Mask {
+        mask_type: MaskType::Binary,
+        features: vec![MaskFeature::RectArray {
+            w,
+            h,
+            pitch_x: px,
+            pitch_y: py,
+            offset_x: x0,
+            offset_y: y0,
+        }],
+        dark_field: true,
+    };
+    let z = 2000.0;
+    let img = im.compute(&mask, z).unwrap().data;
+    let band = 2.0 * NA / 400.0;
+    let (mmax, nmax) = ((band * px).ceil() as i64, (band * py).ceil() as i64);
+    let mut orders: Vec<(i64, i64, Complex64)> = Vec::new();
+    for m in -mmax..=mmax {
+        for n in -nmax..=nmax {
+            let (fx, fy) = (m as f64 / px, n as f64 / py);
+            let hmn = im.transfer_function(fx, fy, z, 400.0).unwrap().0;
+            let c = w / px * sinc(PI * m as f64 * w / px) * h / py * sinc(PI * n as f64 * h / py);
+            orders.push((m, n, c * hmn));
+        }
+    }
+    let diagonal = orders
+        .iter()
+        .filter(|&&(m, n, v)| m != 0 && n != 0 && v.im.abs() > 1e-3)
+        .count();
+    let xs = pixel_centres(&grid);
+    let mut worst: f64 = 0.0;
+    for (i, &y) in xs.iter().enumerate() {
+        for (j, &x) in xs.iter().enumerate() {
+            let reference: f64 = orders
+                .iter()
+                .map(|&(m, n, v)| {
+                    let phase = 2.0 * PI * (m as f64 * (x - x0) / px + n as f64 * (y - y0) / py);
+                    (v * Complex64::from_polar(1.0, phase)).re
+                })
+                .sum();
+            worst = worst.max((img[[i, j]] - reference).abs());
+        }
+    }
+    println!(
+        "rect array, aberrated: max |I − Σ c H| {worst:.2e} ({diagonal} complex off-axis orders)"
+    );
+    assert!(diagonal >= 4, "the test needs complex H off the axes");
+    assert!(worst < 1e-12);
 }
 
 /// Defocus: images at ±z are the same (pupil with defocus only), and the
@@ -724,10 +807,10 @@ fn refuses_a_pupil_beyond_its_cutoff() {
 }
 
 /// The Nyquist flag: the OTF band `2NA/λ` fits the grid only for pixels
-/// below `λ/(4NA)` = 400 nm here.
+/// of at most `λ/(4NA)` = 400 nm here.
 #[test]
 fn nyquist_flag() {
-    for (pixel, flagged) in [(399.0, false), (401.0, true)] {
+    for (pixel, flagged) in [(399.0, false), (400.0, false), (401.0, true)] {
         let grid = GridConfig::new(64, pixel).unwrap();
         let im = imager(400.0, &optics(), &grid);
         let d = im.otf_diagnostics(0.0, 400.0).unwrap();
@@ -811,7 +894,7 @@ impl LithographySource for Lines {
 #[test]
 fn spectral_samples_are_the_source_weights_normalized() {
     let grid = GridConfig::new(64, 67.5).unwrap();
-    let cases: [(Weights, Weights); 3] = [
+    let cases: [(Weights, Weights); 4] = [
         (
             vec![
                 (400.0, 3.0),
@@ -824,6 +907,7 @@ fn spectral_samples_are_the_source_weights_normalized() {
         ),
         (vec![], vec![(405.0, 1.0)]),
         (vec![(400.0, 0.0), (410.0, -1.0)], vec![(405.0, 1.0)]),
+        (vec![(400.0, 2.0), (410.0, -1.0)], vec![(400.0, 1.0)]),
     ];
     let clear = Mask {
         mask_type: MaskType::Binary,
@@ -837,4 +921,127 @@ fn spectral_samples_are_the_source_weights_normalized() {
         let worst = img.iter().map(|v| (v - 1.0).abs()).fold(0.0, f64::max);
         assert!(worst < 1e-12, "{given:?}: clear image off 1 by {worst:.2e}");
     }
+}
+
+/// A clear pupil of NA 0.25 whose amplitude depends on the wavelength,
+/// `1 − (λ − 400 nm)/20 nm`: its transmission at 410 nm is 1/4 of that at
+/// 400 nm.
+#[derive(Clone)]
+struct Tinted;
+
+impl Tinted {
+    fn amplitude(lambda: f64) -> f64 {
+        1.0 - (lambda - 400.0) / 20.0
+    }
+}
+
+impl OpticalSystem for Tinted {
+    fn pupil_function(&self, x: f64, y: f64, _: f64, lambda: f64) -> Complex64 {
+        if x.hypot(y) <= 1.0 {
+            Complex64::new(Self::amplitude(lambda), 0.0)
+        } else {
+            Complex64::new(0.0, 0.0)
+        }
+    }
+    fn na(&self) -> f64 {
+        NA
+    }
+    fn reduction(&self) -> f64 {
+        10.0
+    }
+    fn flare_fraction(&self) -> f64 {
+        0.0
+    }
+    fn clone_box(&self) -> Box<dyn OpticalSystem> {
+        Box::new(self.clone())
+    }
+}
+
+/// Two lines, 400 and 410 nm, in equal parts, under a uniform disk of
+/// radius `sigma` (the engine's fill; the imager uses only the lines).
+struct TwoLines {
+    sigma: f64,
+}
+
+impl LithographySource for TwoLines {
+    fn wavelength_nm(&self) -> f64 {
+        405.0
+    }
+    fn bandwidth_pm(&self) -> f64 {
+        10_000.0
+    }
+    fn intensity_at(&self, x: f64, y: f64) -> f64 {
+        if x.hypot(y) <= self.sigma {
+            1.0
+        } else {
+            0.0
+        }
+    }
+    fn spectral_weights(&self) -> Weights {
+        vec![(400.0, 0.5), (410.0, 0.5)]
+    }
+}
+
+/// Through a pupil whose transmission T depends on the wavelength, the
+/// spectrum weighs each line by w·T, as the engine's does: the engine's
+/// clear field under a fill that covers the pupil is in the ratio of T
+/// (the 4:1 set by the optic), and the imager's spectrum is
+/// `Σ w T I / Σ w T` of single-line images, which is not `Σ w I` here.
+#[test]
+fn spectrum_weighs_each_line_by_the_pupil_transmission() {
+    let source = TwoLines { sigma: 1.5 };
+    let t = |lambda: f64| Tinted::amplitude(lambda).powi(2);
+
+    let engine = highuvlith_core::aerial::AerialImageEngine::with_settings(
+        &source,
+        &Tinted,
+        GridConfig::new(16, 135.0).unwrap(),
+        highuvlith_core::aerial::ImagingSettings::default(),
+    )
+    .unwrap();
+    let clear = |lambda: f64| {
+        engine
+            .kernel_diagnostics(0.0, lambda)
+            .unwrap()
+            .clear_field_intensity
+    };
+    let engine_ratio = clear(410.0) / clear(400.0);
+    println!("engine clear field 410/400: {engine_ratio:.15}");
+    assert!((engine_ratio - t(410.0) / t(400.0)).abs() < 1e-12);
+
+    let grid = GridConfig::new(256, 33.75).unwrap();
+    let mask = grating(MIRROR_NM, 2.0 * MIRROR_NM, grid.pixel_nm / 2.0);
+    let im = IncoherentImager::new(&source, &Tinted, grid.clone()).unwrap();
+    for lambda in [400.0, 410.0] {
+        let d = im.otf_diagnostics(0.0, lambda).unwrap();
+        assert!((d.pupil_transmission - t(lambda)).abs() < 1e-13);
+    }
+    let total = im.compute_multiwavelength(&mask, 0.0).unwrap().data;
+    let single = |lambda: f64| {
+        IncoherentImager::new(&led(lambda, 1.0), &Tinted, grid.clone())
+            .unwrap()
+            .compute(&mask, 0.0)
+            .unwrap()
+            .data
+    };
+    let (i400, i410) = (single(400.0), single(410.0));
+    let (w400, w410) = (0.5 * t(400.0), 0.5 * t(410.0));
+    let reference = (&i400 * w400 + &i410 * w410) / (w400 + w410);
+    let unweighted = (&i400 + &i410) / 2.0;
+    let max_diff = |a: &Array2<f64>, b: &Array2<f64>| {
+        a.iter()
+            .zip(b.iter())
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f64::max)
+    };
+    let (d, apart) = (
+        max_diff(&total, &reference),
+        max_diff(&reference, &unweighted),
+    );
+    println!("spectrum vs Σ w T I / Σ w T: {d:.2e}; Σ w T I / Σ w T vs Σ w I: {apart:.2e}");
+    assert!(d < 1e-13);
+    assert!(
+        apart > 1e-3,
+        "the two weightings must differ for this to test anything"
+    );
 }

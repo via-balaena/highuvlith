@@ -15,10 +15,10 @@
 //! normalized so `H(0) = 1` (a clear mask images to 1). The Hopkins TCC of
 //! a uniform disk of radius σ is `TCC(0, 0)·H(f − f')` for every pair of
 //! mask frequencies with `|f|, |f'| ≤ (σ − 1)·NA/λ`, so as σ → ∞ the image
-//! tends to this one. At any finite σ the mask orders beyond
-//! `(1 + σ)·NA/λ` are still cut off, so the limit is approached and not
-//! reached; `tests/overfilled_source_sampling.rs` measures the approach for
-//! the DMD line gratings.
+//! tends to this one. At any finite σ the Hopkins image still cuts off the
+//! mask orders beyond `(1 + σ)·NA/λ`, which this image does not;
+//! `tests/overfilled_source_sampling.rs` shows the approach for the DMD line
+//! gratings.
 //!
 //! The source contributes its wavelength and spectrum only. Its pupil fill
 //! is not used: the model is the limit of a uniform fill as σ → ∞.
@@ -45,7 +45,7 @@
 //!   (the same grid conventions as [`crate::aerial`]).
 //! - [`IncoherentImager::compute`] takes masks whose transmittance is 0 or 1
 //!   everywhere (binary masks, gray rectangles of transmittance 0 or 1), for
-//!   which `|t|² = t` and the mask's exact spectrum is `T`. Other masks
+//!   which `|t|² = t`, so [`Mask::spectrum`] is `T`. Other masks
 //!   (attenuated phase shift, gray levels) are refused. Pass their intensity
 //!   map to [`IncoherentImager::compute_from_intensity`] instead.
 //! - [`IncoherentImager::compute_from_intensity`] takes a map of pixel
@@ -60,7 +60,7 @@
 //! - `H` is exact only out to the grid Nyquist frequency: frequencies
 //!   `|g| < 2·NA/λ` beyond it are not representable, and
 //!   [`OtfDiagnostics::support_exceeds_nyquist`] says so (pixels must be
-//!   below `λ / (4·NA)`).
+//!   at most `λ / (4·NA)`).
 //!
 //! # Reference
 //!
@@ -93,15 +93,15 @@ const CACHE_CAPACITY: usize = 32;
 /// Accuracy bookkeeping of one OTF.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OtfDiagnostics {
-    /// Grid frequencies where `H` is non-zero (`|g| < 2·NA/λ`, Nyquist
-    /// row and column excluded).
+    /// Grid frequencies where `H` is computed: `|g| < 2·NA/λ`, the Nyquist
+    /// row and column excluded (`H` is zero at every other one).
     pub num_frequencies: usize,
     /// Gauss–Legendre order per axis of the accepted values.
     pub quadrature_order: usize,
     /// Largest change of `H` from half that order: an error estimate, not a
     /// bound.
     pub quadrature_change: f64,
-    /// `2·NA/λ` reaches the grid Nyquist frequency: part of the band the
+    /// `2·NA/λ` exceeds the grid Nyquist frequency: part of the band the
     /// optics pass is not representable on this grid.
     pub support_exceeds_nyquist: bool,
     /// Mean `|P|²` over the unit pupil, `∫|P|² d²ρ / π` (1 for a clear,
@@ -577,21 +577,28 @@ impl IncoherentImager {
             .collect()
     }
 
-    /// The source's spectrum: `Σ_i w_i I_i`, with `I_i` the image at
-    /// wavelength `λ_i` (OTF with cutoff `NA/λ_i`) and focus plane
-    /// `defocus_nm + optics.chromatic_defocus(λ_i − λ_0)`. Each `I_i` is
-    /// relative to its own clear field, so the weights are the fractions of
-    /// the clear-field intensity each wavelength carries at the wafer.
+    /// The source's spectrum: `Σ_i w_i T_i I_i / Σ_i w_i T_i`, with `I_i`
+    /// the image at wavelength `λ_i` (OTF with cutoff `NA/λ_i`) and focus
+    /// plane `defocus_nm + optics.chromatic_defocus(λ_i − λ_0)`, relative to
+    /// its own clear field, and `T_i` the pupil's transmission there
+    /// ([`OtfDiagnostics::pupil_transmission`]). The engine's spectral sum
+    /// is `Σ_i w_i I_i / Σ_i w_i I_clear,i` in absolute intensities
+    /// ([`crate::aerial::AerialImageEngine::compute_multiwavelength`]); under
+    /// a fill that covers the pupil, `I_clear,i` is proportional to `T_i`.
     pub fn compute_multiwavelength(&self, mask: &Mask, defocus_nm: f64) -> Result<Grid2D<f64>> {
         let spectrum = self.mask_spectrum(mask)?;
         let n = self.grid.size;
         let mut total = Array2::<f64>::zeros((n, n));
+        let mut clear = 0.0;
         for &(wl, weight) in &self.spectral {
             let delta_pm = (wl - self.wavelength_nm) * 1000.0;
             let z = defocus_nm + self.optics.chromatic_defocus(delta_pm);
             let otf = self.otf(z, wl)?;
-            total.scaled_add(weight, &self.image(&spectrum, &otf));
+            let w = weight * otf.diagnostics.pupil_transmission;
+            total.scaled_add(w, &self.image(&spectrum, &otf));
+            clear += w;
         }
+        total.mapv_inplace(|v| v / clear);
         Ok(self.wrap(total))
     }
 
@@ -609,6 +616,13 @@ impl IncoherentImager {
             return Err(LithographyError::InvalidParameter {
                 name: "frequency",
                 value: fx_per_nm,
+                reason: "must be finite",
+            });
+        }
+        if !defocus_nm.is_finite() {
+            return Err(LithographyError::InvalidParameter {
+                name: "defocus_nm",
+                value: defocus_nm,
                 reason: "must be finite",
             });
         }
