@@ -117,6 +117,31 @@ Immersion lithography ✅ fills the gap between the last lens element and the wa
 <figcaption><strong>Water immersion: NA 1.35 prints pitches that dry NA 0.93 cannot.</strong> Simulated contrast of 1:1 lines versus pitch for ArF (193.368 nm, conventional σ 0.9, no flare): dry optics at NA 0.93 against water immersion at NA 1.35 (n = 1.437, <code>OpticsConfig.immersion</code>). The scalar curves show the NA gain; the vector curves show why 193i needs polarization control — unpolarized light loses much of the gain, TE (y-) polarized light keeps it. <em>Model: immersion lithography (193i) ✅ · Hopkins imaging (factorized TCC/SOCS) ✅ · vector (polarized) high-NA imaging ✅; thin mask, no water absorption or in-resist focus.</em></figcaption>
 </figure>
 
+### DMD maskless stepper
+
+A maskless stepper prints the pattern of a micromirror (DMD) chip through a microscope objective. `ProjectionOptics::dmd_stepper()` is the objective of Toronto Hacker Fab's stepper design ([`docs/optics.md`](https://github.com/uofthackerfab/lithography-stepper-3d-cad/blob/631a33b34b51fb77e60571cbcc49836a3b963e3b/docs/optics.md) at 631a33b3: "10 X, NA 0.25"): NA 0.25 (`DMD_STEPPER_NA`), 10× reduction (`DMD_STEPPER_REDUCTION`), a clear pupil, the exact defocus phase, and no flare and no axial chromatic term. `new`'s 2 % and 15 nm/pm are 157 nm figures, and this objective's flare, aberrations and chromatic focus shift are not known: Toronto gives the objective's part of the focus difference between UV and visible light as unknown, "tens of micrometres" possible. Masks are at wafer scale, so one mirror of Toronto's 5.4 µm pitch is a 0.54 µm square on the mask.
+
+`VuvSource::dmd_projector(λ)` is its light: one line at λ, continuous, filling a uniform disk of σ = 10/(2 · 1.7 · 0.25) ≈ 11.76 (`DMD_PROJECTOR_SIGMA`). The 1.7 is Toronto's estimate, "The light cone of the projector is f/1.7": the cone's NA at the mirror chip, 1/(2 · 1.7) ≈ 0.294, over the objective's NA on that side, 0.25/10. Such a disk sends 1/σ² ≈ 0.72 % of its light through the objective, and Toronto estimates "Approximately 0.7 %" from the same cone. Whether a projector fills its cone uniformly is not known. λ is an input. Toronto models 400 nm "from the LED part number", and lists the LED as Lumileds L1F3-U400200012000 ([`RESOURCES.md`](https://github.com/uofthackerfab/lithography-stepper-3d-cad/blob/631a33b34b51fb77e60571cbcc49836a3b963e3b/RESOURCES.md)); Hacker Fab's paper cites the same part as "a 410nm Lumiled near-UV LED" ([arXiv 2510.15082v2](https://arxiv.org/abs/2510.15082v2)). Its datasheet has not been read here, so the tests run both.
+
+At that fill the Hopkins engine's kernel matrix is past its [memory guard](pipeline.md#stage-4-aerial-image) (on a 4.32 µm field at 400 nm, 3559 frequency samples where 243 fit), so the preset images through [`IncoherentImager`](pipeline.md#incoherent-limit), the σ → ∞ limit. The exact image of the σ ≈ 11.76 disk has line contrasts 0.001 to 0.007 above the limit's for lines of 1 to 4 mirrors at 400 and 410 nm, and no pixel of it differs from the limit's by 0.013 or more. Each figure below is asserted by the test named beside it, in [`tests/dmd_stepper.rs`](../crates/highuvlith-core/tests/dmd_stepper.rs); they are simulations, not measurements of a stepper.
+
+<!-- huv-table: stack -->
+
+| At 400 nm unless stated | This model | Toronto | Test |
+|---|---|---|---|
+| Airy radius 0.61 λ/NA | 976 nm (1000.4 nm at 410 nm), larger than one mirror | 0.98 µm, "larger than one mirror" | `resolution_and_depth_of_focus_are_the_closed_forms` |
+| Depth of focus ± λ/(2 NA²) | ± 3.2 µm (± 3.28 µm at 410 nm) | ± 3.2 µm | the same |
+| Contrast of five lines of 1, 2, 3 and 4 mirrors, 40 mirrors long, by Toronto's method | 0.2013, 0.6999, 0.8251, 0.8558; the imager's image of the same pattern within 0.003 of these, rounding to the same percents | 20, 70, 83, 86 % | `torontos_figure_is_its_method_on_lines_40_mirrors_long` |
+| The same five lines, infinitely long: the centre line's peak against the space beside it | 0.2027, 0.7006, 0.8233, 0.8532 | — | `mirror_lines_against_torontos_figure`, `five_lines_reference_is_the_imagers_image` |
+| An infinite grating of the same lines | between 0.6 and 1.8 points below Toronto's figure | — | `mirror_lines_against_torontos_figure` |
+| Lines of 2 mirrors, 6 µm out of focus | 0.3219 of their contrast in focus (0.3361 at 410 nm); reversed at 10 µm | "less than half"; at 10 µm lines and spaces "change places" | `defocus_halves_two_mirror_lines_by_six_micrometres_and_reverses_them_by_ten` |
+| Peak of an isolated square of 1, 2 and 3 mirrors | 0.2977, 0.7166, 0.8357 (0.2859, 0.7031, 0.8338 at 410 nm): only 1 mirror stays below half brightness | "The square of 1 mirror is absent" (resist exposed above half brightness) | `a_square_of_one_mirror_stays_below_half_brightness` |
+| An objective of NA 0.4, at 410 nm | Airy radius 625 nm; depth of focus 0.39 of NA 0.25's; gratings of 1 and 2 mirrors at contrast 0.5339 and 0.8169, against 0.1739 and 0.6729 at NA 0.25 | — | `an_objective_of_na_0_4` |
+
+Toronto's figure comes from its [`optics/simulate.py`](https://github.com/uofthackerfab/lithography-stepper-3d-cad/blob/631a33b34b51fb77e60571cbcc49836a3b963e3b/optics/simulate.py), which the test re-implements rather than runs. Its lines are 40 mirrors long; at full length the same lines of 3 and 4 mirrors have 0.003 to 0.004 less contrast. What makes this imager differ from Toronto's method by up to 0.0022 is not isolated.
+
+Not modelled: the objective's flare, aberrations and chromatic focus shift (set them on the struct when measured), the LED's spectrum (one line), and any light outside a uniform disk. The preset is in Rust only, and no frontend calls `IncoherentImager`.
+
 ## EUV scanner projection optics
 
 [`EuvProjectionOptics`](../crates/highuvlith-core/src/optics/euv.rs) 🔶 is the wafer-side pupil of an EUV scanner projection box: circular pupil of numerical aperture NA with an optional **central obscuration** (radius `central_obscuration` as a fraction of NA, default 0), Fringe-Zernike aberrations, the exact defocus phase in vacuum, a uniform flare fraction (0 in the presets — flare is not modeled by default; set a measured value), and an intensity transmission `transmission` (default 1; scales only absolute radiometry). The second column of the pupil gallery is the High-NA preset: the ring is the assumed obscuration. Presets:
@@ -320,6 +345,7 @@ The full key list is on the [configuration page](configuration.md#optics).
 - **No in-resist focus:** the pupil's medium is the immersion fluid or vacuum; depth inside the resist is the volumetric path's $z/n$ mapping.
 - **Zone-plate off-design focal shift** is treated as refocused; only the in-band shift is simulated.
 - **No water absorption, bubbles or thermal index change** for immersion; no mirror figure error for the Schwarzschild objective.
+- **The DMD stepper preset is a perfect lens** in the incoherent limit, its projector cone an estimate: see [DMD maskless stepper](#dmd-maskless-stepper).
 
 <details markdown="1">
 <summary>Validation — 56 tests pin the pupils on this page</summary>

@@ -55,6 +55,7 @@ SHORT: dict[str, tuple[str, ...]] = {
     "Parallel, deterministic compute": ("Parallel", "determin."),
     "Refractive projection optics (dry)": ("Refractive", "optics"),
     "Immersion lithography (193i)": ("Immersion", "193i"),
+    "DMD maskless stepper (10×, NA 0.25)": ("DMD", "stepper"),
     "EUV scanner projection optics (NA 0.33 / High-NA 0.55)": ("EUV optics", "0.33, 0.55"),
     "Schwarzschild reflective objective": ("Schwarz-", "schild"),
     "EUV/BEUV multilayer pupil (opt-in)": ("Multilayer", "pupil"),
