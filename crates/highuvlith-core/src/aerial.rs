@@ -39,7 +39,12 @@
 //! reported as **relative intensity** by default — divided by the exact
 //! `I_clear` of the same illumination, optics, wavelength and focus plane —
 //! so a clear mask images to exactly 1 before flare for any pupil
-//! (obscured, apodized, zone-plate efficiency, vector radiometric factor).
+//! (obscured, apodized, zone-plate efficiency, vector radiometric factor)
+//! when every kernel is kept. A truncated kernel set images it to
+//! [`KernelDiagnostics::captured_clear_field`] instead (about 0.93 for a
+//! σ = 1.9 disk with the default 48 kernels on an 8.64 µm field); the limit
+//! of a fill much wider than the pupil is computed directly by
+//! [`crate::incoherent::IncoherentImager`].
 //! `ImageNormalization::Absolute` skips the division; the value itself is
 //! [`AerialImageEngine::clear_field_intensity`]. The defocus phase inside `P`
 //! comes from the optic: `(2π n/λ) z (1 − √(1 − (NAρ/n)²))` in the
@@ -269,6 +274,14 @@ pub struct KernelDiagnostics {
     /// Absolute clear-field intensity `TCC(0,0)` (relative to the incident
     /// illumination).
     pub clear_field_intensity: f64,
+    /// What the retained kernels image a clear mask to, relative to the
+    /// exact clear field: `Σ_k λ_k |u_k(0)|² / TCC(0,0)`. Exactly the
+    /// relative image of a clear mask before flare; 1 to rounding when every
+    /// kernel is kept, below 1 when the set is truncated (`max_kernels`,
+    /// `kernel_energy_fraction`). Near-incoherent fills need many kernels:
+    /// a disk of σ = 1.9 imaged with 48 kernels on an 8.64 µm field
+    /// captures about 0.93.
+    pub captured_clear_field: f64,
     /// Whether images from this kernel set are divided by the clear field
     /// (false in `Absolute` mode and for dark-field configurations, where
     /// the clear field is below 1 % of the pupil's peak |P|²).
@@ -308,9 +321,15 @@ const DARK_FIELD_FRACTION: f64 = 1e-2;
 /// Workspace budget (bytes) for the parallel SOCS sum's per-group buffers.
 const SOCS_WORKSPACE_BYTES: usize = 256 << 20;
 
-/// Source probe: half-width (σ units) of the level-0 search square.
+/// Source probe: half-width (σ units) of the first level-0 search square.
+/// The square doubles while the fill is lit on its outermost lattice line
+/// or not lit at all, up to [`MAX_PROBE_HALF_WIDTH`].
 const PROBE_HALF_WIDTH: f64 = 2.0;
-/// Source probe: points per axis at level 0 (step 1/32 σ).
+/// Source probe: the largest level-0 search square (half-width, σ units).
+/// A fill still lit on its edge, or not lit inside it, is an error.
+const MAX_PROBE_HALF_WIDTH: f64 = 64.0;
+/// Source probe: points per axis at level 0 (step 1/32 σ in the first
+/// square, `2·half-width/128` in a grown one).
 const PROBE_POINTS: usize = 129;
 /// Source probe: points per axis at each zoom level.
 const ZOOM_POINTS: usize = 129;
@@ -344,7 +363,10 @@ const MAX_REFINE_DEPTH: usize = 3;
 /// points one mirror pair at a time instead of a whole grid column at once.
 const LATTICE_COS: f64 = 0.850_650_808_352_04;
 const LATTICE_SIN: f64 = 0.525_731_112_119_133_6;
-/// Adaptive sampling: cap on lattice cells per axis of the support box.
+/// Adaptive sampling: cap on lattice cells per axis of the support box, for
+/// small or sparse fills whose `√(area/200)` step would put more cells
+/// across their box. It never coarsens the step past [`TARGET_STEP_SIGMA`]:
+/// a fill wider than `128 × 0.04 = 5.12` σ gets more cells per axis instead.
 const MAX_POINTS_PER_AXIS: usize = 128;
 /// A source whose extent (in frequency) is below this fraction of the mask
 /// frequency step is treated as a single coherent point.
@@ -438,23 +460,34 @@ fn sample_intensity(
     points_per_axis: Option<usize>,
     df_sigma: f64,
 ) -> Result<Vec<SourcePoint>> {
-    let no_light = LithographyError::InvalidParameter {
-        name: "illumination",
-        value: 0.0,
-        reason: "source pupil fill has no intensity inside |sigma| <= 2",
+    // Level 0: a centred square, doubled while the fill is lit on its
+    // outermost lattice line (it may reach beyond) or not lit at all.
+    let mut half = PROBE_HALF_WIDTH;
+    let mut probe = loop {
+        let found = probe_lattice(f, (-half, half, -half, half), PROBE_POINTS, true);
+        let inside = found.as_ref().is_some_and(|p| {
+            let edge = half - 0.5 * p.step_x;
+            p.bx0 > -edge && p.bx1 < edge && p.by0 > -edge && p.by1 < edge
+        });
+        if inside {
+            break found.expect("inside implies a probe result");
+        }
+        if half >= MAX_PROBE_HALF_WIDTH {
+            return Err(LithographyError::InvalidParameter {
+                name: "illumination",
+                value: half,
+                reason: match found {
+                    None => "source pupil fill has no intensity inside |sigma| <= 64",
+                    Some(_) => {
+                        "source pupil fill reaches |sigma| = 64, the largest square the source \
+                         sampler searches; for a pupil overfilled this far use \
+                         incoherent::IncoherentImager"
+                    }
+                },
+            });
+        }
+        half *= 2.0;
     };
-    let mut probe = probe_lattice(
-        f,
-        (
-            -PROBE_HALF_WIDTH,
-            PROBE_HALF_WIDTH,
-            -PROBE_HALF_WIDTH,
-            PROBE_HALF_WIDTH,
-        ),
-        PROBE_POINTS,
-        true,
-    )
-    .ok_or(no_light)?;
     for _ in 0..MAX_ZOOM_LEVELS {
         let resolved_x = probe.bx1 - probe.bx0 >= RESOLVED_CELLS * probe.step_x;
         let resolved_y = probe.by1 - probe.by0 >= RESOLVED_CELLS * probe.step_y;
@@ -548,7 +581,8 @@ fn sample_intensity(
     let area = probe.count.max(1) as f64 * probe.step_x * probe.step_y;
     let step = TARGET_STEP_SIGMA
         .min((area / MIN_SOURCE_POINTS).sqrt())
-        .max(extent / MAX_POINTS_PER_AXIS as f64);
+        .max(extent / MAX_POINTS_PER_AXIS as f64)
+        .min(TARGET_STEP_SIGMA);
     let symmetry = Symmetry {
         x: sym_x,
         y: sym_y,
@@ -908,13 +942,19 @@ fn normalized_or_centroid(
 /// frequency step in σ units, `λ / (NA · field_nm)`; it only decides when
 /// a tiny source collapses to a single coherent point.
 ///
-/// 1. Probe `[-2, 2]²` on a 129² lattice (step 1/32 σ), then zoom (129²
-///    lattices) onto the support bounding box until it spans ≥ 24 probe
-///    cells per axis — so a σ_g = 0.005 Gaussian is found as reliably as a
-///    σ = 0.9 disk.
+/// 1. Probe `[-2, 2]²` on a 129² lattice (step 1/32 σ); while the fill is
+///    lit on the square's outermost lattice line, or nowhere in it, double
+///    the square (still 129² points) up to `[-64, 64]²`, and return an error
+///    if that one is still lit on its edge or dark. A part of the fill apart
+///    from what a square shows, beyond it and not crossing its outermost
+///    lattice line, is not found. Then zoom (129² lattices) onto the support
+///    bounding box until it spans ≥ 24 probe cells per axis — so a
+///    σ_g = 0.005 Gaussian is found as reliably as a σ = 0.9 disk.
 /// 2. Default (`points_per_axis = None`): cover the (one-probe-cell-
 ///    expanded, sign-symmetrized) box with the cells of a square lattice of
-///    side `h = min(0.04, √(area/200))` σ rotated by `θ = atan(1/φ)`, so no
+///    side `h = min(0.04, max(√(area/200), extent/128))` σ (at most 0.04,
+///    and at most 128 cells across the box unless that would coarsen it
+///    past 0.04) rotated by `θ = atan(1/φ)`, so no
 ///    row of points is parallel to an axis or a diagonal and a straight
 ///    edge (a diffraction order's pupil cutoff) passes the points one
 ///    mirror pair at a time. The lattice is laid out in the box's
@@ -1290,6 +1330,20 @@ impl KernelBuilder<'_> {
             return Err(LithographyError::NoDiffractionOrders);
         }
         let captured = eigenvalues.iter().sum::<f64>() / trace;
+        // A clear mask's spectrum is N² at f = 0 only, so the retained
+        // kernels image it to Σ_k λ_k |u_k(0)|² (the inverse FFT's 1/N²
+        // cancels the N²).
+        let captured_clear_field = match support.iter().position(|&idx| idx == 0) {
+            Some(t0) if clear_field > 0.0 => {
+                eigenvalues
+                    .iter()
+                    .zip(&values)
+                    .map(|(l, u)| l * u[t0].norm_sqr())
+                    .sum::<f64>()
+                    / clear_field
+            }
+            _ => 1.0,
+        };
         let mut rows_present: Vec<usize> = support.iter().map(|&idx| idx / n).collect();
         rows_present.dedup();
         let diagnostics = KernelDiagnostics {
@@ -1300,6 +1354,7 @@ impl KernelBuilder<'_> {
             method,
             support_exceeds_nyquist,
             clear_field_intensity: clear_field,
+            captured_clear_field,
             normalized: false,
         };
         Ok(SparseKernelSet {
