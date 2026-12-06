@@ -121,14 +121,14 @@ struct Otf {
 
 /// Gauss–Legendre nodes and weights on `[-1, 1]`.
 #[derive(Debug, Clone)]
-struct GaussLegendre {
-    x: Vec<f64>,
-    w: Vec<f64>,
+pub(crate) struct GaussLegendre {
+    pub(crate) x: Vec<f64>,
+    pub(crate) w: Vec<f64>,
 }
 
 impl GaussLegendre {
     /// Nodes by Newton's method on the Legendre recurrence.
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         let mut x = vec![0.0; n];
         let mut w = vec![0.0; n];
         for i in 0..n {
