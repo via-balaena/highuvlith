@@ -85,7 +85,8 @@
 //! `Σ_s w_s Σ_k |E_k(p = s)|² > 1` when `obliquity` is on. That excess is
 //! physical, because a tilted plane wave carries more `|E|²` per unit wafer
 //! area. By default the aerial engine divides every image by its exact
-//! clear-field value `TCC(0,0)`, so a clear mask still images to 1; the raw
+//! clear-field value `TCC(0,0)`, so a clear mask still images to 1 when every
+//! kernel is kept; the raw
 //! value is available from the engine's `clear_field_intensity`. With
 //! `obliquity = false` and no film, `|M·J| = |J|`, so the raw clear field is
 //! already 1.

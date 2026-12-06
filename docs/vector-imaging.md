@@ -141,7 +141,7 @@ Because $A > 1$ off axis, a clear mask under off-axis illumination has a raw vec
 
 - `clear_field_intensity(defocus_nm)` returns the raw value (Python: `SimulationEngine.clear_field_intensity(focus_nm)`).
 - `ImageNormalization::Absolute` (Python `normalization="absolute"`) keeps absolute intensities.
-- Dark-field configurations, whose clear field is below 1 % of the pupil's peak $|P|^2$, stay absolute, and `KernelDiagnostics.normalized` is then `false`.
+- Dark-field configurations, whose clear field $\mathrm{TCC}(0,0)$ is below 1 % of the brightest mask order $\max_f \mathrm{TCC}(f,f)$, stay absolute, and `KernelDiagnostics.normalized` is then `false`.
 
 With `obliquity = false` and no film, $|MJ| = |J|$ and the raw clear field is exactly 1.
 

@@ -593,7 +593,7 @@ impl NoonExposure {
 }
 
 /// Result of [`noon_ideal_image`]. All images are clear-field normalized
-/// (a clear mask images to 1 before flare).
+/// (a clear mask images to 1 before flare when every kernel is kept).
 #[derive(Debug, Clone)]
 pub struct NoonImage {
     /// Classical aerial image `I_λ`.
