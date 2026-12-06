@@ -1385,6 +1385,18 @@ def _e95_half_width(kind: str) -> float:
     return float(np.interp(0.95 * total, cum, x))
 
 
+def _window_moment(kind: str, k: int, widen: float = 1.0) -> float:
+    """Mean of t^k over t = offset / 2.5 FWHM in [−1, 1], weighted by the line shape (its FWHM times
+    ``widen``): composite 16-point Gauss–Legendre on 2000 panels, sharing nothing with the engine's rule."""
+    x, wq = np.polynomial.legendre.leggauss(16)
+    edges = np.linspace(-1.0, 1.0, 2001)
+    mid, half = (edges[1:] + edges[:-1]) / 2, (edges[1:] - edges[:-1]) / 2
+    tt = (mid[:, None] + half[:, None] * x[None, :]).ravel()
+    ww = (half[:, None] * wq[None, :]).ravel()
+    f = _shape(kind, 2.5 * tt / widen)
+    return float(np.sum(ww * f * tt ** k) / np.sum(ww * f))
+
+
 def line_shapes_compute(fast: bool):
     huv = native()
     SC = huv.SourceConfig
@@ -1401,12 +1413,21 @@ def line_shapes_compute(fast: bool):
         w = sp[:, 1]
         assert abs(w.sum() - 1) < 1e-9
         fwhm = src.bandwidth_pm
-        assert np.allclose(off, np.linspace(-2.5, 2.5, len(off)) * fwhm, atol=1e-6), "samples span ±2.5 FWHM"
-        # Both samplers sample the line at its stated FWHM (before 2026-10-10 the Gaussian sampler used
-        # σ = FWHM/(2√ln 2) and sampled every Gaussian line √2 wider than stated; the pin below guards that).
-        assert np.allclose(w / w.max(), _shape(kind, off / fwhm), rtol=1e-6), f"{kind} samples at the stated FWHM"
+        n = len(off)
+        # The n samples are the n-node Gaussian quadrature of the line over ±2.5 FWHM: ascending,
+        # inside the window, and every moment of the weights to degree 2n − 1 is the line's there.
+        assert np.all(np.diff(off) > 0) and np.all(abs(off) < 2.5 * fwhm), off
+        t = off / (2.5 * fwhm)
+        for k in range(2 * n):
+            m = _window_moment(kind, k)
+            assert abs(np.sum(w * t ** k) - m) < 1e-9, (kind, k, np.sum(w * t ** k), m)
+        # At the stated FWHM (before 2026-10-10 the Gaussian sampler used σ = FWHM/(2√ln 2), √2 wider
+        # than stated): the rms width is the stated line's, not the √2-wider one's.
+        rms = math.sqrt(np.sum(w * off ** 2))
+        assert abs(rms / (2.5 * fwhm * math.sqrt(_window_moment(kind, 2))) - 1) < 1e-9, (kind, rms)
         if kind == "Gaussian":
-            assert not np.allclose(w / w.max(), _shape(kind, off / (fwhm * math.sqrt(2))), rtol=0.2)
+            wide = 2.5 * fwhm * math.sqrt(_window_moment(kind, 2, math.sqrt(2)))
+            assert abs(rms / wide - 1) > 0.2, (rms, wide)
         samples.append(dict(label=label, kind=kind, lam=src.wavelength_nm, fwhm_pm=fwhm,
                             off=off, w=w, e95_pm=_dq(src)["e95_bandwidth"]))
     x = np.linspace(-8.0, 8.0, 1601)
@@ -1455,7 +1476,7 @@ def line_shapes_draw(d, th: S.Theme):
         bx.set_ylim(0, 1.0)
         bx.set_xlabel("λ − λ$_0$ (pm)")
         if k == 0:
-            bx.set_ylabel("sampled weight (sum 1)")
+            bx.set_ylabel("quadrature weight (sum 1)")
         bx.set_title(f"({'bc'[k]}) {s['label'].replace('F₂', 'F$_2$')}, {s['lam']:.2f} nm, {len(s['w'])} samples", fontsize=S.SMALL_PT + 0.5)
     fig.subplots_adjust(left=0.07, right=0.98, top=0.9, bottom=0.14)
     return fig
@@ -1467,13 +1488,16 @@ _register(FigureSpec(
     compute=line_shapes_compute,
     draw=line_shapes_draw,
     alt="Left, Gaussian, Lorentzian and sinc-squared lines at equal full width at half maximum with their 95 "
-        "percent-energy intervals of 1.66, 12.7 and 4.68 widths; right, the five sampled spectral weights of the ArF "
-        "preset over a Gaussian and of the F2 preset over a Lorentzian, in picometre offsets.",
+        "percent-energy intervals of 1.66, 12.7 and 4.68 widths; right, the five quadrature weights of the ArF "
+        "preset's Gaussian line and the F2 preset's Lorentzian, in picometre offsets.",
     caption="<strong>Why a vendor E95 is not the model's FWHM.</strong> (a) At equal FWHM the 95 %-energy interval "
             "is 1.66 FWHM for a Gaussian, 4.68 for the undulator sinc² and 12.7 for a Lorentzian — the ratios the "
             "derived quantity <code>e95_bandwidth</code> reports. (b, c) The spectral weights <code>spectrum()</code> "
-            "hands the imaging engine: five samples over ±2.5 FWHM, each line sampled at its stated FWHM — the ArF "
-            "preset's 0.2 pm Gaussian (σ = FWHM/2√(2 ln 2)) and the F₂ preset's 1.1 pm Lorentzian. Line shapes as "
+            "hands the imaging engine: the five-node Gaussian quadrature of each line over ±2.5 FWHM, at its stated "
+            "FWHM — the ArF preset's 0.2 pm Gaussian (σ = FWHM/2√(2 ln 2)) and the F₂ preset's 1.1 pm Lorentzian. "
+            "A weight is the line's share around its node, not the line's height there, so the outer stems stand "
+            "off the curve; every moment of the weights to degree 9, the mean and rms width among them, is the "
+            "line's over the window. Line shapes as "
             "parameterized in the model, not measured laser spectra. <em>Model: excimer sources ✅.</em>",
     pages=("sources/duv-heritage.md", "sources/vuv-excimer.md"),
     extra={"model_rows": {"excimer sources": ["DUV/UV heritage (ArF 193.368, KrF 248.3, Hg g/h/i)",

@@ -141,7 +141,7 @@ for label, source, optics in cases:
 
     ```text
     F2 157 nm, dry NA 0.85: contrast 0.000
-    ArF 193 nm, water NA 1.35: contrast 0.200
+    ArF 193 nm, water NA 1.35: contrast 0.201
     ```
 
 <figure markdown="span">
@@ -215,9 +215,9 @@ for bw_pm in (0.5, 1.1, 5.0):
 ???+ success "Output"
 
     ```text
-    0.5 pm FWHM: monochromatic 0.847, polychromatic 0.846
-    1.1 pm FWHM: monochromatic 0.847, polychromatic 0.841
-    5.0 pm FWHM: monochromatic 0.847, polychromatic 0.753
+    0.5 pm FWHM: monochromatic 0.848, polychromatic 0.847
+    1.1 pm FWHM: monochromatic 0.848, polychromatic 0.843
+    5.0 pm FWHM: monochromatic 0.848, polychromatic 0.759
     ```
 
 <figure markdown="span">

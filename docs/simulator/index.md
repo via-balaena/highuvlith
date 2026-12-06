@@ -98,8 +98,8 @@ One case threads this whole section: **65 nm lines on a 180 nm pitch, F₂ 157.6
 
 <figure markdown="span">
 
-![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65.](../assets/images/sim/start-first-image-light.png#gh-light-mode-only)
-![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65.](../assets/images/sim/start-first-image-dark.png#gh-dark-mode-only)
+![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65.](../assets/images/sim/start-first-image-light.png#gh-light-mode-only)
+![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65.](../assets/images/sim/start-first-image-dark.png#gh-dark-mode-only)
 
 <figcaption><strong>Your first image: the numbers printed above, drawn.</strong> 65 nm lines at 180 nm pitch, F<sub>2</sub> 157.63 nm, NA 0.75, σ 0.7 — the same run as <code>examples/sim.toml</code>; contrast, NILS and the printed CD at the 0.3 threshold are computed at figure time by the same call. <em>Model: Hopkins imaging (factorized TCC/SOCS) ✅; thin mask, 2 % uniform flare, no resist.</em></figcaption>
 </figure>
@@ -130,7 +130,7 @@ print(f"Contrast: {result.contrast:.3f}, NILS: {result.nils:.2f}, CD: {result.cd
 ???+ success "Output"
 
     ```text
-    Contrast: 0.454, NILS: 0.65, CD: 41.2 nm
+    Contrast: 0.455, NILS: 0.65, CD: 41.2 nm
     ```
 
 **CLI**
@@ -138,7 +138,7 @@ print(f"Contrast: {result.contrast:.3f}, NILS: {result.nils:.2f}, CD: {result.cd
 ```bash
 highuvlith simulate --config examples/sim.toml --output aerial.png
 # Results:
-#   Contrast:  0.4545
+#   Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
 #   Printed CD (dark feature at I = 0.3000): 41.20 nm
 #   NILS:      0.654
 ```

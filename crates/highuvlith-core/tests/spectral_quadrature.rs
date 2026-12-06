@@ -6,7 +6,7 @@
 //! at few samples: a Gaussian line's rms width −99.9 % at 3 samples,
 //! −52.9 % at 5, −6.2 % at 7, −0.2 % at 9. Now they are the n-node
 //! Gaussian quadrature of the shape over that window, so every moment of
-//! degree up to 2n − 1 is the line's, at any n.
+//! degree up to 2n − 1 is the line's (to 1e-12 here, at n = 2 to 12).
 //!
 //! The reference moments are integrated here by composite Gauss–Legendre
 //! (`common::gauss_legendre`, sharing no code with the crate). Lines sit

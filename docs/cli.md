@@ -128,7 +128,7 @@ Engine:  9 SOCS kernels (1.0000 of the TCC trace), 1176 source points
 Kernels: a clear mask images to 1.0000 of the clear field (1 with every kernel kept)
 Spectrum: monochromatic
 Results:
-  Contrast:  0.4545
+  Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
   I_max:     0.6631
   I_min:     0.2487
   Printed CD (dark feature at I = 0.3000): 41.20 nm
@@ -136,7 +136,7 @@ Results:
 ```
 
 <details markdown="1">
-<summary>JSON keys of `simulate` — 34 keys, with the recorded sample for `examples/sim.toml`</summary>
+<summary>JSON keys of `simulate` — 36 keys, with the recorded sample for `examples/sim.toml`</summary>
 
 | Key | Meaning |
 |---|---|
@@ -146,7 +146,8 @@ Results:
 | `focus_nm`, `dose_mj_cm2`, `nominal_dose_mj_cm2`, `threshold` | the condition; `threshold` is the printing intensity after the dose scaling |
 | `spectrum`, `num_kernels`, `captured_energy_fraction`, `captured_clear_field`, `num_source_points` | engine diagnostics; `captured_clear_field` is what the kept kernels image a clear mask to at this focus (1 with every kernel kept, below 1 when the set is truncated) |
 | `clear_field_intensity`, `normalized`, `dark_field_imaging` | the normalisation the intensities use |
-| `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null if nothing prints), `nils`, `ils_per_nm` | the results |
+| `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null if nothing prints), `nils`, `ils_per_nm` | the results; `contrast`, `i_max` and `i_min` are the image's between its pixels where the pixel is under λ/(4·NA), so the pixels resolve the image's band 2·NA/λ, else the pixels' own |
+| `contrast_between_pixels`, `contrast_of_pixels` | whether `contrast` is between the pixels (a bool), and the contrast of the pixels' values alone |
 | `derived_quantities` | the source's machine-derived physics, `{name, value, unit, note}` records |
 | `compute_ms` | wall time of the image |
 
@@ -158,14 +159,16 @@ Recorded sample (`--output sim.json`, `derived_quantities` and `compute_ms` elid
  "captured_energy_fraction": 1.0000000000000187,
  "cd_nm": 65.0,
  "clear_field_intensity": 1.0000000000000084,
- "contrast": 0.45449527716901045,
+ "contrast": 0.45452950240459605,
+ "contrast_between_pixels": true,
+ "contrast_of_pixels": 0.45449527716901045,
  "dark_field_imaging": false,
  "dose_mj_cm2": 30.0,
  "field_nm": 180.0,
  "focus_nm": 0.0,
  "grid_size": 256,
- "i_max": 0.663134157247169,
- "i_min": 0.24870676469501157,
+ "i_max": 0.663149761232354,
+ "i_min": 0.24869116070982653,
  "ils_per_nm": 0.015882725335254613,
  "immersion_index": 1.0,
  "mask": "line/space 65 nm / 180 nm (Vertical), bright field, binary",
@@ -226,27 +229,29 @@ Engine: 20 SOCS kernels
 Process window (target CD 80.0 nm ± 10%, dark feature):
   Best focus:     -14.1 nm
   Dose-to-size:   31.38 mJ/cm²
-  DOF (at size):  300.0 nm
+  DOF (at size):  ≥ 300.0 nm
   EL (best focus): 12.5 %
   DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm, dose 30.59…32.16 mJ/cm²)
+  ≥: in spec at an end of the focus scan (-150.0…150.0 nm), so the depth of focus may be longer than this; widen --focus-range
 ```
 
-DOF values are bounded by the swept focus range (here ±150 nm).
+A depth of focus can be no longer than the swept focus range. Where the CD is still in spec at an end of the range, the value is marked ≥: here it is in spec across the whole ±150 nm, so the depth of focus at size is at least 300 nm. The DOF@5 %EL rectangle ends inside the range.
 
 <details markdown="1">
-<summary>JSON keys of `sweep` — five top-level keys, with one recorded point</summary>
+<summary>JSON keys of `sweep` — six top-level keys, with one recorded point</summary>
 
 | Key | Meaning |
 |---|---|
 | `config` | wavelength, NA, mask, grid, spectrum |
 | `focuses`, `doses` | the swept axes |
 | `results` | one record per point: `focus_nm`, `dose_mj_cm2`, `intensity_threshold`, `cd_nm` (null where nothing prints), `contrast` |
-| `process_window` | `best_focus_nm`, `dose_to_size_mj_cm2`, `depth_of_focus_nm`, `exposure_latitude_pct`, `iso_focal_dose_mj_cm2`, `dose_to_clear_mj_cm2`, `nominal_dose_mj_cm2`, `intensity_threshold_at_nominal`, `dose_limits`, `el_vs_dof`, `dof_at_5pct_el`, `cd_target_nm`, `cd_tolerance_pct`, `tone`, `resist_model` |
+| `contrast_between_pixels` | whether every `contrast` is the image's between its pixels (the pixel is under λ/(4·NA)) rather than the pixels' own |
+| `process_window` | `best_focus_nm`, `dose_to_size_mj_cm2`, `depth_of_focus_nm`, `exposure_latitude_pct`, `iso_focal_dose_mj_cm2`, `dose_to_clear_mj_cm2`, `nominal_dose_mj_cm2`, `intensity_threshold_at_nominal`, `dose_limits`, `el_vs_dof`, `dof_at_5pct_el`, `cd_target_nm`, `cd_tolerance_pct`, `tone`, `resist_model`, and `depth_of_focus_reaches_scan_edge`: true where the CD is in spec at an end of the focus scan, so `depth_of_focus_nm` is a lower bound (the `dof_at_5pct_el` rectangle carries its own `reaches_scan_edge`) |
 
 Recorded sample, the first `results` record of `highuvlith sweep --config examples/sim.toml` (the default ±200 nm focus range at the `[process]` dose; −200 nm is outside the window, so no line prints):
 
 ```json
-{"cd_nm": null, "contrast": 0.17386977012651014, "dose_mj_cm2": 30.0, "focus_nm": -200.0, "intensity_threshold": 0.3}
+{"cd_nm": null, "contrast": 0.17388286318631224, "dose_mj_cm2": 30.0, "focus_nm": -200.0, "intensity_threshold": 0.3}
 ```
 
 </details>

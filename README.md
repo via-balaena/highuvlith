@@ -120,12 +120,12 @@ print(f"Contrast: {result.contrast:.3f}, NILS: {result.nils:.2f}")
 ```
 
 ```text
-Contrast: 0.454, NILS: 0.65
+Contrast: 0.455, NILS: 0.65
 ```
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/sim/start-first-image-dark.png">
-  <img alt="The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65." width="820" src="docs/assets/images/sim/start-first-image-light.png">
+  <img alt="The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65." width="820" src="docs/assets/images/sim/start-first-image-light.png">
 </picture>
 
 *The numbers above, drawn: 65 nm lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, σ 0.7 — the same run as [`examples/sim.toml`](examples/sim.toml) and the GUI's `--preset f2 --cd 65 --pitch 180` (Hopkins imaging ✅; thin mask, no resist).*
@@ -146,7 +146,7 @@ for sigma in (0.1, 0.7):
 
 ```text
 sigma 0.1: contrast 0.000, NILS n/a
-sigma 0.7: contrast 0.454, NILS 0.65
+sigma 0.7: contrast 0.455, NILS 0.65
 ```
 
 <picture>
@@ -211,7 +211,7 @@ for optics in (huv.OpticsConfig.euv_nxe(), huv.OpticsConfig.euv_high_na()):
 
 ```text
 euv_projection NA 0.33: contrast 0.000
-euv_projection NA 0.55: contrast 0.447
+euv_projection NA 0.55: contrast 0.448
 ```
 
 <picture>
@@ -252,8 +252,8 @@ for pol in ("y", "x"):
 y 1.0
 x 0.62
 unpolarized 0.19
-scalar 0.414
-y 0.441
+scalar 0.415
+y 0.442
 x 0.088
 ```
 

@@ -1163,6 +1163,9 @@ def synchrotron_compute(fast: bool):
     n_periods = 100
     assert abs(fwhm_pm - 0.8859 * lam0 * 1e3 / n_periods) < 1e-3 * fwhm_pm, "sinc² FWHM = 0.8859 λ/(nN)"
     samples = np.array(und.spectrum())
+    off = (samples[:, 0] - lam0) * 1e3 / fwhm_pm  # in FWHM
+    assert len(off) == 5 and np.allclose(off, -off[::-1], atol=1e-9) and abs(off[2]) < 1e-9, off
+    assert np.all(abs(off) < 2.5), "a Gaussian quadrature's nodes lie inside the ±2.5 FWHM window"
     # (b) F_n(K), Q_n(K) from the engine for n = 1, 3, 5
     ks = np.linspace(0.1, 3.0, 15 if fast else 59)
     harmonics = {}
@@ -1220,9 +1223,10 @@ def synchrotron_draw(d, th: S.Theme):
     ax.plot(dl, sinc2, color=th.s(1), zorder=3, label=f"sinc²: FWHM {d['fwhm_pm']:.2f} pm")
     w = d["samples"]
     ax.vlines((w[:, 0] - d["lam0"]) * 1e3, 0, w[:, 1] / w[:, 1].max(), color=th.s(2), linewidth=S.LINE_PT * 1.2, zorder=4,
-              label="the five samples spectrum() hands the engine")
+              label="the five weights spectrum() hands the engine")
     outer = sorted(w[:, 1] / w[:, 1].sum())[:-1]
-    ax.text(0.02, 0.34, f"the four outer samples sit at ±1.25 and\n±2.5 FWHM and carry {100 * min(outer):.1f}–{100 * max(outer):.1f} % each",
+    at = sorted({round(abs(float(v)), 2) for v in (w[:, 0] - d["lam0"]) * 1e3 / d["fwhm_pm"]} - {0.0})
+    ax.text(0.02, 0.78, f"a Gaussian quadrature of\nthe line: the outer four\nat ±{at[0]:.2f} and ±{at[1]:.2f} FWHM\ncarry {100 * min(outer):.1f}–{100 * max(outer):.1f} % each",
             transform=ax.transAxes, fontsize=S.SMALL_PT - 1.5, color=th.muted, va="top")
     ax.set_xlim(-300, 300)
     ax.set_ylim(0, 1.08)
@@ -1299,11 +1303,11 @@ register(FigureSpec(
     group="sources",
     compute=synchrotron_compute,
     draw=synchrotron_draw,
-    alt="Four synchrotron panels: sample weights on the sinc-squared undulator line, harmonic factors F and Q against K "
+    alt="Four synchrotron panels: quadrature weights on the sinc-squared undulator line, harmonic factors F and Q against K "
         "for n = 1, 3, 5, the matched-beta coherent fraction against emittance (compact ring at 0.089), and the LIGA "
         "bending-magnet flux spectrum falling away above its 6.23 keV critical energy.",
     caption="<strong>What the synchrotron model derives from the machine.</strong> (a) The on-axis sinc² line of the compact preset "
-            "(FWHM 119.65 pm) and the five samples the engine images with; (b) F_n(K) and Q_n(K) "
+            "(FWHM 119.65 pm) and the five weights the engine images with, its five-node Gaussian quadrature over ±2.5 FWHM; (b) F_n(K) and Q_n(K) "
             "for n = 1, 3, 5 with the preset's K = 1 marked; (c) the per-plane coherent fraction (λ/4π)/(ε + λ/4π), an upper bound "
             "with matched beta functions, giving ζ = 0.089 for the illustrative compact ring; (d) the LIGA white beam: the "
             "bending-magnet shape S(E/E<sub>c</sub>) at the preset's E<sub>c</sub> = 6.23 keV (2.5 GeV, 1.5 T), the K<sub>5/3</sub> "

@@ -209,7 +209,7 @@ Defined in [`source.rs`](../../crates/highuvlith-core/src/source.rs). The trait 
 | Method | Required / default | Consumed by |
 |---|---|---|
 | `wavelength_nm() -> f64` | **required** | pupil cutoff NA/λ, source-point scaling σ·NA/λ, defocus phase, photon energy and density, every downstream stage |
-| `bandwidth_pm() -> f64` | **required** (FWHM) | the ±2.5 FWHM span that each family's `spectral_weights` samples; derived bandwidth figures; reporting (PyO3 `bandwidth_pm`) — the aerial engine reads only the weights |
+| `bandwidth_pm() -> f64` | **required** (FWHM) | the ±2.5 FWHM window over which the line-shape families' `spectral_weights` integrate the line, by a Gaussian quadrature of its shape (the X-ray tube and the betatron bin their photon spectra instead, and a SASE XFEL given `sase_spike_seed` draws random spikes under its envelope); derived bandwidth figures; reporting (PyO3 `bandwidth_pm`) — the aerial engine reads only the weights |
 | `intensity_at(fx_norm, fy_norm) -> f64` | **required** | pupil-fill sampling in `aerial::sample_source` (adaptive source grid) when the kernels are built |
 | `spectral_weights() -> Vec<(f64, f64)>` | **required** (weights sum to 1) | `compute_polychromatic` (narrow band) and `compute_multiwavelength` (exact per-λ TCC); ignored by the monochromatic `compute` |
 | `photon_energy_ev() -> f64` | default `1239.84193 / λ` | reporting |

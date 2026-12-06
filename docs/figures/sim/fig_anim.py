@@ -222,7 +222,7 @@ register(FigureSpec(
     compute=through_focus_compute,
     draw=through_focus_rest_draw,
     alt="Best focus of 90 nm lines at 180 nm pitch, F2 157.63 nm, NA 0.75: the aerial image and its cut under conventional "
-        "sigma 0.7 (contrast 0.59) and under an x-dipole (0.90), with the contrast-against-focus curves of both beside them.",
+        "sigma 0.7 (contrast 0.59) and under an x-dipole (0.91), with the contrast-against-focus curves of both beside them.",
     caption=("<strong>Best focus, the resting frame of the through-focus animation.</strong> 90 nm lines on a 180 nm "
              "pitch at 157.63 nm, NA 0.75: conventional σ 0.7 above, an x-dipole at σ_c ≈ 0.58 below; the curves at right "
              "show how each loses contrast with defocus (the animation plays on the getting-started page). <em>Model: "
@@ -343,7 +343,7 @@ register(FigureSpec(
     group="anim",
     compute=te_tm_compute,
     draw=te_tm_draw,
-    alt="Animated NA sweep from 0.5 to 0.95 for dense 1:1 lines under an ArF x-dipole: the TE cut keeps contrast 0.90, "
+    alt="Animated NA sweep from 0.5 to 0.95 for dense 1:1 lines under an ArF x-dipole: the TE cut keeps contrast about 0.90, "
         "the TM cut falls to zero near NA 0.88 and recovers reversed, unpolarized sits between; a second panel traces "
         "contrast against NA with the two-beam closed forms dotted.",
     caption=("<strong>TE against TM as the NA grows.</strong> Dense 1:1 lines under an ArF x-dipole (σ 0.8): TE keeps its "
