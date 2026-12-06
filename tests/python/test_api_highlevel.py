@@ -187,3 +187,40 @@ def test_wafer_throughput_refuses_sources_without_projection_optics():
     # A given optics train is used with the nearest preset's mask/field values.
     w = huv.wafer_throughput(huv.SourceConfig.xray_tube(anode="W"), optics_transmission=1.0)
     assert w["preset"] == "beuv" and any("given optics train" in n for n in w["notes"])
+
+
+def test_helpers_take_a_disk_wider_than_the_pupil():
+    # Each helper that builds a uniform disk from ``sigma`` takes it below the
+    # core's bound of 64, the bound SourceConfig keeps, and refuses 64, 0 and NaN.
+    import math
+
+    from highuvlith._validation import _MAX_DISK_SIGMA
+
+    assert _MAX_DISK_SIGMA == 64.0
+    with pytest.raises(ValueError):
+        huv.SourceConfig(sigma_outer=_MAX_DISK_SIGMA)
+    huv.SourceConfig(sigma_outer=math.nextafter(_MAX_DISK_SIGMA, 0.0))
+
+    small = {"grid_size": 64, "pixel_nm": 3.0}
+    helpers = {
+        "simulate_line_space": lambda s: huv.simulate_line_space(65.0, 180.0, sigma=s, **small),
+        "simulate_contact_hole": lambda s: huv.simulate_contact_hole(
+            90.0, 180.0, sigma=s, **small
+        ),
+        "sweep_focus": lambda s: huv.sweep_focus(65.0, 180.0, sigma=s, focus_steps=3, **small),
+        "process_window": lambda s: huv.process_window(
+            90.0,
+            180.0,
+            sigma=s,
+            doses_mj_cm2=[27.0, 30.0, 33.0],
+            focuses_nm=[-100.0, 0.0, 100.0],
+            **small,
+        ),
+    }
+    for name, run in helpers.items():
+        assert run(1.5) is not None, name
+        for bad in (_MAX_DISK_SIGMA, 0.0, float("nan")):
+            with pytest.raises(ValueError, match="sigma must be in"):
+                run(bad)
+    line = huv.simulate_line_space(65.0, 180.0, sigma=1.5, **small)
+    assert line.config["illumination"] == ("conventional", 1.5)

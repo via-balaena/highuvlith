@@ -167,16 +167,16 @@ def simulate_line_space(
         (None if no line prints), and optionally the resist profile.
     """
     from highuvlith._validation import (
+        _validate_disk_sigma,
         _validate_positive,
         _validate_power_of_two,
-        _validate_range,
     )
 
     _validate_positive("cd_nm", cd_nm)
     _validate_positive("pitch_nm", pitch_nm)
     if cd_nm >= pitch_nm:
         raise ValueError(f"cd_nm ({cd_nm}) must be less than pitch_nm ({pitch_nm})")
-    _validate_range("sigma", sigma, 0.01, 1.0)
+    _validate_disk_sigma(sigma)
     _validate_power_of_two("grid_size", grid_size)
     _validate_positive("pixel_nm", pixel_nm)
 
@@ -277,6 +277,7 @@ def simulate_contact_hole(
         ``cd_nm`` along x at the 0.3 intensity contour (None if none prints).
     """
     from highuvlith._validation import (
+        _validate_disk_sigma,
         _validate_positive,
         _validate_power_of_two,
         _validate_range,
@@ -287,7 +288,7 @@ def simulate_contact_hole(
     if pitch_y_nm is not None:
         _validate_positive("pitch_y_nm", pitch_y_nm)
     _validate_range("na", na, 0.01, 1.0)
-    _validate_range("sigma", sigma, 0.01, 1.0)
+    _validate_disk_sigma(sigma)
     _validate_power_of_two("grid_size", grid_size)
 
     if pitch_y_nm is None:
@@ -353,6 +354,7 @@ def sweep_focus(
         'pixel_nm_requested', 'field_nm', 'periods_in_field'.
     """
     from highuvlith._validation import (
+        _validate_disk_sigma,
         _validate_positive,
         _validate_power_of_two,
         _validate_range,
@@ -367,7 +369,7 @@ def sweep_focus(
     _validate_positive("cd_nm", cd_nm)
     _validate_positive("pitch_nm", pitch_nm)
     _validate_range("na", na, 0.01, 1.0)
-    _validate_range("sigma", sigma, 0.01, 1.0)
+    _validate_disk_sigma(sigma)
     _validate_power_of_two("grid_size", grid_size)
 
     _validate_positive("pixel_nm", pixel_nm)
@@ -1946,13 +1948,17 @@ def process_window(
     ``.status`` / ``.notes`` (no blur, diffusion or development; rectangular
     windows; CD on the y = 0 cut).
     """
-    from highuvlith._validation import _validate_positive, _validate_power_of_two, _validate_range
+    from highuvlith._validation import (
+        _validate_disk_sigma,
+        _validate_positive,
+        _validate_power_of_two,
+    )
 
     _validate_positive("cd_nm", cd_nm)
     _validate_positive("pitch_nm", pitch_nm)
     if cd_nm >= pitch_nm:
         raise ValueError(f"cd_nm ({cd_nm}) must be less than pitch_nm ({pitch_nm})")
-    _validate_range("sigma", sigma, 0.01, 1.0)
+    _validate_disk_sigma(sigma)
     _validate_power_of_two("grid_size", grid_size)
     _validate_positive("pixel_nm", pixel_nm)
     optics, _index = _imaging_optics(na, immersion)

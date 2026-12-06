@@ -2350,29 +2350,40 @@ mod tests {
         assert_eq!(p.illumination.mode, IllumMode::SourceDefault);
     }
 
-    /// A disk may overfill the pupil, up to the core's bound: as a family's
-    /// own fill and as the conventional override, the largest value the
-    /// sliders reach builds, and 64 does not, also for a family (HHG) whose
-    /// own constructor takes no sigma. The Gaussian override keeps sigma <= 1.
+    /// A disk may overfill the pupil, up to the core's bound: as the own fill
+    /// of each of the four families that take sigma (VUV, LPA-FEL, LPP, DPP)
+    /// and as the conventional override, the largest value the sliders reach
+    /// builds, and 64 does not, also for a family (HHG) whose own constructor
+    /// takes no sigma. The Gaussian override keeps sigma <= 1.
     #[test]
     fn disk_fills_wider_than_the_pupil_are_accepted_below_64() {
         use highuvlith_core::source::MAX_DISK_SIGMA;
         let top = MAX_DISK_SIGMA.next_down();
-        for mode in [IllumMode::SourceDefault, IllumMode::Conventional] {
-            let mut p = SourceParams::default();
-            p.illumination.mode = mode;
-            for sigma in [11.76, top] {
-                p.illumination.sigma = sigma;
-                let kind = p
-                    .build(None)
-                    .unwrap_or_else(|e| panic!("{mode:?} {sigma}: {e}"));
-                assert!(matches!(
-                    kind.illumination(),
-                    IlluminationShape::Conventional { sigma: s } if *s == sigma
-                ));
+        let own_disk: Vec<Family> = Family::ALL
+            .into_iter()
+            .filter(|f| f.default_pupil_uses_sigma())
+            .collect();
+        assert_eq!(own_disk.len(), 4);
+        for family in own_disk {
+            for mode in [IllumMode::SourceDefault, IllumMode::Conventional] {
+                let mut p = SourceParams {
+                    family,
+                    ..SourceParams::default()
+                };
+                p.illumination.mode = mode;
+                for sigma in [11.76, top] {
+                    p.illumination.sigma = sigma;
+                    let kind = p
+                        .build(None)
+                        .unwrap_or_else(|e| panic!("{family:?} {mode:?} {sigma}: {e}"));
+                    assert!(matches!(
+                        kind.illumination(),
+                        IlluminationShape::Conventional { sigma: s } if *s == sigma
+                    ));
+                }
+                p.illumination.sigma = MAX_DISK_SIGMA;
+                assert!(p.build(None).is_err(), "{family:?} {mode:?} took sigma 64");
             }
-            p.illumination.sigma = MAX_DISK_SIGMA;
-            assert!(p.build(None).is_err(), "{mode:?} took sigma 64");
         }
         // A family whose own constructor takes no sigma: only the conventional
         // override's check refuses the disk of 64 there.
