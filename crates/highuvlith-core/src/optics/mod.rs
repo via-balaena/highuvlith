@@ -176,6 +176,13 @@ pub fn defocus_phase_in_medium(
 /// [`ProjectionOptics::immersion_193i`].
 pub const WATER_INDEX_193NM: f64 = 1.437;
 
+/// Image-side NA of [`ProjectionOptics::dmd_stepper`]'s objective.
+pub const DMD_STEPPER_NA: f64 = 0.25;
+
+/// Reduction of [`ProjectionOptics::dmd_stepper`]'s objective, mirror chip to
+/// wafer.
+pub const DMD_STEPPER_REDUCTION: f64 = 10.0;
+
 /// Largest usable immersion NA as a fraction of the medium index: the
 /// marginal ray must stay clear of grazing incidence in the fluid.
 pub const IMMERSION_NA_MARGIN: f64 = 0.95;
@@ -284,6 +291,37 @@ impl ProjectionOptics {
     /// `ImagingModel::Vector`.
     pub fn immersion_193i() -> Self {
         Self::immersion(1.35, WATER_INDEX_193NM).expect("NA 1.35 in water is valid")
+    }
+
+    /// A maskless stepper's projection lens: a 10× microscope objective of
+    /// NA 0.25 imaging a micromirror (DMD) chip onto the wafer at 10×
+    /// reduction, as Toronto Hacker Fab's design does ("10 X, NA 0.25",
+    /// uofthackerfab/lithography-stepper-3d-cad at 631a33b3,
+    /// `docs/optics.md`). Masks are at wafer scale, so a mirror of pitch `p`
+    /// is a square of `p/10` on the mask (0.54 µm in Toronto's design).
+    ///
+    /// A clear pupil, exact defocus, and no flare and no axial chromatic
+    /// term: [`Self::new`]'s 2 % flare and 15 nm/pm are 157 nm values, and
+    /// this objective's flare, aberrations and chromatic focus shift are not
+    /// known here (`unknown`; Toronto's model, too, is "a perfect lens with
+    /// the published data"). Set them when measured.
+    ///
+    /// Fill it with [`crate::source::VuvSource::dmd_projector`]. At that
+    /// fill the Hopkins engine's kernel matrix is past its memory limit on a
+    /// 4.32 µm field, and line contrasts of 1 to 4 mirrors are within 0.007
+    /// of the σ → ∞ limit that [`crate::incoherent::IncoherentImager`]
+    /// computes (`tests/dmd_stepper.rs`).
+    pub fn dmd_stepper() -> Self {
+        Self {
+            na: DMD_STEPPER_NA,
+            reduction: DMD_STEPPER_REDUCTION,
+            zernike_coefficients: Vec::new(),
+            flare_fraction: 0.0,
+            axial_chromatic_nm_per_pm: 0.0,
+            apodization: Apodization::Uniform,
+            paraxial_defocus: false,
+            immersion_index: 1.0,
+        }
     }
 
     /// Maximum spatial frequency that passes through the pupil, in 1/nm.

@@ -323,6 +323,23 @@ pub struct VuvSource {
 /// [`crate::incoherent::IncoherentImager`] computes the σ → ∞ limit directly.
 pub const MAX_DISK_SIGMA: f64 = 64.0;
 
+/// A DMD projector's light cone at the mirror chip, as an f-number: Toronto
+/// Hacker Fab's estimate for its stepper design, "The light cone of the
+/// projector is f/1.7 \[E\]", where \[E\] marks an estimate
+/// (uofthackerfab/lithography-stepper-3d-cad at 631a33b3, `docs/optics.md`,
+/// "Limits"). Not measured.
+pub const DMD_PROJECTOR_F_NUMBER: f64 = 1.7;
+
+/// σ of that cone filling the stepper's 10× objective of NA 0.25
+/// ([`crate::optics::ProjectionOptics::dmd_stepper`]): the cone's NA at the
+/// mirror chip, `1/(2·1.7)` ≈ 0.294, over the objective's NA on that side,
+/// `0.25/10` = 0.025: σ = `10/(2·1.7·0.25)` ≈ 11.76. A uniform disk of this σ
+/// sends `1/σ²` ≈ 0.72 % of its light through the objective; Toronto gives
+/// "Approximately 0.7 % \[E\]" from the same cone. The cone is an estimate,
+/// and whether a projector fills it uniformly is `unknown`.
+pub const DMD_PROJECTOR_SIGMA: f64 = crate::optics::DMD_STEPPER_REDUCTION
+    / (2.0 * DMD_PROJECTOR_F_NUMBER * crate::optics::DMD_STEPPER_NA);
+
 /// Validate sigma for a conventional (uniform disk) fill: `0 < sigma <
 /// MAX_DISK_SIGMA`. Shared across source types and the CLI, Python and GUI
 /// frontends.
@@ -450,6 +467,36 @@ impl VuvSource {
     /// longer (a 3e-4 relative difference, immaterial here).
     pub fn hg_g_line(sigma: f64) -> crate::error::Result<Self> {
         Self::hg_lamp_line(HG_G_LINE_NM, sigma)
+    }
+
+    /// A DMD projector's LED filling a stepper objective
+    /// ([`crate::optics::ProjectionOptics::dmd_stepper`]): CW
+    /// (`rep_rate_hz = 0`), one spectral sample at `wavelength_nm`, and a
+    /// uniform disk of [`DMD_PROJECTOR_SIGMA`]. The wavelength is an input
+    /// because these LEDs' peak is not established here: Toronto Hacker
+    /// Fab's model takes 400 nm "from the LED part number". The line width
+    /// is not modelled (`bandwidth_pm = 0`); with one spectral sample,
+    /// imaging does not read it.
+    pub fn dmd_projector(wavelength_nm: f64) -> crate::error::Result<Self> {
+        if !(wavelength_nm.is_finite() && wavelength_nm > 0.0) {
+            return Err(crate::error::LithographyError::InvalidParameter {
+                name: "wavelength_nm",
+                value: wavelength_nm,
+                reason: "must be finite and > 0",
+            });
+        }
+        validate_sigma(DMD_PROJECTOR_SIGMA)?;
+        Ok(Self {
+            wavelength_nm,
+            bandwidth_pm: 0.0,
+            spectral_samples: 1,
+            spectral_shape: SpectralShape::Gaussian,
+            pulse_energy_mj: 0.0,
+            rep_rate_hz: 0.0,
+            illumination: IlluminationShape::Conventional {
+                sigma: DMD_PROJECTOR_SIGMA,
+            },
+        })
     }
 
     /// `true` for a CW source (`rep_rate_hz <= 0`, e.g. a mercury lamp).

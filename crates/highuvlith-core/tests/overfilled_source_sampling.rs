@@ -6,8 +6,11 @@
 //! points. These tests were first written for the fork's imaging-path audit
 //! of 2026-12-06, where they failed at fork main 32aaf58.
 
+mod common;
+
 use std::f64::consts::PI;
 
+use common::{axis_disks_overlap, hopkins_disk_image};
 use highuvlith_core::aerial::{sample_source, AerialImageEngine, ImagingSettings};
 use highuvlith_core::incoherent::IncoherentImager;
 use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
@@ -16,7 +19,7 @@ use highuvlith_core::optics::ProjectionOptics;
 use highuvlith_core::source::{
     validate_sigma, IlluminationShape, LithographySource, SpectralShape, VuvSource, MAX_DISK_SIGMA,
 };
-use highuvlith_core::types::{Complex64, GridConfig};
+use highuvlith_core::types::GridConfig;
 
 const NA: f64 = 0.25;
 const MIRROR_NM: f64 = 540.0;
@@ -58,137 +61,10 @@ impl LithographySource for Fill {
     }
 }
 
-fn sinc(u: f64) -> f64 {
-    if u == 0.0 {
-        1.0
-    } else {
-        u.sin() / u
-    }
-}
-
 fn contrast(v: &[f64]) -> f64 {
     let mx = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let mn = v.iter().cloned().fold(f64::INFINITY, f64::min);
     (mx - mn) / (mx + mn)
-}
-
-/// Fourier coefficient of a clear line `w` wide centred at `x0` on pitch `p`.
-fn grating_coeff(q: i64, w: f64, p: f64, x0: f64) -> Complex64 {
-    Complex64::from_polar(
-        w / p * sinc(PI * q as f64 * w / p),
-        -2.0 * PI * q as f64 * x0 / p,
-    )
-}
-
-/// Gauss–Legendre nodes/weights on [−1, 1] (Newton on the Legendre
-/// recurrence), written out here so the reference shares no code with the
-/// crate.
-fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
-    (0..n)
-        .map(|i| {
-            let mut z = (PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
-            let mut dp = 1.0;
-            for _ in 0..100 {
-                let (mut p0, mut p1) = (1.0, z);
-                for k in 2..=n {
-                    let p2 = ((2 * k - 1) as f64 * z * p1 - (k - 1) as f64 * p0) / k as f64;
-                    p0 = p1;
-                    p1 = p2;
-                }
-                dp = n as f64 * (z * p1 - p0) / (z * z - 1.0);
-                let step = p1 / dp;
-                z -= step;
-                if step.abs() < 1e-15 {
-                    break;
-                }
-            }
-            (z, 2.0 / ((1.0 - z * z) * dp * dp))
-        })
-        .collect()
-}
-
-/// Area of the intersection of disks centred on the x axis, `(centre, radius)`:
-/// `∫ 2·min_i √(r_i² − (x − c_i)²) dx`, split where two boundaries cross so
-/// each piece has one smooth boundary, and mapped by `x = m + h·sin t` so
-/// the square-root ends are smooth too.
-fn axis_disks_overlap(disks: &[(f64, f64)]) -> f64 {
-    let lo = disks
-        .iter()
-        .map(|&(c, r)| c - r)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let hi = disks
-        .iter()
-        .map(|&(c, r)| c + r)
-        .fold(f64::INFINITY, f64::min);
-    if hi <= lo {
-        return 0.0;
-    }
-    let mut cuts = vec![lo, hi];
-    for (i, &(ci, ri)) in disks.iter().enumerate() {
-        for &(cj, rj) in &disks[i + 1..] {
-            if ci != cj {
-                let x = (ri * ri - rj * rj + cj * cj - ci * ci) / (2.0 * (cj - ci));
-                if x > lo && x < hi {
-                    cuts.push(x);
-                }
-            }
-        }
-    }
-    cuts.sort_by(f64::total_cmp);
-    let height = |x: f64| {
-        disks
-            .iter()
-            .map(|&(c, r)| (r * r - (x - c) * (x - c)).max(0.0).sqrt())
-            .fold(f64::INFINITY, f64::min)
-    };
-    let gl = gauss_legendre(64);
-    cuts.windows(2)
-        .map(|w| {
-            let (m, h) = (0.5 * (w[0] + w[1]), 0.5 * (w[1] - w[0]));
-            gl.iter()
-                .map(|&(z, wt)| {
-                    let t = 0.5 * PI * z;
-                    wt * 0.5 * PI * 2.0 * height(m + h * t.sin()) * h * t.cos()
-                })
-                .sum::<f64>()
-        })
-        .sum()
-}
-
-/// Exact Hopkins image of that grating under a uniform disk of radius
-/// `sigma ≥ 1` (σ units), clear circular pupil, in focus, relative to the
-/// clear field: `Σ_{a,b} c_a c_b* T(a,b) e^{2πi(a−b)x/p}` with
-/// `T(a,b) = area(disk σ ∩ pupil at −a·g ∩ pupil at −b·g) / π`,
-/// `g = λ/(p·NA)` the order spacing in σ units (the clear field is
-/// `area(disk σ ∩ pupil) = π` for σ ≥ 1).
-fn hopkins_disk_image(xs: &[f64], w: f64, p: f64, x0: f64, lambda: f64, sigma: f64) -> Vec<f64> {
-    let g = lambda / (p * NA);
-    let amax = ((sigma + 1.0) / g).floor() as i64;
-    let mut terms: Vec<(i64, Complex64)> = Vec::new();
-    for a in -amax..=amax {
-        for b in -amax..=amax {
-            if ((a - b) as f64 * g).abs() >= 2.0 {
-                continue;
-            }
-            let t =
-                axis_disks_overlap(&[(0.0, sigma), (-(a as f64) * g, 1.0), (-(b as f64) * g, 1.0)])
-                    / PI;
-            if t > 0.0 {
-                terms.push((
-                    a - b,
-                    grating_coeff(a, w, p, x0) * grating_coeff(b, w, p, x0).conj() * t,
-                ));
-            }
-        }
-    }
-    xs.iter()
-        .map(|&x| {
-            terms
-                .iter()
-                .map(|&(m, v)| (v * Complex64::from_polar(1.0, 2.0 * PI * m as f64 * x / p)).re)
-                .sum()
-        })
-        .collect()
 }
 
 /// The reference's own check: a pair of unit pupils inside the disk overlaps
@@ -522,7 +398,7 @@ fn engine_matches_the_exact_disk_image_beyond_sigma_two() {
             .unwrap();
             let diag = engine.kernel_diagnostics(0.0, lambda).unwrap();
             let row = engine.compute(&mask, 0.0).data.row(0).to_vec();
-            let reference = hopkins_disk_image(&xs, w, p, x0, lambda, sigma);
+            let reference = hopkins_disk_image(&xs, w, p, x0, lambda, NA, sigma);
             let (ce, cr) = (contrast(&row), contrast(&reference));
             println!(
                 "{k}-mirror lines: σ {sigma}: engine {ce:.4} ({} points), exact {cr:.4}, difference {:+.4}",
@@ -544,7 +420,7 @@ fn engine_matches_the_exact_disk_image_beyond_sigma_two() {
     let engine =
         AerialImageEngine::with_settings(&led(2.0, lambda), &optics(), grid, settings).unwrap();
     let row = engine.compute(&mask, 0.0).data.row(0).to_vec();
-    let reference = hopkins_disk_image(&xs, w, p, x0, lambda, 2.0);
+    let reference = hopkins_disk_image(&xs, w, p, x0, lambda, NA, 2.0);
     let fine = contrast(&row) - contrast(&reference);
     println!(
         "1-mirror lines, σ 2, 512 × 512 source grid ({} points): difference {fine:+.5}",
@@ -593,7 +469,7 @@ fn incoherent_imager_is_the_large_sigma_limit() {
                 .to_vec();
             let mut gaps = Vec::new();
             for sigma in [2.0, 8.0, 32.0, 128.0, 512.0] {
-                let reference = hopkins_disk_image(&xs, w, p, x0, lambda, sigma);
+                let reference = hopkins_disk_image(&xs, w, p, x0, lambda, NA, sigma);
                 let gap = reference
                     .iter()
                     .zip(&limit)
