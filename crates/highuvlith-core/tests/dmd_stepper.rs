@@ -383,9 +383,12 @@ fn defocus_halves_two_mirror_lines_by_six_micrometres_and_reverses_them_by_ten()
 
 /// Toronto: "Small squares print too small, or not at all. The square of 1
 /// mirror is absent", with the resist "exposed where the light is more
-/// than half of full brightness". An isolated square of 1 mirror peaks at
-/// 0.30 of the clear field (0.29 at 410 nm); squares of 2 and 3 mirrors
-/// pass half (0.72 and 0.84 at 400 nm).
+/// than half of full brightness". The imager's field is periodic: here one
+/// square per 8.64 µm period (256 pixels of 33.75 nm). A square of 1
+/// mirror peaks at 0.30 of the clear field (0.29 at 410 nm); squares of 2
+/// and 3 mirrors pass half (0.72 and 0.84 at 400 nm). The neighbours 8.64 µm
+/// away add under 0.001 to the 3-mirror square's peak at 400 nm: at a
+/// 34.56 µm period it peaks at 0.8348, 0.83 to two places.
 #[test]
 fn a_square_of_one_mirror_stays_below_half_brightness() {
     let o = ProjectionOptics::dmd_stepper();
@@ -423,6 +426,28 @@ fn a_square_of_one_mirror_stays_below_half_brightness() {
             assert!((peak - expect).abs() < 1e-4, "{peak}");
         }
     }
+    // Four times the period: the neighbours' share of the 3-mirror peak.
+    let wide = GridConfig::new(1024, 33.75).unwrap();
+    let square = |g: &GridConfig| Mask {
+        mask_type: MaskType::Binary,
+        features: vec![MaskFeature::Rect {
+            x: g.pixel_nm / 2.0,
+            y: g.pixel_nm / 2.0,
+            w: 3.0 * MIRROR_NM,
+            h: 3.0 * MIRROR_NM,
+        }],
+        dark_field: true,
+    };
+    let peak = |g: &GridConfig| {
+        let img = imager(400.0, &o, g.clone())
+            .compute(&square(g), 0.0)
+            .unwrap();
+        img.data.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
+    };
+    let (near, far) = (peak(&grid), peak(&wide));
+    println!("3-mirror square at 400 nm: period 8.64 µm {near:.6}, 34.56 µm {far:.6}");
+    assert!(near - far > 5e-4 && near - far < 1e-3, "{near} {far}");
+    assert!((far - 0.8348).abs() < 5e-5, "{far}");
 }
 
 /// The projector's cone, σ ≈ 11.76, against the incoherent limit Toronto
