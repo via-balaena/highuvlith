@@ -40,7 +40,7 @@ highuvlith is a Rust physics engine that images a mask through partially coheren
 
 <!-- huv-legend:start -->
 <!-- huv-table: stack -->
-| ✅ Implemented · 44 | 🔶 Simplified · 23 | 🧪 Theoretical · 7 | 🗺️ Planned · 1 |
+| ✅ Implemented · 45 | 🔶 Simplified · 23 | 🧪 Theoretical · 7 | 🗺️ Planned · 1 |
 |---|---|---|---|
 | Computed by code, covered by tests, physics validated against analytical results | Runs end-to-end but with documented approximations or reduced dimensionality; the assumption is stated inline wherever the capability is described | Parameterized and runnable, but models speculative physics; outputs are research projections, not validated engineering | Not in code; roadmap only. Never described in prose as if it runs |
 <!-- huv-legend:end -->

@@ -801,7 +801,7 @@ fn signed_order(k: usize, n: usize) -> i64 {
 /// Multiply a spectrum in FFT layout by `sinc(πmₓ/N)·sinc(πm_y/N)`, turning the
 /// DFT of a pixel-aligned raster into the exact Fourier coefficients of the
 /// piecewise-constant mask it represents.
-fn apply_pixel_transfer(spec: &mut Array2<Complex64>) {
+pub(crate) fn apply_pixel_transfer(spec: &mut Array2<Complex64>) {
     let (ny, nx) = spec.dim();
     let tx: Vec<f64> = (0..nx)
         .map(|k| sinc(PI * signed_order(k, nx) as f64 / nx as f64))

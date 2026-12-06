@@ -67,6 +67,7 @@ pub mod dsa;
 pub mod error;
 pub mod grayscale;
 pub mod ilt;
+pub mod incoherent;
 pub mod interference;
 pub mod io;
 pub mod mask;
