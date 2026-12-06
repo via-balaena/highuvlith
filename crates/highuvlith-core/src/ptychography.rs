@@ -210,8 +210,6 @@ fn extract_and_multiply(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use approx::assert_relative_eq;
-    use num::Complex;
 
     fn make_test_probe(size: usize) -> Array2<Complex64> {
         // Gaussian probe

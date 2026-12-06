@@ -591,7 +591,8 @@ fn clear_field_reference(engine: &AerialImageEngine, optics: &dyn OpticalSystem,
 fn lossy_pupils_image_a_clear_field_to_exactly_one() {
     let mut apodized = ProjectionOptics::new(0.6).unwrap();
     apodized.apodization = Apodization::Gaussian { alpha: 0.7 };
-    let cases: Vec<(Box<dyn OpticalSystem>, f64, fn(f64, f64) -> f64)> = vec![
+    type Case = (Box<dyn OpticalSystem>, f64, fn(f64, f64) -> f64);
+    let cases: Vec<Case> = vec![
         (Box::new(apodized), 193.0, conventional_06),
         (
             Box::new(SchwarzschildObjective::euv_standard()),

@@ -40,6 +40,10 @@ struct Cli {
     command: Commands,
 }
 
+// These doc comments are also clap's --help text, where [source], [process] and the like
+// name the TOML tables a command reads, not Rust items; escaping the brackets would put
+// backslashes into the help, so rustdoc's link check is off for this enum alone.
+#[allow(rustdoc::broken_intra_doc_links)]
 #[derive(Subcommand)]
 enum Commands {
     /// Aerial image, contrast and printed CD for one dose/focus condition

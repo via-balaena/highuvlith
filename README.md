@@ -6,6 +6,23 @@
 <p align="center">A lithography simulator that tells you exactly what it computes — 436 nm → 13.5 nm → X-ray.</p>
 <p align="center"><a href="https://github.com/sonoransun/highuvlith/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sonoransun/highuvlith/actions/workflows/ci.yml/badge.svg"></a> <a href="https://sonoransun.github.io/highuvlith/"><img alt="Docs" src="https://img.shields.io/badge/docs-sonoransun.github.io%2Fhighuvlith-blue"></a> <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a> <a href="docs/capability-matrix.md"><img alt="graded ✅🔶🧪🗺️" src="https://img.shields.io/badge/graded-%E2%9C%85%20%F0%9F%94%B6%20%F0%9F%A7%AA%20%F0%9F%97%BA%EF%B8%8F-555"></a></p>
 
+> **Tentzhen's fork.** highuvlith is Martin Peck's work: [sonoransun/highuvlith](https://github.com/sonoransun/highuvlith), under the MIT licence. This fork, [via-balaena/highuvlith](https://github.com/via-balaena/highuvlith), is where [Tentzhen](https://tentzhen.com), an open project planning a small fab, develops the simulator for its planned maskless stepper. His licence and copyright stay as he gave them, and our changes are MIT too. Each change that fits his project is offered to him (so far in [an issue](https://github.com/sonoransun/highuvlith/issues/1)), and goes to him as a pull request if he wants it. Everything after this note is his README as of [`b59f7ea`](https://github.com/sonoransun/highuvlith/commit/b59f7ea45b18), unchanged: its figures and badges are his, not this fork's.
+>
+> What this fork has changed so far, each held by its Quality Gate (`.github/workflows/quality-gate.yml`), which runs on every pull request into `main` and every push to it:
+> - highuvlith-core compiles. At `b59f7ea` it has both `crates/highuvlith-core/src/optics.rs` and `optics/mod.rs`, which Rust refuses (E0761); the stale `optics.rs` is gone.
+> - Every Rust check in his CONTRIBUTING.md's "Tests and lints" passes, on all four crates, the GUI included where the guide leaves it out:
+>   - `cargo fmt --all --check`;
+>   - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
+>   - `cargo test --workspace --locked`, plus highuvlith-core's tests with no default features and with each feature alone;
+>   - `cargo doc --workspace --no-deps --locked`, with `RUSTDOCFLAGS="-D warnings"`.
+>
+>   For the last, the CLI's `--help` text, written in doc comments, no longer counts as broken doc links.
+> - The gate builds with Rust 1.96.0, which `rust-toolchain.toml` pins (Tentzhen pins the same), and with Python 3.12.16 for the Python package.
+>
+> Not in the gate yet: the Python side of his guide, which is pytest over `tests/python/` and `tests/docs/`, ruff, mypy, and running the example notebooks.
+>
+> Why the fork, in the words of Jon, who started it (2026-12-05): "I want to make it extremely legit, and the author gets the credit for the original repo but we make the fork ours." And, said first of his own inverse-lithography crate, whose parts this fork is to take in: "The idea is to make this a diamonded/overbuilt harness."
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/assets/images/diagrams/spectrum-strip-hero-still-dark.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/images/diagrams/spectrum-strip-hero-still-light.svg">
