@@ -398,7 +398,7 @@ mod tests {
         let params = StochasticParams::default_vuv();
         let mut rng = StdRng::seed_from_u64(42);
         let noisy = apply_acid_noise(&pac, &params, 2.0, &mut rng);
-        assert!(noisy.iter().all(|&v| v >= 0.0 && v <= 1.0));
+        assert!(noisy.iter().all(|&v| (0.0..=1.0).contains(&v)));
     }
 
     #[test]

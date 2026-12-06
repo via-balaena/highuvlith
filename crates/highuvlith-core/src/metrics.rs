@@ -988,7 +988,7 @@ mod tests {
         assert!(meef(60.0, f64::NAN, 70.0, 72.0).is_none());
         let m = meef_central(65.0, 1.0, |m| Some(2.0 * m - 10.0)).unwrap();
         assert_relative_eq!(m, 2.0, epsilon = 1e-12);
-        assert!(meef_central(65.0, 0.0, |m| Some(m)).is_none());
+        assert!(meef_central(65.0, 0.0, Some).is_none());
         assert!(meef_central(65.0, 1.0, |_| None).is_none());
     }
 

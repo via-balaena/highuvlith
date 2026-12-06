@@ -205,11 +205,13 @@ fn test_different_sphere_materials() {
     let silica_result = simulate_moire_emission(200.0, 300.0, 5.0, 100.0, grid.clone());
 
     // Create polystyrene configuration manually
-    let mut ps_config = MnslConfig::default();
-    ps_config.bottom_array = NanosphereArray::polystyrene_spheres(200.0, 300.0);
-    ps_config.top_array = NanosphereArray::polystyrene_spheres(200.0, 300.0);
+    let mut ps_config = MnslConfig {
+        bottom_array: NanosphereArray::polystyrene_spheres(200.0, 300.0),
+        top_array: NanosphereArray::polystyrene_spheres(200.0, 300.0),
+        separation_nm: 100.0,
+        ..Default::default()
+    };
     ps_config.top_array.orientation_deg = 5.0;
-    ps_config.separation_nm = 100.0;
 
     let ps_engine = MnslEngine::new(ps_config, grid.clone());
     let ps_result = ps_engine.compute_emission();

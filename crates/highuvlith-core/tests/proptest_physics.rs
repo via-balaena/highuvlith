@@ -23,7 +23,7 @@ proptest! {
             Complex64::new(n_sub, 0.0),
         );
         let r = stack.reflectance(wavelength, Polarization::Unpolarized);
-        prop_assert!(r >= 0.0 && r <= 1.0 + 1e-10,
+        prop_assert!((0.0..=1.0 + 1e-10).contains(&r),
             "Reflectance {} out of bounds for n_sub={}, n_film={}, t={}, lambda={}",
             r, n_sub, n_film, thickness, wavelength);
     }

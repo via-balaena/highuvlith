@@ -785,7 +785,7 @@ mod tests {
         assert_relative_eq!(hot.pulse_energy_uj, 195.039454, max_relative = 1e-6);
         assert_relative_eq!(
             hot.average_power_w().unwrap(),
-            31_693.9113,
+            31_693.911_3,
             max_relative = 1e-6
         );
         assert_relative_eq!(
