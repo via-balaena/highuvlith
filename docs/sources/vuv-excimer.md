@@ -217,7 +217,7 @@ The keys the CLI reads for `type = "vuv"` (`VUV_KEYS` in [`config.rs`](../../cra
 | `type` | `"vuv"` | — | optional: an absent tag also means `vuv` |
 | `preset` | none (legacy source) | — | `f2`, `ar2` (the hypothetical 126 nm laser), `arf`, `krf`, `hg_i`, `hg_h`, `hg_g` |
 | `wavelength_nm` | 157.63 | nm | the line; overrides the preset |
-| `sigma` | 0.7 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.7 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `bandwidth_pm` | 1.1 | pm FWHM | overrides the preset shape width |
 | `rep_rate_hz` | 4000 | Hz | overrides the preset rate; pulse energy stays the preset's |
 | `spectral_samples` | 5 | — | polychromatic samples |

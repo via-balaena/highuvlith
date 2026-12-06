@@ -194,7 +194,7 @@ The keys the CLI reads for `type = "dpp"` (`DPP_KEYS` in [`config.rs`](../../cra
 |---|---|---|---|
 | `type` | — | — | `"dpp"` |
 | `fuel` | `"sn"` | — | `sn` (laser-assisted) or `xe` |
-| `sigma` | 0.9 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.9 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `wavelength_nm`, `bandwidth_pm` | 13.5, 270 | nm, pm | the mirror band |
 | `spectral_samples` | 5 | — | polychromatic samples |
 | `electrical_power_w`, `conversion_efficiency` | preset | W, — | P_2π = CE × P_elec |

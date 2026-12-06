@@ -215,7 +215,7 @@ The keys the CLI reads for `type = "lpp"` (`LPP_KEYS` in [`config.rs`](../../cra
 | `type`, `fuel` | —, `"sn"` | — | `"lpp"`; `sn` (13.5 nm), `gd` (6.7 nm), `tb` (6.5 nm) |
 | `preset` | `"nxe3400b"` | — | Sn only: `nxe3400b` (250 W at IF) or `nxe3800e` (500 W; the 43 kW drive behind it is an assumed scaling) |
 | `drive_laser` | CO₂ (Sn) | — | `co2`, `solid_state_1um` (`1um`, `nd_yag`), `thulium_2um` (`2um`, `thulium`); sets the Sn CE default |
-| `sigma` | 0.9 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.9 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `wavelength_nm`, `bandwidth_pm`, `spectral_samples` | fuel preset, 5 | nm, pm, — | override the preset band; polychromatic samples |
 | `drive_laser_power_w`, `conversion_efficiency`, `transport_efficiency`, `rep_rate_hz` | preset | W, —, —, Hz | `transport_efficiency` is in-band 2π sr → IF |
 | `source_diameter_um` / `source_diameter_mm`, `collection_solid_angle_sr`, `illuminator_etendue_mm2_sr` | NXE-like geometry when any is given | µm / mm, sr, mm²·sr | turn on the étendue check; give the diameter once (1 mm = 1000 µm) |
