@@ -204,8 +204,9 @@ impl PySimulationEngine {
     /// Measure the printed CD (nm) at the given dose and focus.
     ///
     /// The feature tone follows the mask (bright-field → dark lines,
-    /// dark-field → bright holes); the CD is the width of the feature nearest
-    /// the field centre on the y = 0 cross-section (wrap-aware). Without
+    /// dark-field → bright holes); the CD is the width of the feature at the
+    /// field centre on the y = 0 cross-section (wrap-aware), and an error is
+    /// raised when that feature does not print. Without
     /// `dose_to_clear_mj_cm2`, `threshold` is the intensity threshold and
     /// `dose_mj_cm2` does not enter. With it, a constant-threshold resist
     /// sets the threshold to `dose_to_clear_mj_cm2 / dose_mj_cm2` (and
@@ -243,7 +244,8 @@ impl PySimulationEngine {
         })
         .ok_or_else(|| {
             pyo3::exceptions::PyRuntimeError::new_err(format!(
-                "Could not measure CD: no {} feature crosses the intensity threshold {threshold:.4}",
+                "Could not measure CD: the {} feature at the field centre does not cross the \
+                 intensity threshold {threshold:.4}",
                 crate::py_results::tone_name(tone)
             ))
         })

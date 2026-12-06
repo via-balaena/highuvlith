@@ -203,9 +203,11 @@ pub struct ProcessWindow {
     /// y = 0 intensity cross-section at each focus (same order as
     /// `focuses`; empty for tabulated data).
     pub profiles: Vec<Vec<f64>>,
-    /// Per focus: the reference point (extreme-intensity sample) that
-    /// identifies the measured feature at every dose.
-    feature_ref_nm: Vec<Option<f64>>,
+    /// The reference point (nm) that identifies the measured feature at
+    /// every dose and focus: the bottom of the field centre's intensity
+    /// basin ([`metrics::centre_feature`]) on the profile at the focus
+    /// nearest 0. `None` for tabulated data.
+    feature_ref_nm: Option<f64>,
 }
 
 fn invalid(name: &'static str, value: f64, reason: &'static str) -> LithographyError {
@@ -502,10 +504,13 @@ impl ProcessWindow {
     ///
     /// `profiles[j]` is one full period of the (periodic) image at
     /// `focuses[j]`, sampled at the uniform pixel centres `x_nm`, normalized
-    /// to clear-field intensity. The measured feature at each focus is the
-    /// `tone` feature nearest the field centre at the nominal-dose threshold
-    /// (nominal dose = median of `doses`), tracked through its
-    /// extreme-intensity point at every other dose.
+    /// to clear-field intensity. The measured feature is the `tone` feature
+    /// at the field centre ([`metrics::centre_feature`]) on the profile at
+    /// the focus nearest 0 (the first such focus on a tie): its reference
+    /// point, the bottom of the centre's intensity basin there, is held
+    /// fixed, and at every dose and focus the CD is the width of the feature
+    /// containing it — NaN where that feature does not print, never another
+    /// feature of the field.
     #[allow(clippy::too_many_arguments)]
     pub fn from_profiles(
         x_nm: Vec<f64>,
@@ -535,12 +540,21 @@ impl ProcessWindow {
                 });
             }
         }
-        let t_nom = resist.intensity_threshold(median(doses));
-        let feature_ref_nm: Vec<Option<f64>> = profiles
+        let nearest_zero = (0..focuses.len())
+            .min_by(|&a, &b| focuses[a].abs().total_cmp(&focuses[b].abs()))
+            .expect("validate_focuses refuses an empty list");
+        let Some(x_ref) = metrics::centre_reference_point(&profiles[nearest_zero], &x_nm, tone)
+        else {
+            return Err(invalid(
+                "x_nm",
+                x_nm.len() as f64,
+                "must be a uniform grid of at least 3 pixel centres spanning one period",
+            ));
+        };
+        if profiles
             .iter()
-            .map(|p| metrics::feature_reference_point(p, &x_nm, t_nom, tone))
-            .collect();
-        if feature_ref_nm.iter().any(|r| r.is_none()) {
+            .any(|p| metrics::centre_reference_point(p, &x_nm, tone).is_none())
+        {
             return Err(invalid(
                 "x_nm",
                 x_nm.len() as f64,
@@ -552,9 +566,7 @@ impl ProcessWindow {
         for (j, profile) in profiles.iter().enumerate() {
             for (i, &d) in doses.iter().enumerate() {
                 let t = resist.intensity_threshold(d);
-                if let Some(cd) =
-                    Self::printed_cd(profile, &x_nm, t, tone, feature_ref_nm[j].unwrap_or(0.0))
-                {
+                if let Some(cd) = Self::printed_cd(profile, &x_nm, t, tone, x_ref) {
                     cd_matrix[[i, j]] = cd;
                 }
             }
@@ -562,8 +574,7 @@ impl ProcessWindow {
         let (lo, hi) = spec_band(cd_target_nm, cd_tolerance_pct);
         let dose_limits = profiles
             .iter()
-            .zip(&feature_ref_nm)
-            .map(|(p, r)| model_dose_limits(p, &x_nm, r.unwrap_or(0.0), tone, &resist, lo, hi))
+            .map(|p| model_dose_limits(p, &x_nm, x_ref, tone, &resist, lo, hi))
             .collect();
         Ok(Self {
             doses: doses.to_vec(),
@@ -576,7 +587,7 @@ impl ProcessWindow {
             dose_limits,
             x_nm,
             profiles,
-            feature_ref_nm,
+            feature_ref_nm: Some(x_ref),
         })
     }
 
@@ -618,7 +629,7 @@ impl ProcessWindow {
             dose_limits,
             x_nm: Vec::new(),
             profiles: Vec::new(),
-            feature_ref_nm: vec![None; focuses.len()],
+            feature_ref_nm: None,
         })
     }
 
@@ -658,11 +669,7 @@ impl ProcessWindow {
         if !(dose.is_finite() && dose > 0.0) {
             return None;
         }
-        match (
-            self.resist,
-            self.tone,
-            self.feature_ref_nm.get(j).copied().flatten(),
-        ) {
+        match (self.resist, self.tone, self.feature_ref_nm) {
             (Some(resist), Some(tone), Some(x_ref)) if !self.profiles.is_empty() => {
                 let t = resist.intensity_threshold(dose);
                 Self::printed_cd(&self.profiles[j], &self.x_nm, t, tone, x_ref)
@@ -824,11 +831,7 @@ impl ProcessWindow {
     /// Dose (mJ/cm²) that prints the target CD at focus sample `j`.
     fn dose_to_size_index(&self, j: usize) -> Option<f64> {
         let target = self.cd_target_nm;
-        match (
-            self.resist,
-            self.tone,
-            self.feature_ref_nm.get(j).copied().flatten(),
-        ) {
+        match (self.resist, self.tone, self.feature_ref_nm) {
             (Some(resist), Some(tone), Some(x_ref)) if !self.profiles.is_empty() => {
                 let p = &self.profiles[j];
                 let cd = |t: f64| {

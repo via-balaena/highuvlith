@@ -152,8 +152,10 @@ impl PyAerialImageResult {
 
     /// Printed CD (nm) at intensity `threshold`: width of the `tone` feature
     /// ("dark" = below threshold, e.g. a line; "bright" = above, e.g. a
-    /// space/hole) nearest the field centre on the y = 0 cross-section,
-    /// wrap-aware across the periodic field edge. None if nothing prints.
+    /// space/hole) at the field centre on the y = 0 cross-section (the one
+    /// holding the bottom of the centre's intensity basin), wrap-aware
+    /// across the periodic field edge. None if that feature does not print;
+    /// no other feature is measured in its place.
     #[pyo3(signature = (threshold=0.3, tone="dark"))]
     fn cd(&self, threshold: f64, tone: &str) -> PyResult<Option<f64>> {
         let tone = parse_tone(tone)?;
@@ -163,8 +165,9 @@ impl PyAerialImageResult {
         ))
     }
 
-    /// NILS = w·|dI/dx|/I_threshold of the `tone` feature nearest the field
-    /// centre (slopes exactly at its two threshold crossings, averaged);
+    /// NILS = w·|dI/dx|/I_threshold of the `tone` feature at the field
+    /// centre, as `cd` picks it (slopes exactly at its two threshold
+    /// crossings, averaged);
     /// `w` is the measured CD unless `width_nm` (e.g. the target CD) is given.
     #[pyo3(signature = (threshold=0.3, tone="dark", width_nm=None))]
     fn nils_periodic(
@@ -181,7 +184,7 @@ impl PyAerialImageResult {
     }
 
     /// Image log-slope |d ln I/dx| (1/nm) at the edges of the `tone` feature
-    /// nearest the field centre.
+    /// at the field centre, as `cd` picks it.
     #[pyo3(signature = (threshold=0.3, tone="dark"))]
     fn image_log_slope(&self, threshold: f64, tone: &str) -> PyResult<Option<f64>> {
         let tone = parse_tone(tone)?;

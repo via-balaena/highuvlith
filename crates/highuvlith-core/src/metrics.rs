@@ -398,41 +398,138 @@ pub fn periodic_features(
     features_from_crossings(&crossings, tone, x_lo, period)
 }
 
-/// The feature of `features` whose centre is nearest the field centre
-/// (wrap-aware).
-fn nearest_centre_feature(
-    features: &[FeatureEdges],
-    x_lo: f64,
-    period: f64,
-) -> Option<FeatureEdges> {
+/// Index of the sample at the bottom of the field centre's intensity basin
+/// for `tone`: the walk starts at the sample nearest the field centre (of
+/// the two equidistant ones on the engine's even grid, the one further into
+/// the tone: lower for dark, higher for bright; the first on a tie) and
+/// moves to a neighbour while one lies further into the tone, the further
+/// of the two (the left on a tie), crossing runs of equal samples. It ends
+/// at a local extreme of the samples: the minimum of a dark basin or the
+/// maximum of a bright one. The basin does not depend on the threshold.
+/// `None` if the grid is not uniform or no sample is finite.
+fn centre_basin_index(intensity_profile: &[f64], x_nm: &[f64], tone: FeatureTone) -> Option<usize> {
+    let (x_lo, period) = periodic_field(intensity_profile, x_nm)?;
+    let n = intensity_profile.len();
+    let v = |j: usize| intensity_profile[j];
+    // `a` lies further into the tone than `b`.
+    let further = |a: f64, b: f64| match tone {
+        FeatureTone::Dark => a < b,
+        FeatureTone::Bright => a > b,
+    };
     let centre = x_lo + 0.5 * period;
-    features.iter().copied().min_by(|a, b| {
-        ring_distance(a.centre_nm, centre, period).total_cmp(&ring_distance(
-            b.centre_nm,
-            centre,
-            period,
-        ))
-    })
+    let mut start: Option<usize> = None;
+    for j in 0..n {
+        if !v(j).is_finite() {
+            continue;
+        }
+        start = match start {
+            None => Some(j),
+            Some(s) => {
+                let (dj, ds) = (
+                    ring_distance(x_nm[j], centre, period),
+                    ring_distance(x_nm[s], centre, period),
+                );
+                let tol = 1e-9 * (x_nm[1] - x_nm[0]);
+                if dj < ds - tol || ((dj - ds).abs() <= tol && further(v(j), v(s))) {
+                    Some(j)
+                } else {
+                    Some(s)
+                }
+            }
+        };
+    }
+    let mut j = start?;
+    // Each move goes strictly further into the tone, so the walk ends
+    // within n moves; the bound only guards against a malformed ring.
+    for _ in 0..n {
+        // The run of samples equal to v(j) around j, and its two outer
+        // neighbours.
+        let (mut lo, mut hi) = (j, j);
+        let mut len = 1;
+        while len < n && v((lo + n - 1) % n) == v(j) {
+            lo = (lo + n - 1) % n;
+            len += 1;
+        }
+        while len < n && v((hi + 1) % n) == v(j) {
+            hi = (hi + 1) % n;
+            len += 1;
+        }
+        if len >= n {
+            return Some(j);
+        }
+        let (left, right) = ((lo + n - 1) % n, (hi + 1) % n);
+        let l_ok = v(left).is_finite() && further(v(left), v(j));
+        let r_ok = v(right).is_finite() && further(v(right), v(j));
+        j = match (l_ok, r_ok) {
+            (false, false) => return Some(j),
+            (true, false) => left,
+            (false, true) => right,
+            (true, true) => {
+                if further(v(right), v(left)) {
+                    right
+                } else {
+                    left
+                }
+            }
+        };
+    }
+    Some(j)
 }
 
-/// Tone-aware CD of a periodic profile: the width of the `tone` feature whose
-/// centre is nearest the field centre (x = 0 on the engine's centred grid).
+/// Position (nm) of the sample at the bottom of the field centre's
+/// intensity basin for `tone` (see [`centre_feature`]). It does not depend
+/// on the threshold, and the feature containing it can only grow as the
+/// threshold moves further into the tone, which keeps [`cd_containing`]
+/// monotone in the threshold.
+pub(crate) fn centre_reference_point(
+    intensity_profile: &[f64],
+    x_nm: &[f64],
+    tone: FeatureTone,
+) -> Option<f64> {
+    centre_basin_index(intensity_profile, x_nm, tone).map(|j| x_nm[j])
+}
+
+/// The `tone` feature at the field centre (x = 0 on the engine's centred
+/// grid): the feature, at `threshold`, that contains the bottom of the
+/// field centre's intensity basin. The basin is found by walking from the
+/// sample nearest the centre to a local extreme of the samples, downhill
+/// for a dark feature and uphill for a bright one; where the centre lies in
+/// the other tone the walk follows the slope there to a neighbouring
+/// feature (on a tie between two, the left one). `None` when that feature
+/// does not print at `threshold` (its extreme sample does not cross it),
+/// when the whole period is of the tone (no edges), when a non-finite
+/// sample beside one of its edges hides that edge, or when the grid is not
+/// uniform. No other feature of the field is reported in its place.
 ///
 /// Crossings are wrap-aware, so a feature straddling the field edge is
 /// measured whole. See [`periodic_features`] for the input contract.
+pub fn centre_feature(
+    intensity_profile: &[f64],
+    x_nm: &[f64],
+    threshold: f64,
+    tone: FeatureTone,
+) -> Option<FeatureEdges> {
+    let (_, period) = periodic_field(intensity_profile, x_nm)?;
+    let x_ref = centre_reference_point(intensity_profile, x_nm, tone)?;
+    periodic_features(intensity_profile, x_nm, threshold, tone)
+        .into_iter()
+        .find(|f| (x_ref - f.left_nm).rem_euclid(period) <= f.width_nm)
+}
+
+/// Tone-aware CD of a periodic profile: the width of the `tone` feature at
+/// the field centre ([`centre_feature`]); `None` when it does not print.
 pub fn measure_cd_periodic(
     intensity_profile: &[f64],
     x_nm: &[f64],
     threshold: f64,
     tone: FeatureTone,
 ) -> Option<f64> {
-    let (x_lo, period) = periodic_field(intensity_profile, x_nm)?;
-    let features = periodic_features(intensity_profile, x_nm, threshold, tone);
-    nearest_centre_feature(&features, x_lo, period).map(|f| f.width_nm)
+    centre_feature(intensity_profile, x_nm, threshold, tone).map(|f| f.width_nm)
 }
 
 /// Image log-slope `|d ln I/dx| = |dI/dx| / I_threshold` (1/nm) at the edges
-/// of the `tone` feature nearest the field centre (mean of its two edges).
+/// of the `tone` feature at the field centre ([`centre_feature`]; mean of
+/// its two edges).
 pub fn image_log_slope(
     intensity_profile: &[f64],
     x_nm: &[f64],
@@ -442,17 +539,16 @@ pub fn image_log_slope(
     if threshold.is_nan() || threshold <= 0.0 {
         return None;
     }
-    let (x_lo, period) = periodic_field(intensity_profile, x_nm)?;
-    let features = periodic_features(intensity_profile, x_nm, threshold, tone);
-    let f = nearest_centre_feature(&features, x_lo, period)?;
+    let f = centre_feature(intensity_profile, x_nm, threshold, tone)?;
     Some(0.5 * (f.left_slope.abs() + f.right_slope.abs()) / threshold)
 }
 
 /// Normalized image log-slope of a periodic profile:
 /// `NILS = w · |dI/dx| / I_threshold`, with the slope taken exactly at the two
-/// threshold crossings of the `tone` feature nearest the field centre
-/// (averaged) and `w` the measured CD of that feature — or `width_nm` when
-/// given (e.g. the nominal/target width, the other common convention).
+/// threshold crossings of the `tone` feature at the field centre
+/// ([`centre_feature`]; averaged) and `w` the measured CD of that feature —
+/// or `width_nm` when given (e.g. the nominal/target width, the other
+/// common convention).
 pub fn nils_periodic(
     intensity_profile: &[f64],
     x_nm: &[f64],
@@ -463,9 +559,7 @@ pub fn nils_periodic(
     if threshold.is_nan() || threshold <= 0.0 {
         return None;
     }
-    let (x_lo, period) = periodic_field(intensity_profile, x_nm)?;
-    let features = periodic_features(intensity_profile, x_nm, threshold, tone);
-    let f = nearest_centre_feature(&features, x_lo, period)?;
+    let f = centre_feature(intensity_profile, x_nm, threshold, tone)?;
     let ils = 0.5 * (f.left_slope.abs() + f.right_slope.abs()) / threshold;
     Some(width_nm.unwrap_or(f.width_nm) * ils)
 }
@@ -713,71 +807,6 @@ pub(crate) fn cd_containing(
     Some(0.0)
 }
 
-/// Reference point of the `tone` feature nearest the field centre at
-/// `threshold`: the sample of extreme intensity inside it (minimum for dark,
-/// maximum for bright). This point stays inside the feature as the threshold
-/// moves, which makes [`cd_containing`] monotone in the threshold. Falls back
-/// to the extreme sample nearest the field centre when nothing prints.
-pub(crate) fn feature_reference_point(
-    intensity_profile: &[f64],
-    x_nm: &[f64],
-    threshold: f64,
-    tone: FeatureTone,
-) -> Option<f64> {
-    let (x_lo, period) = periodic_field(intensity_profile, x_nm)?;
-    let n = intensity_profile.len();
-    let better = |a: f64, b: f64| match tone {
-        FeatureTone::Dark => a < b,
-        FeatureTone::Bright => a > b,
-    };
-    let centre = x_lo + 0.5 * period;
-    let features = periodic_features(intensity_profile, x_nm, threshold, tone);
-    if let Some(f) = nearest_centre_feature(&features, x_lo, period) {
-        let mut best: Option<(f64, f64)> = None;
-        for j in 0..n {
-            let offset = (x_nm[j] - f.left_nm).rem_euclid(period);
-            if offset > f.width_nm {
-                continue;
-            }
-            let v = intensity_profile[j];
-            if !v.is_finite() {
-                continue;
-            }
-            match best {
-                None => best = Some((x_nm[j], v)),
-                Some((_, bv)) if better(v, bv) => best = Some((x_nm[j], v)),
-                _ => {}
-            }
-        }
-        if let Some((x, _)) = best {
-            return Some(x);
-        }
-        return Some(f.centre_nm);
-    }
-    // Nothing prints at this threshold: extreme sample nearest the centre.
-    let mut best: Option<(usize, f64)> = None;
-    for (j, &v) in intensity_profile.iter().enumerate() {
-        if !v.is_finite() {
-            continue;
-        }
-        best = match best {
-            None => Some((j, v)),
-            Some((bj, bv)) => {
-                if better(v, bv)
-                    || (v == bv
-                        && ring_distance(x_nm[j], centre, period)
-                            < ring_distance(x_nm[bj], centre, period))
-                {
-                    Some((j, v))
-                } else {
-                    Some((bj, bv))
-                }
-            }
-        };
-    }
-    best.map(|(j, _)| x_nm[j])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -880,7 +909,7 @@ mod tests {
             let mut worst = (0.0_f64, 0.0_f64);
             for q in 0..16 {
                 // Shifting the pattern moves the edges relative to the
-                // pixels but keeps the line nearest the field centre.
+                // pixels but keeps the line over the field centre.
                 let shift = h * q as f64 / 16.0;
                 let prof: Vec<f64> = x
                     .iter()
@@ -922,7 +951,7 @@ mod tests {
         // The straddling line is reported whole, folded into the field.
         let wrapped = feats.iter().find(|f| f.right_nm > 90.0).unwrap();
         assert_relative_eq!(wrapped.centre_nm, 85.0, epsilon = 1e-3);
-        // The line at −5 is nearest the field centre.
+        // The line at −5 holds the field centre.
         let cd = measure_cd_periodic(&prof, &x, t, FeatureTone::Dark).unwrap();
         assert_relative_eq!(cd, exact, epsilon = 2e-3);
         // Bright spaces between them also measure whole: p − CD.
@@ -1050,7 +1079,7 @@ mod tests {
         let (a, b, p) = (0.5, 0.4, 180.0);
         let x = engine_x(128, p / 128.0);
         let prof = cos_profile(&x, a, b, p);
-        let x_ref = feature_reference_point(&prof, &x, 0.3, FeatureTone::Dark).unwrap();
+        let x_ref = centre_reference_point(&prof, &x, FeatureTone::Dark).unwrap();
         assert!(x_ref.abs() < p / 128.0);
         let mut last = 0.0;
         for k in 0..40 {

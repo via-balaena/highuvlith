@@ -711,8 +711,10 @@ class AerialImageResult:
         ...
     def cd(self, threshold: float = 0.3, tone: str = "dark") -> Optional[float]:
         """Printed CD (nm): width of the ``tone`` feature ("dark" = below
-        threshold, e.g. a line; "bright" = above, e.g. a space/hole) nearest
-        the field centre on the y=0 cross-section, wrap-aware."""
+        threshold, e.g. a line; "bright" = above, e.g. a space/hole) at the
+        field centre on the y=0 cross-section (the one holding the bottom of
+        the centre's intensity basin), wrap-aware. None if that feature does
+        not print; no other feature is measured in its place."""
         ...
     def nils_periodic(
         self,
@@ -720,14 +722,15 @@ class AerialImageResult:
         tone: str = "dark",
         width_nm: Optional[float] = None,
     ) -> Optional[float]:
-        """NILS = w*|dI/dx|/I_threshold of the ``tone`` feature nearest the
-        field centre; ``w`` is the measured CD unless ``width_nm`` is given."""
+        """NILS = w*|dI/dx|/I_threshold of the ``tone`` feature at the field
+        centre, as ``cd`` picks it; ``w`` is the measured CD unless
+        ``width_nm`` is given."""
         ...
     def image_log_slope(
         self, threshold: float = 0.3, tone: str = "dark"
     ) -> Optional[float]:
         """Image log-slope |d ln I/dx| (1/nm) at the edges of the ``tone``
-        feature nearest the field centre."""
+        feature at the field centre, as ``cd`` picks it."""
         ...
     def features(
         self, threshold: float = 0.3, tone: str = "dark"
@@ -853,7 +856,7 @@ class SimulationEngine:
         dose_to_clear_mj_cm2: Optional[float] = None,
         mask: Optional[MaskConfig] = None,
     ) -> float:
-        """Printed CD (nm) of the mask's feature tone nearest the field centre.
+        """Printed CD (nm) of the mask's feature tone at the field centre.
 
         Without ``dose_to_clear_mj_cm2``, ``threshold`` is the intensity
         threshold and ``dose_mj_cm2`` does not enter; with it, a
