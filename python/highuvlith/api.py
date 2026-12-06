@@ -348,6 +348,10 @@ def sweep_focus(
     :func:`simulate_line_space` (``pixel_nm`` is a target, never exceeded
     unless one pitch does not fit in ``grid_size`` pixels).
 
+    Each contrast is the image's as :func:`simulate_line_space` reports it:
+    between the pixels where the pixel is under λ/(4·NA), else of the pixels
+    (``AerialImageResult.image_contrast``).
+
     Returns:
         Dict with 'focuses', 'contrasts' arrays, 'best_focus_nm',
         'best_contrast', and the grid actually used: 'pixel_nm',
@@ -381,18 +385,11 @@ def sweep_focus(
     mask = huv.MaskConfig.line_space(cd_nm=cd_nm, pitch_nm=pitch_nm)
     grid = mask.commensurate_grid(size=grid_size, target_pixel_nm=pixel_nm)
 
-    batch = huv.BatchSimulator(source, optics, mask, grid)
+    engine = huv.SimulationEngine(source, optics, mask, grid=grid)
     focuses = np.linspace(focus_min, focus_max, focus_steps).tolist()
-    results = batch.batch_defocus(focuses=focuses)
-
-    contrast_list = []
-    for _f, img in results:
-        arr = np.asarray(img)
-        i_max = arr.max()
-        i_min = arr.min()
-        contrast_list.append((i_max - i_min) / (i_max + i_min) if (i_max + i_min) > 0 else 0.0)
-
-    contrasts = np.array(contrast_list)
+    # Each image's contrast as simulate_line_space reports it: between the pixels where the
+    # pixel is under λ/(4·NA), else of the pixels (AerialImageResult.image_contrast).
+    contrasts = np.array([img.image_contrast() for img in engine.compute_through_focus(focuses)])
     best_idx = np.argmax(contrasts)
 
     grid_info = _grid_config(grid, pixel_nm, pitch_nm)

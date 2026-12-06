@@ -102,3 +102,24 @@ class TestSweepFocus:
     def test_best_contrast_in_range(self):
         result = sweep_focus(65.0, 180.0, grid_size=64, pixel_nm=4.0, focus_steps=5)
         assert 0 <= result['best_contrast'] <= 1.0
+
+    def test_contrast_is_simulate_line_space_s_between_the_pixels(self):
+        # Before (Tentzhen audit finding D7, in the Python helper): sweep_focus took
+        # (max - min)/(max + min) of BatchSimulator's raw pixel arrays while
+        # simulate_line_space reports the image's contrast between its pixels.
+        import highuvlith as huv
+        kw = dict(grid_size=64, pixel_nm=4.0)
+        s = sweep_focus(65.0, 180.0, focus_min=-100.0, focus_max=100.0, focus_steps=3, **kw)
+        assert s['focuses'][1] == 0.0
+        r = simulate_line_space(65.0, 180.0, max_kernels=30, **kw)
+        assert r.aerial.contrast_between_pixels
+        assert s['contrasts'][1] == pytest.approx(r.contrast, abs=1e-12)
+        assert r.contrast > r.aerial.contrast_of_pixels()
+        # The images are BatchSimulator's: its pixels give the pixels' contrast.
+        mask = huv.MaskConfig.line_space(cd_nm=65.0, pitch_nm=180.0)
+        batch = huv.BatchSimulator(huv.SourceConfig(wavelength_nm=157.63, sigma_outer=0.7),
+                                   huv.OpticsConfig(numerical_aperture=0.75), mask,
+                                   mask.commensurate_grid(size=64, target_pixel_nm=4.0))
+        arr = np.asarray(batch.batch_defocus(focuses=[0.0])[0][1])
+        pixels = (arr.max() - arr.min()) / (arr.max() + arr.min())
+        assert pixels == pytest.approx(r.aerial.contrast_of_pixels(), abs=1e-12)
