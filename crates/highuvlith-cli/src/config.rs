@@ -766,9 +766,8 @@ impl SourceConfig {
             }
         }
         if let Some(sigma) = self.sigma {
-            if !(sigma > 0.0 && sigma <= 1.0) {
-                anyhow::bail!("sigma must be in (0, 1.0], got {}", sigma);
-            }
+            highuvlith_core::source::validate_sigma(sigma)
+                .map_err(|e| anyhow::anyhow!("[source] {e}"))?;
         }
         if self.spectral_samples == Some(0) {
             anyhow::bail!("spectral_samples must be >= 1");
@@ -911,9 +910,12 @@ impl IlluminationConfig {
             Ok(v)
         };
         Ok(match shape {
-            "conventional" => IlluminationShape::Conventional {
-                sigma: unit(need(self.sigma, "sigma")?, "sigma", false)?,
-            },
+            "conventional" => {
+                let sigma = need(self.sigma, "sigma")?;
+                highuvlith_core::source::validate_sigma(sigma)
+                    .map_err(|e| anyhow::anyhow!("[illumination] {e}"))?;
+                IlluminationShape::Conventional { sigma }
+            }
             "coherent_gaussian" => IlluminationShape::CoherentGaussian {
                 sigma: unit(need(self.sigma, "sigma")?, "sigma", false)?,
             },
@@ -3194,8 +3196,11 @@ mod tests {
         let mut cfg = valid_config();
         src(&mut cfg).sigma = Some(0.0);
         assert!(cfg.validate().is_err());
-        src(&mut cfg).sigma = Some(1.1);
+        src(&mut cfg).sigma = Some(64.0);
         assert!(cfg.validate().is_err());
+        // A disk may overfill the pupil, below the core's bound.
+        src(&mut cfg).sigma = Some(1.1);
+        assert!(cfg.validate().is_ok());
     }
 
     #[test]
@@ -4153,6 +4158,29 @@ mod tests {
         );
     }
 
+    /// A disk fill may overfill the pupil, up to the core's bound: through
+    /// `[source] sigma` (a family's own disk) and `[illumination]`
+    /// `conventional`, sigma 11.76 is built as that disk and 64 is refused.
+    #[test]
+    fn disk_fills_wider_than_the_pupil_are_accepted_below_64() {
+        use highuvlith_core::source::LithographySource;
+        let base = "[optics]\nna = 0.25\n[mask]\ncd_nm = 540.0\npitch_nm = 1080.0\n";
+        let tables = [
+            "[source]\ntype = \"vuv\"\npreset = \"hg_h\"\nsigma = {s}\n".to_string(),
+            "[source]\ntype = \"vuv\"\npreset = \"hg_h\"\n[illumination]\n\
+             shape = \"conventional\"\nsigma = {s}\n"
+                .to_string(),
+        ];
+        for table in &tables {
+            let cfg = parse(&format!("{}{base}", table.replace("{s}", "11.76"))).unwrap();
+            let src = cfg.to_source().unwrap();
+            assert_eq!(src.intensity_at(11.75, 0.0), 1.0, "{table}");
+            assert_eq!(src.intensity_at(11.77, 0.0), 0.0, "{table}");
+            let err = parse_err(&format!("{}{base}", table.replace("{s}", "64")));
+            assert!(err.contains("(0, 64)"), "{err}");
+        }
+    }
+
     #[test]
     fn test_spectral_samples_and_illumination_override() {
         let base = "[optics]\ntype = \"euv_projection\"\n[mask]\ncd_nm = 30.0\npitch_nm = 60.0\n";
@@ -4208,7 +4236,8 @@ mod tests {
             "shape = \"annular\"\nsigma_outer = 0.8",
             "shape = \"annular\"\nsigma_inner = 0.8\nsigma_outer = 0.5",
             "shape = \"dipole\"\nsigma_center = 0.9\nsigma_radius = 0.2",
-            "shape = \"conventional\"\nsigma = 1.2",
+            "shape = \"conventional\"\nsigma = 64",
+            "shape = \"coherent_gaussian\"\nsigma = 1.2",
             "shape = \"donut\"",
             "sigma = 0.5",
         ] {

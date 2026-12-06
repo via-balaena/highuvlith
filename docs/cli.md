@@ -125,6 +125,7 @@ Grid:    256×256, pixel = 0.7031 nm (field 180.0 nm)
 Focus:   0.0 nm
 Dose:    30.00 mJ/cm² (nominal 30.00) → printing threshold I = 0.3000
 Engine:  9 SOCS kernels (1.0000 of the TCC trace), 1176 source points
+Kernels: a clear mask images to 1.0000 of the clear field (1 with every kernel kept)
 Spectrum: monochromatic
 Results:
   Contrast:  0.4545
@@ -135,7 +136,7 @@ Results:
 ```
 
 <details markdown="1">
-<summary>JSON keys of `simulate` — 33 keys, with the recorded sample for `examples/sim.toml`</summary>
+<summary>JSON keys of `simulate` — 34 keys, with the recorded sample for `examples/sim.toml`</summary>
 
 | Key | Meaning |
 |---|---|
@@ -143,7 +144,7 @@ Results:
 | `pattern`, `mask`, `cd_nm`, `pitch_nm`, `tone` | the mask (`tone` is the feature tone the metrics use) |
 | `grid_size`, `pixel_nm`, `field_nm` | the grid actually used (after the commensurate note) |
 | `focus_nm`, `dose_mj_cm2`, `nominal_dose_mj_cm2`, `threshold` | the condition; `threshold` is the printing intensity after the dose scaling |
-| `spectrum`, `num_kernels`, `captured_energy_fraction`, `num_source_points` | engine diagnostics |
+| `spectrum`, `num_kernels`, `captured_energy_fraction`, `captured_clear_field`, `num_source_points` | engine diagnostics; `captured_clear_field` is what the kept kernels image a clear mask to at this focus (1 with every kernel kept, below 1 when the set is truncated) |
 | `clear_field_intensity`, `normalized`, `dark_field_imaging` | the normalisation the intensities use |
 | `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null if nothing prints), `nils`, `ils_per_nm` | the results |
 | `derived_quantities` | the source's machine-derived physics, `{name, value, unit, note}` records |
@@ -153,6 +154,7 @@ Recorded sample (`--output sim.json`, `derived_quantities` and `compute_ms` elid
 
 ```json
 {
+ "captured_clear_field": 0.9999999999999918,
  "captured_energy_fraction": 1.0000000000000187,
  "cd_nm": 65.0,
  "clear_field_intensity": 1.0000000000000084,

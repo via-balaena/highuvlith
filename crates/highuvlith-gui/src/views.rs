@@ -272,6 +272,13 @@ impl LithApp {
                 ),
             ),
             (
+                "Clear mask images to".to_string(),
+                match r.captured_clear_field {
+                    Some(c) => format!("{c:.4} (1 with every kernel kept)"),
+                    None => "\u{2014}".to_string(),
+                },
+            ),
+            (
                 "Clear field (absolute)".to_string(),
                 format!(
                     "{}{}",

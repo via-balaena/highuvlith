@@ -324,7 +324,8 @@ pub struct VuvSource {
 pub const MAX_DISK_SIGMA: f64 = 64.0;
 
 /// Validate sigma for a conventional (uniform disk) fill: `0 < sigma <
-/// MAX_DISK_SIGMA`. Shared across source types.
+/// MAX_DISK_SIGMA`. Shared across source types and the CLI, Python and GUI
+/// frontends.
 pub fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
     if !(sigma > 0.0 && sigma < MAX_DISK_SIGMA) {
         return Err(crate::error::LithographyError::InvalidParameter {

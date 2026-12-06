@@ -99,6 +99,17 @@ fn run_example(name: &str) {
         assert_eq!(json["dark_field_imaging"], false, "{name}");
         let i_max = json["i_max"].as_f64().unwrap();
         assert!(i_max < 1.5, "{name}: I_max {i_max} (zero order blocked?)");
+        // What the kept kernels image a clear mask to: reported in the JSON
+        // and on stderr, in (0, 1].
+        let captured = json["captured_clear_field"].as_f64().unwrap();
+        assert!(
+            captured > 0.0 && captured <= 1.0 + 1e-9,
+            "{name}: captured clear field {captured}"
+        );
+        assert!(
+            stderr.contains(&format!("a clear mask images to {captured:.4}")),
+            "{name}:\n{stderr}"
+        );
     }
 }
 

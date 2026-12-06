@@ -6,7 +6,9 @@ use std::ops::RangeInclusive;
 
 use eframe::egui::{self, RichText};
 use highuvlith_core::aerial::{DefocusModel, ImageNormalization};
-use highuvlith_core::source::{HhgSource, IcsSource, SmithPurcellSource, SourceKind};
+use highuvlith_core::source::{
+    HhgSource, IcsSource, SmithPurcellSource, SourceKind, MAX_DISK_SIGMA,
+};
 use highuvlith_core::source_models::lpp::LppDriveLaser;
 use highuvlith_core::source_models::physics::HC_EV_NM;
 
@@ -229,7 +231,13 @@ impl LithApp {
         let uses_sigma = self.source.family.default_pupil_uses_sigma();
         match il.mode {
             IllumMode::SourceDefault if uses_sigma => {
-                slider(ui, &mut il.sigma, 0.05..=1.0, "\u{3c3}");
+                // A disk: above 1 it overfills the pupil (core MAX_DISK_SIGMA).
+                slider_log(
+                    ui,
+                    &mut il.sigma,
+                    0.05..=MAX_DISK_SIGMA.next_down(),
+                    "\u{3c3}",
+                );
             }
             IllumMode::SourceDefault => {
                 note(
@@ -238,7 +246,15 @@ impl LithApp {
                      coherence.",
                 );
             }
-            IllumMode::Conventional | IllumMode::CoherentGaussian => {
+            IllumMode::Conventional => {
+                slider_log(
+                    ui,
+                    &mut il.sigma,
+                    0.01..=MAX_DISK_SIGMA.next_down(),
+                    "\u{3c3}",
+                );
+            }
+            IllumMode::CoherentGaussian => {
                 slider(ui, &mut il.sigma, 0.01..=1.0, "\u{3c3}");
             }
             IllumMode::Annular => {

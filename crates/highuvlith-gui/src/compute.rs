@@ -223,6 +223,9 @@ pub struct AerialResult {
     pub nils: Option<f64>,
     pub num_kernels: usize,
     pub captured_energy: f64,
+    /// What the kept kernels image a clear mask to at this focus (1 with
+    /// every kernel kept); `None` if the diagnostics could not be built.
+    pub captured_clear_field: Option<f64>,
     pub clear_field: f64,
     pub normalized: bool,
     pub grid: GridChoice,
@@ -346,6 +349,7 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
         }
         _ => None,
     };
+    let diagnostics = engine.kernel_diagnostics(req.focus_nm, lambda).ok();
     Ok(AerialResult {
         half_field_nm: image.x_max_nm,
         contrast,
@@ -358,11 +362,9 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
         nils,
         num_kernels: engine.num_kernels(),
         captured_energy: engine.captured_energy_fraction(),
+        captured_clear_field: diagnostics.as_ref().map(|d| d.captured_clear_field),
         clear_field: engine.clear_field_intensity(req.focus_nm),
-        normalized: engine
-            .kernel_diagnostics(req.focus_nm, lambda)
-            .map(|d| d.normalized)
-            .unwrap_or(true),
+        normalized: diagnostics.as_ref().map(|d| d.normalized).unwrap_or(true),
         grid: resolved.grid.clone(),
         wavelength_nm: lambda,
         na: engine.na(),
@@ -1260,6 +1262,33 @@ mod tests {
         }
     }
 
+    /// What the kept kernels image a clear mask to, as the aerial view
+    /// shows it: 1 to 1e-9 with every kernel kept, below 1 with two.
+    #[test]
+    fn the_captured_clear_field_is_the_kernel_sets() {
+        let cache = EngineCache::default();
+        let captured: Vec<f64> = [100_000, 2]
+            .into_iter()
+            .map(|max_kernels| {
+                let mut scene = small_scene();
+                scene.imaging.max_kernels = max_kernels;
+                let req = AerialRequest {
+                    scene,
+                    focus_nm: 0.0,
+                    threshold: 0.3,
+                };
+                let r = run_aerial(&cache, &req).unwrap();
+                r.captured_clear_field.expect("diagnostics")
+            })
+            .collect();
+        assert!((captured[0] - 1.0).abs() < 1e-9, "{}", captured[0]);
+        assert!(
+            captured[1] > 0.0 && captured[1] < 1.0 - 1e-3,
+            "{}",
+            captured[1]
+        );
+    }
+
     #[test]
     fn aerial_image_of_a_resolved_pitch_has_contrast_and_a_cd() {
         let cache = EngineCache::default();
@@ -1280,6 +1309,8 @@ mod tests {
         assert!(!r.engine_reused);
         assert!(r.warnings.is_empty(), "{:?}", r.warnings);
         assert!((r.half_field_nm - 150.0).abs() < 1e-9);
+        let captured = r.captured_clear_field.expect("diagnostics");
+        assert!(captured > 0.0 && captured <= 1.0 + 1e-9, "{captured}");
         // A focus change reuses the engine.
         let defocused = run_aerial(
             &cache,
