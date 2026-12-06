@@ -186,3 +186,48 @@ fn a_grating_s_centre_line_is_measured_wherever_its_edges_fall() {
         );
     }
 }
+
+#[test]
+fn one_reference_point_holds_where_the_image_reverses_through_focus() {
+    // In focus a dark line at the centre, a − b·cos(2πx/p); far out of
+    // focus the image reverses, a + b_r·cos(2πx/p), so the centre is a space
+    // and the dark line is at the field's edge (one line, wrapped). The
+    // reference point is taken once, from the focus nearest 0, so the
+    // reversed column is NaN, not the line at the edge.
+    let (a, b, b_r, p, t) = (0.5_f64, 0.4_f64, 0.35_f64, 180.0_f64, 0.3_f64);
+    let x = engine_x(64, p / 64.0);
+    let in_focus: Vec<f64> = x
+        .iter()
+        .map(|&x| a - b * (2.0 * PI * x / p).cos())
+        .collect();
+    let reversed: Vec<f64> = x
+        .iter()
+        .map(|&x| a + b_r * (2.0 * PI * x / p).cos())
+        .collect();
+    let width = |amp: f64| (p / PI) * ((a - t) / amp).acos();
+    // The reversed image does print a dark line, at the edge: a reference
+    // taken from it would measure that line (55.15 nm).
+    let edge = metrics::centre_feature(&reversed, &x, t, FeatureTone::Dark).unwrap();
+    assert!((edge.width_nm - width(b_r)).abs() < 0.05, "{edge:?}");
+    assert!((edge.centre_nm.abs() - p / 2.0).abs() < 0.05, "{edge:?}");
+    // Threshold 0.3 at dose 100 (E_th 30).
+    for (focuses, profiles, j0, j1) in [
+        ([0.0, 2000.0], [in_focus.clone(), reversed.clone()], 0, 1),
+        ([2000.0, 0.0], [reversed.clone(), in_focus.clone()], 1, 0),
+    ] {
+        let pw = ProcessWindow::from_profiles(
+            x.clone(),
+            &focuses,
+            profiles.to_vec(),
+            &[100.0],
+            ThresholdResist::new(30.0).unwrap(),
+            FeatureTone::Dark,
+            60.0,
+            10.0,
+        )
+        .unwrap();
+        let c0 = pw.cd_matrix[[0, j0]];
+        assert!((c0 - width(b)).abs() < 0.05, "{c0} vs {}", width(b));
+        assert!(pw.cd_matrix[[0, j1]].is_nan(), "{}", pw.cd_matrix[[0, j1]]);
+    }
+}

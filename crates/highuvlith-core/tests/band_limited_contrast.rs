@@ -261,3 +261,53 @@ fn an_engine_s_cutoff_is_at_its_shortest_wavelength() {
         IncoherentImager::new(&source, &optics, GridConfig::new(32, 4.0).unwrap()).unwrap();
     assert_eq!(imager.intensity_cutoff_per_nm(), 2.0 * 0.75 / shortest);
 }
+
+#[test]
+fn the_highest_sample_on_a_lower_peak_does_not_hide_the_higher_one() {
+    // Three harmonics on 8 samples per field: the highest sample (1.3728,
+    // at 25 nm) lies on a peak of 1.3755, while the image's maximum, 1.5723,
+    // falls between the samples at −125 and −75 nm; the lowest sample
+    // likewise lies in a trough above the image's minimum. The search
+    // climbs from every sampled extreme (up to 64), so it finds both.
+    let l = 400.0;
+    let (amp, ph) = ([0.284, 0.083, 0.299], [0.81, 3.697, 4.853]);
+    let f = |x: f64| {
+        1.0 + (0..3)
+            .map(|k| amp[k] * (2.0 * PI * (k as f64 + 1.0) * x / l + ph[k]).cos())
+            .sum::<f64>()
+    };
+    let img = image(8, 1, l, 40.0, |x, _| f(x));
+    // The image's extremes from 400 000 points (curvature error < 1e-10).
+    let (mut dmin, mut dmax) = (f64::INFINITY, f64::NEG_INFINITY);
+    for i in 0..400_000 {
+        let v = f(-l / 2.0 + l * i as f64 / 400_000.0);
+        dmin = dmin.min(v);
+        dmax = dmax.max(v);
+    }
+    let top = img.data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let bottom = img.data.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(top < dmax - 0.19 && bottom > dmin + 0.02, "{top} {bottom}");
+    let (lo, hi) = metrics::band_limited_extremes(&img, 3.5 / l).unwrap();
+    assert!((hi - dmax).abs() < 1e-8, "{hi} vs {dmax}");
+    assert!((lo - dmin).abs() < 1e-8, "{lo} vs {dmin}");
+}
+
+#[test]
+fn a_term_at_the_nyquist_frequency_is_never_kept() {
+    // Samples alternating ±0.2 (the Nyquist term, whose sign between the
+    // samples is ambiguous) on a cosine of the field's period. A cutoff a
+    // hair below Nyquist would pass the term by its frequency (the band is
+    // widened by 1e-12 for rounding); it is dropped all the same, and the
+    // extremes are the cosine's.
+    let (p, n) = (300.0, 16);
+    let mut img = image(n, 1, p, 40.0, |x, _| 0.5 + 0.1 * (2.0 * PI * x / p).cos());
+    for k in 0..n {
+        img.data[[0, k]] += if k % 2 == 0 { 0.2 } else { -0.2 };
+    }
+    let nyquist = 0.5 / (p / n as f64);
+    let (lo, hi) = metrics::band_limited_extremes(&img, nyquist * (1.0 - 1e-14)).unwrap();
+    assert!(
+        (lo - 0.4).abs() < 1e-12 && (hi - 0.6).abs() < 1e-12,
+        "{lo} {hi}"
+    );
+}

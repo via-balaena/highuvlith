@@ -214,6 +214,44 @@ fn sweep_writes_bossung_and_ed_window() {
     assert!(json.is_object());
 }
 
+/// The sweep `docs/cli.md` shows: over ±150 nm the line is in spec from end
+/// to end, so the depth of focus at size is printed "≥ 300.0 nm" with a line
+/// saying to widen the scan, while the DOF@5 %EL rectangle ends inside it.
+/// Over ±1000 nm the same interval (−200 nm does not print) has no "≥".
+#[test]
+fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
+    let dir = scratch_dir();
+    let config = examples_dir().join("sim_arf.toml");
+    let sweep = |range: &str, name: &str| {
+        let out = dir.join(name);
+        run(&[
+            "sweep",
+            "--config",
+            config.to_str().unwrap(),
+            "--focus-range",
+            range,
+            "--dose-range",
+            "20,40,5",
+            "--output",
+            out.to_str().unwrap(),
+        ])
+        .1
+    };
+    let cut = sweep("-150,150,7", "cut.json");
+    assert!(cut.contains("  DOF (at size):  ≥ 300.0 nm\n"), "{cut}");
+    assert!(
+        cut.contains("  DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm"),
+        "{cut}"
+    );
+    assert!(
+        cut.contains("  ≥: in spec at an end of the focus scan (-150.0…150.0 nm)"),
+        "{cut}"
+    );
+    let wide = sweep("-1000,1000,41", "wide.json");
+    assert!(wide.contains("  DOF (at size):  300.0 nm\n"), "{wide}");
+    assert!(!wide.contains('≥'), "{wide}");
+}
+
 #[test]
 fn simulate_and_sweep_note_unread_subcommand_tables() {
     let dir = scratch_dir();

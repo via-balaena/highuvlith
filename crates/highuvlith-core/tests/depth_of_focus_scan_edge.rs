@@ -156,3 +156,51 @@ fn an_interval_ending_where_the_feature_stops_printing_is_not_the_scan_s() {
     assert_eq!((i.focus_min_nm, i.focus_max_nm), (-20.0, 20.0));
     assert!(!i.reaches_scan_edge(), "{i:?}");
 }
+
+#[test]
+fn a_depth_of_focus_cut_by_the_scan_s_start_says_so() {
+    // The mirror of the end case about z0: the scan starts at 20 nm, inside
+    // the in-spec interval (from −20.3 nm), and goes past its upper end.
+    let pw = window(&scan(20.0, 10.0, 19)); // 20 … 200 nm
+    let i = pw.depth_of_focus_interval().unwrap();
+    assert!(
+        i.at_scan_start && !i.at_scan_end && i.reaches_scan_edge(),
+        "{i:?}"
+    );
+    assert_eq!(i.focus_min_nm, 20.0);
+    assert!(
+        (i.focus_max_nm - (Z0 + DOF_CLOSED_FORM / 2.0)).abs() < 1.0,
+        "{i:?}"
+    );
+    // The DOF@5 %EL rectangle starts at the scan's start, and says so.
+    let r = pw.dof_at_el(5.0).unwrap();
+    assert!((r.focus_min_nm - 20.0).abs() <= 1e-9 * 180.0, "{r:?}");
+    assert!(r.focus_max_nm < 200.0 - 50.0, "{r:?}");
+    assert!(pw.reaches_scan_edge(&r), "{r:?}");
+}
+
+#[test]
+fn a_rectangle_ending_a_sample_short_of_the_scan_s_end_is_not_cut() {
+    // On 1 nm focus steps, a scan stopping at the first sample past the
+    // DOF@5 %EL rectangle's upper end: the rectangle is the same, ends less
+    // than a sample (under 1 % of the scan's width) short of the scan, and
+    // is not cut. "Reaches" is to within a millionth of the scan's width.
+    let full = window(&scan(-160.0, 1.0, 401)); // −160 … 240 nm
+    let r = full.dof_at_el(5.0).unwrap();
+    let end = r.focus_max_nm.floor() + 1.0;
+    let n = (end + 160.0).round() as usize + 1;
+    let cut = window(&scan(-160.0, 1.0, n));
+    assert_eq!(cut.focus_scan_nm(), (-160.0, end));
+    let rc = cut.dof_at_el(5.0).unwrap();
+    assert!(
+        (rc.focus_max_nm - r.focus_max_nm).abs() < 1e-6,
+        "{rc:?} vs {r:?}"
+    );
+    let short = end - rc.focus_max_nm;
+    let width = end + 160.0;
+    assert!(
+        short > 1e-6 * width && short < 1e-2 * width,
+        "{short} of {width}"
+    );
+    assert!(!cut.reaches_scan_edge(&rc), "{rc:?}");
+}

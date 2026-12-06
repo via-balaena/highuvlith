@@ -1369,9 +1369,22 @@ mod tests {
         let r = run_aerial(&cache, &req).unwrap();
         assert_eq!(r.image.dim(), (64, 64));
         assert!(r.contrast > 0.5, "contrast {}", r.contrast);
-        // Between the pixels, and never below the pixels' own.
+        // Between the pixels: the contrast of the extremes shown beside it,
+        // above the pixels' own (the line and space centres fall between
+        // pixel centres on this even grid).
         assert!(r.contrast_between_pixels);
-        assert!(r.contrast >= r.contrast_of_pixels - 1e-12);
+        let between = (r.i_max - r.i_min) / (r.i_max + r.i_min);
+        assert!(
+            (r.contrast - between).abs() < 1e-12,
+            "{} vs {between}",
+            r.contrast
+        );
+        assert!(
+            r.contrast > r.contrast_of_pixels + 1e-6,
+            "{} vs {}",
+            r.contrast,
+            r.contrast_of_pixels
+        );
         assert!(!r.warnings.iter().any(|w| w.contains("between pixels")));
         // Clear-field normalized: the bright space approaches 1.
         assert!(r.i_max > 0.8 && r.i_max < 1.3, "I_max {}", r.i_max);
@@ -1579,6 +1592,8 @@ mod tests {
         let r = run_process_window(&cache, &req).unwrap();
         assert!((r.dof_nm - 10.0).abs() < 1e-9, "DOF {}", r.dof_nm);
         assert!(r.dof_reaches_scan_edge);
+        // The DOF@5 %EL rectangle runs into the span's ends too.
+        assert!(r.dof_at_5pct_reaches_scan_edge, "{:?}", r.dof_at_5pct);
         assert!(
             r.warnings
                 .iter()
