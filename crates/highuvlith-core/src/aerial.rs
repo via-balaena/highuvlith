@@ -42,7 +42,8 @@
 //! (obscured, apodized, zone-plate efficiency, vector radiometric factor)
 //! when every kernel is kept. A truncated kernel set images it to
 //! [`KernelDiagnostics::captured_clear_field`] instead (about 0.93 for a
-//! σ = 1.9 disk with the default 48 kernels on an 8.64 µm field); the limit
+//! σ = 1.9 disk with the default 48 kernels on an 8.64 µm field, λ 400 nm,
+//! NA 0.25); the limit
 //! of a fill much wider than the pupil is computed directly by
 //! [`crate::incoherent::IncoherentImager`].
 //! `ImageNormalization::Absolute` skips the division; the value itself is
@@ -87,9 +88,10 @@
 //!   equal the optics' immersion index (inheriting it when left at 1), and
 //!   validates the settings against the NA.
 //! - **Normalization**: relative intensity by default (see above).
-//!   Dark-field configurations — clear field below 1 % of the pupil's peak
-//!   |P|², i.e. the pupil (e.g. a central obscuration) blocks the zero order
-//!   for essentially the whole source — have no meaningful relative
+//!   Dark-field configurations — clear field `TCC(0,0)` below 1 % of the
+//!   brightest mask order `max_f TCC(f, f)`, i.e. the pupil (e.g. a central
+//!   obscuration) blocks the zero order for essentially the whole source —
+//!   have no meaningful relative
 //!   intensity; they stay absolute and [`KernelDiagnostics::normalized`] is
 //!   `false`.
 //! - Mask frequencies beyond the grid Nyquist `1/(2·pixel)` cannot be
@@ -158,7 +160,9 @@ pub enum ImagingModel {
 pub enum ImageNormalization {
     /// Relative intensity (lithography convention): divided by the exact
     /// clear-field intensity `TCC(0,0)` of the same illumination, optics,
-    /// wavelength and focus plane, so a clear mask images to 1 before flare.
+    /// wavelength and focus plane, so a clear mask images to 1 before flare
+    /// when every kernel is kept, and to
+    /// [`KernelDiagnostics::captured_clear_field`] when the set is truncated.
     #[default]
     ClearField,
     /// Absolute: intensity relative to the illumination incident on the
@@ -176,7 +180,9 @@ pub struct ImagingSettings {
     /// Stop adding kernels once they capture this fraction of the TCC trace
     /// (in (0, 1]; the default 1 keeps every numerically non-zero eigenpair
     /// up to `max_kernels`). The trace fraction is a loose proxy for image
-    /// error: the clear-field error is bounded by `tr(TCC)·(1 − fraction)`.
+    /// error: the clear-field error is bounded by `tr(TCC)·(1 − captured)`,
+    /// with `captured` the set's [`KernelDiagnostics::captured_energy_fraction`]
+    /// (below this setting when `max_kernels` stops first).
     pub kernel_energy_fraction: f64,
     /// Source sampling density: `None` = adaptive (rotated lattice of step
     /// ≤ 0.04 σ with at least ~200 cells inside the source support,
@@ -275,16 +281,18 @@ pub struct KernelDiagnostics {
     /// illumination).
     pub clear_field_intensity: f64,
     /// What the retained kernels image a clear mask to, relative to the
-    /// exact clear field: `Σ_k λ_k |u_k(0)|² / TCC(0,0)`. Exactly the
-    /// relative image of a clear mask before flare; 1 to rounding when every
-    /// kernel is kept, below 1 when the set is truncated (`max_kernels`,
-    /// `kernel_energy_fraction`). Near-incoherent fills need many kernels:
-    /// a disk of σ = 1.9 imaged with 48 kernels on an 8.64 µm field
-    /// captures about 0.93.
+    /// exact clear field: `Σ_k λ_k |u_k(0)|² / TCC(0,0)`. Exactly the image
+    /// of a clear mask before flare when images are divided by the clear
+    /// field (`normalized`); 1 to rounding when every kernel is kept, below
+    /// 1 when the set is truncated (`max_kernels`, `kernel_energy_fraction`).
+    /// A disk of σ = 1.9 imaged with 48 kernels on an 8.64 µm field (λ
+    /// 400 nm, NA 0.25) captures about 0.93. 1 when the clear field is zero
+    /// (a fill wholly outside the pupil), where there is nothing to capture.
     pub captured_clear_field: f64,
     /// Whether images from this kernel set are divided by the clear field
     /// (false in `Absolute` mode and for dark-field configurations, where
-    /// the clear field is below 1 % of the pupil's peak |P|²).
+    /// the clear field `TCC(0,0)` is below 1 % of the brightest mask order,
+    /// `max_f TCC(f, f)`).
     pub normalized: bool,
 }
 
@@ -313,10 +321,13 @@ const EIGEN_ZERO_REL: f64 = 1e-12;
 const DEGENERACY_REL: f64 = 1e-6;
 /// Maximum number of kernel groups summed in parallel by the SOCS sum.
 const SOCS_GROUPS: usize = 16;
-/// Dark-field criterion: when the clear-field intensity is below this
-/// fraction of the pupil's peak intensity |P|² (i.e. less than ~1 % of the
-/// source's zero-order light reaches the image), imaging is dominated by
-/// dark field, relative intensity is meaningless, and images stay absolute.
+/// Dark-field criterion: when the clear-field intensity `TCC(0,0)` is below
+/// this fraction of the brightest mask order, `max_f TCC(f, f)`, the pupil
+/// blocks the zero order for essentially the whole source, relative
+/// intensity is meaningless, and images stay absolute. Under a uniform disk
+/// wider than the pupil, `TCC(0,0)` is the largest `TCC(f, f)`, so such a
+/// fill is not dark field however wide it is
+/// (`tests/overfilled_source_sampling.rs`).
 const DARK_FIELD_FRACTION: f64 = 1e-2;
 /// Workspace budget (bytes) for the parallel SOCS sum's per-group buffers.
 const SOCS_WORKSPACE_BYTES: usize = 256 << 20;
@@ -328,8 +339,8 @@ const PROBE_HALF_WIDTH: f64 = 2.0;
 /// Source probe: the largest level-0 search square (half-width, σ units).
 /// A fill still lit on its edge, or not lit inside it, is an error.
 const MAX_PROBE_HALF_WIDTH: f64 = 64.0;
-/// Source probe: points per axis at level 0 (step 1/32 σ in the first
-/// square, `2·half-width/128` in a grown one).
+/// Source probe: points per axis of the first level-0 square (step 1/32 σ).
+/// A grown square keeps the step: `64·half-width + 1` points per axis.
 const PROBE_POINTS: usize = 129;
 /// Source probe: points per axis at each zoom level.
 const ZOOM_POINTS: usize = 129;
@@ -366,7 +377,8 @@ const LATTICE_SIN: f64 = 0.525_731_112_119_133_6;
 /// Adaptive sampling: cap on lattice cells per axis of the support box, for
 /// small or sparse fills whose `√(area/200)` step would put more cells
 /// across their box. It never coarsens the step past [`TARGET_STEP_SIGMA`]:
-/// a fill wider than `128 × 0.04 = 5.12` σ gets more cells per axis instead.
+/// a box wider than `128 × 0.04 = 5.12` σ (the fill and one probe cell on
+/// each side) gets more cells per axis instead.
 const MAX_POINTS_PER_AXIS: usize = 128;
 /// A source whose extent (in frequency) is below this fraction of the mask
 /// frequency step is treated as a single coherent point.
@@ -461,10 +473,13 @@ fn sample_intensity(
     df_sigma: f64,
 ) -> Result<Vec<SourcePoint>> {
     // Level 0: a centred square, doubled while the fill is lit on its
-    // outermost lattice line (it may reach beyond) or not lit at all.
+    // outermost lattice line (it may reach beyond) or not lit at all. Each
+    // grown square keeps the first one's step, so its lattice holds every
+    // point of the smaller ones.
     let mut half = PROBE_HALF_WIDTH;
     let mut probe = loop {
-        let found = probe_lattice(f, (-half, half, -half, half), PROBE_POINTS, true);
+        let points = ((PROBE_POINTS - 1) as f64 * half / PROBE_HALF_WIDTH).round() as usize + 1;
+        let found = probe_lattice(f, (-half, half, -half, half), points, true);
         let inside = found.as_ref().is_some_and(|p| {
             let edge = half - 0.5 * p.step_x;
             p.bx0 > -edge && p.bx1 < edge && p.by0 > -edge && p.by1 < edge
@@ -477,7 +492,10 @@ fn sample_intensity(
                 name: "illumination",
                 value: half,
                 reason: match found {
-                    None => "source pupil fill has no intensity inside |sigma| <= 64",
+                    None => {
+                        "source pupil fill has no intensity at the source probe's lattice \
+                         points up to |sigma| = 64"
+                    }
                     Some(_) => {
                         "source pupil fill reaches |sigma| = 64, the largest square the source \
                          sampler searches; for a pupil overfilled this far use \
@@ -944,10 +962,13 @@ fn normalized_or_centroid(
 ///
 /// 1. Probe `[-2, 2]²` on a 129² lattice (step 1/32 σ); while the fill is
 ///    lit on the square's outermost lattice line, or nowhere in it, double
-///    the square (still 129² points) up to `[-64, 64]²`, and return an error
-///    if that one is still lit on its edge or dark. A part of the fill apart
-///    from what a square shows, beyond it and not crossing its outermost
-///    lattice line, is not found. Then zoom (129² lattices) onto the support
+///    the square, keeping the step (`64·half-width + 1` points per axis), up
+///    to `[-64, 64]²`, and return an error if that one is still lit on its
+///    edge or dark. The probe sees the fill at its lattice points only, so
+///    a part of the fill between them is not found, and neither is a part
+///    apart from what a square shows, beyond it and not crossing its
+///    outermost lattice line (`tests/overfilled_source_sampling.rs`). Then
+///    zoom (129² lattices) onto the support
 ///    bounding box until it spans ≥ 24 probe cells per axis — so a
 ///    σ_g = 0.005 Gaussian is found as reliably as a σ = 0.9 disk.
 /// 2. Default (`points_per_axis = None`): cover the (one-probe-cell-
@@ -1004,9 +1025,9 @@ struct SparseKernelSet {
     captured_energy_fraction: f64,
     /// Absolute clear-field intensity `TCC(0,0)`.
     clear_field: f64,
-    /// Peak |P|² (summed over field columns) over all sampled pupil
-    /// positions — the scale the dark-field criterion compares against.
-    pupil_peak: f64,
+    /// The brightest mask order, `max_f TCC(f, f)` over the support
+    /// candidates — the scale the dark-field criterion compares against.
+    brightest_order: f64,
     defocus_nm: f64,
     wavelength_nm: f64,
     diagnostics: KernelDiagnostics,
@@ -1167,7 +1188,7 @@ impl KernelBuilder<'_> {
             DecompositionMethod::DenseGram
         });
 
-        let (support, eigenvalues, values, trace, clear_field, pupil_peak, n_cols_used) =
+        let (support, eigenvalues, values, trace, clear_field, brightest_order, n_cols_used) =
             match method {
                 DecompositionMethod::DenseTcc => {
                     // Rows of conj(A): TCC = Gram of these vectors.
@@ -1182,13 +1203,11 @@ impl KernelBuilder<'_> {
                     });
                     // Clear field TCC(0,0): candidate 0 is the DC order.
                     let clear_field: f64 = rows[..n_cols].iter().map(|v| v.norm_sqr()).sum();
-                    let pupil_peak = rows
-                        .chunks_exact(cols_per_point)
-                        .enumerate()
-                        .map(|(b, block)| {
-                            let w = self.points[b % n_pts].weight;
-                            block.iter().map(|v| v.norm_sqr()).sum::<f64>() / w
-                        })
+                    // The brightest mask order, max_f TCC(f, f): the scale of the
+                    // dark-field criterion.
+                    let brightest_order = rows
+                        .chunks_exact(n_cols)
+                        .map(|row| row.iter().map(|v| v.norm_sqr()).sum::<f64>())
                         .fold(0.0, f64::max);
                     // Drop all-zero columns (e.g. the TE/TM second state off axis)
                     // and mask frequencies no source point steers into the pupil.
@@ -1231,7 +1250,7 @@ impl KernelBuilder<'_> {
                         values,
                         trace,
                         clear_field,
-                        pupil_peak,
+                        brightest_order,
                         n_eff,
                     )
                 }
@@ -1250,21 +1269,15 @@ impl KernelBuilder<'_> {
                     });
                     // Clear field TCC(0,0) = Σ_cols |A[DC, col]|² (row 0 is DC).
                     let clear_field: f64 = data.iter().step_by(n_cand).map(|v| v.norm_sqr()).sum();
-                    let point_len = cols_per_point * n_cand;
-                    let pupil_peak = map_range(n_pts, |pi| {
-                        let block = &data[pi * point_len..(pi + 1) * point_len];
-                        let w = self.points[pi].weight;
-                        (0..n_cand)
-                            .map(|r| {
-                                (0..cols_per_point)
-                                    .map(|c| block[c * n_cand + r].norm_sqr())
-                                    .sum::<f64>()
-                                    / w
-                            })
-                            .fold(0.0, f64::max)
-                    })
-                    .into_iter()
-                    .fold(0.0, f64::max);
+                    // The brightest mask order, max_f TCC(f, f) = max_f Σ_cols |A[f, col]|²:
+                    // the scale of the dark-field criterion.
+                    let mut diagonal = vec![0.0f64; n_cand];
+                    for col in data.chunks_exact(n_cand) {
+                        for (d, v) in diagonal.iter_mut().zip(col) {
+                            *d += v.norm_sqr();
+                        }
+                    }
+                    let brightest_order = diagonal.into_iter().fold(0.0, f64::max);
                     // Drop all-zero columns (e.g. the TE/TM second state off axis).
                     let mut n_eff = 0;
                     for c in 0..n_cols {
@@ -1300,7 +1313,7 @@ impl KernelBuilder<'_> {
                             values,
                             trace,
                             clear_field,
-                            pupil_peak,
+                            brightest_order,
                             n_eff,
                         )
                     } else {
@@ -1319,7 +1332,7 @@ impl KernelBuilder<'_> {
                             values,
                             trace,
                             clear_field,
-                            pupil_peak,
+                            brightest_order,
                             n_eff,
                         )
                     }
@@ -1364,7 +1377,7 @@ impl KernelBuilder<'_> {
             values,
             captured_energy_fraction: captured,
             clear_field,
-            pupil_peak,
+            brightest_order,
             defocus_nm,
             wavelength_nm,
             diagnostics,
@@ -1404,7 +1417,7 @@ fn apply_kernel_phase(
         values,
         captured_energy_fraction: base.captured_energy_fraction,
         clear_field: base.clear_field,
-        pupil_peak: base.pupil_peak,
+        brightest_order: base.brightest_order,
         defocus_nm,
         wavelength_nm: lambda,
         diagnostics: base.diagnostics,
@@ -1777,18 +1790,18 @@ impl AerialImageEngine {
 
     /// Divisor that turns an absolute image into the configured output:
     /// the clear-field intensity in `ClearField` mode unless the
-    /// configuration is dark field (`clear_field < 1 % · pupil_peak`),
+    /// configuration is dark field (`clear_field < 1 % · brightest_order`),
     /// `None` (no scaling) otherwise.
-    fn normalization_divisor(&self, clear_field: f64, pupil_peak: f64) -> Option<f64> {
-        let bright = clear_field > 0.0 && clear_field >= DARK_FIELD_FRACTION * pupil_peak;
+    fn normalization_divisor(&self, clear_field: f64, brightest_order: f64) -> Option<f64> {
+        let bright = clear_field > 0.0 && clear_field >= DARK_FIELD_FRACTION * brightest_order;
         match self.settings.normalization {
             ImageNormalization::ClearField if bright => Some(clear_field),
             _ => None,
         }
     }
 
-    fn normalize(&self, image: &mut Array2<f64>, clear_field: f64, pupil_peak: f64) {
-        if let Some(c) = self.normalization_divisor(clear_field, pupil_peak) {
+    fn normalize(&self, image: &mut Array2<f64>, clear_field: f64, brightest_order: f64) {
+        if let Some(c) = self.normalization_divisor(clear_field, brightest_order) {
             image.mapv_inplace(|v| v / c);
         }
     }
@@ -1865,7 +1878,7 @@ impl AerialImageEngine {
         self.check_dims(spectrum, "mask spectrum");
         let set = self.center_set(defocus_nm);
         let mut image = self.socs_intensity(&set, spectrum);
-        self.normalize(&mut image, set.clear_field, set.pupil_peak);
+        self.normalize(&mut image, set.clear_field, set.brightest_order);
         self.apply_flare(&mut image);
         self.wrap(image)
     }
@@ -1925,7 +1938,7 @@ impl AerialImageEngine {
             let set = self.center_set(z);
             total.scaled_add(*weight, &self.socs_intensity(&set, &spectrum));
             clear += weight * set.clear_field;
-            peak = peak.max(set.pupil_peak);
+            peak = peak.max(set.brightest_order);
         }
         let weight_sum: f64 = spectral_weights.iter().map(|(_, w)| w).sum();
         self.normalize(&mut total, clear / weight_sum, peak);
@@ -1954,7 +1967,7 @@ impl AerialImageEngine {
             let set = self.kernel_set(z, wl)?;
             total.scaled_add(weight, &self.socs_intensity(&set, &spectrum));
             clear += weight * set.clear_field;
-            peak = peak.max(set.pupil_peak);
+            peak = peak.max(set.brightest_order);
         }
         // Relative intensity of the whole spectrum: Σ w_i I_i / Σ w_i I_clear,i.
         self.normalize(&mut total, clear, peak);
@@ -1983,7 +1996,7 @@ impl AerialImageEngine {
             })
             .collect();
         let divisor = self
-            .normalization_divisor(set.clear_field, set.pupil_peak)
+            .normalization_divisor(set.clear_field, set.brightest_order)
             .unwrap_or(1.0);
         let dense = Arc::new(KernelSet {
             eigenvalues: set.eigenvalues.iter().map(|l| l / divisor).collect(),
@@ -2006,7 +2019,7 @@ impl AerialImageEngine {
         let set = self.kernel_set(defocus_nm, wavelength_nm)?;
         Ok(KernelDiagnostics {
             normalized: self
-                .normalization_divisor(set.clear_field, set.pupil_peak)
+                .normalization_divisor(set.clear_field, set.brightest_order)
                 .is_some(),
             ..set.diagnostics
         })

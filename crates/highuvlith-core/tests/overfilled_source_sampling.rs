@@ -11,6 +11,7 @@ use std::f64::consts::PI;
 use highuvlith_core::aerial::{sample_source, AerialImageEngine, ImagingSettings};
 use highuvlith_core::incoherent::IncoherentImager;
 use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
 use highuvlith_core::optics::ProjectionOptics;
 use highuvlith_core::source::{IlluminationShape, LithographySource, SpectralShape, VuvSource};
 use highuvlith_core::types::{Complex64, GridConfig};
@@ -229,12 +230,16 @@ fn a_disk_of_any_sigma_is_sampled_as_the_disk() {
             pts.len() as f64 >= PI * sigma * sigma / (0.04 * 0.04),
             "lattice coarser than 0.04"
         );
-        assert!((inside - 1.0 / (sigma * sigma)).abs() < 0.01);
+        assert!((inside * sigma * sigma - 1.0).abs() < 0.01);
     }
 }
 
-/// A fill lit only outside |σ| = 2 (a dark-field ring, 3 to 4) is found and
-/// sampled; one reaching past 64 and one lit nowhere are errors.
+/// Fills the first square does not hold: a ring lit only outside |σ| = 2
+/// (3 to 4), bars reaching past it along one axis only, and a pole at
+/// σ = 40 are found and sampled; one reaching past 64 and one lit nowhere
+/// are errors. A small pole the first square sees on its edge is kept when
+/// the square grows. What the probe cannot see: a part apart from what a
+/// square shows.
 #[test]
 fn fills_beyond_the_first_probe_square() {
     let ring = Fill(Box::new(|x: f64, y: f64| {
@@ -278,6 +283,186 @@ fn fills_beyond_the_first_probe_square() {
         pts.len()
     );
     assert!(rmax <= 0.5 + 1e-9, "the ring was found");
+
+    // Bars lit past the first square along one axis only.
+    for along_y in [true, false] {
+        let bar = Fill(Box::new(move |x: f64, y: f64| {
+            let (a, b) = if along_y { (x, y) } else { (y, x) };
+            if a.abs() <= 0.5 && b.abs() <= 3.0 {
+                1.0
+            } else {
+                0.0
+            }
+        }));
+        let pts = sample_source(&bar, None, 0.01).unwrap();
+        let reach = pts
+            .iter()
+            .map(|p| if along_y { p.sy.abs() } else { p.sx.abs() })
+            .fold(0.0, f64::max);
+        println!(
+            "bar 1 × 6 (along y: {along_y}): {} points, reach {reach:.4}",
+            pts.len()
+        );
+        assert!(reach > 2.95 && reach <= 3.0 + 1e-9);
+    }
+
+    // A pole of radius 1 at σ = 40, found by the largest square.
+    let far = Fill(Box::new(
+        |x: f64, y: f64| {
+            if (x - 40.0).hypot(y) <= 1.0 {
+                1.0
+            } else {
+                0.0
+            }
+        },
+    ));
+    let pts = sample_source(&far, None, 0.01).unwrap();
+    let total: f64 = pts.iter().map(|p| p.weight).sum();
+    let off = pts
+        .iter()
+        .map(|p| (p.sx - 40.0).hypot(p.sy))
+        .fold(0.0, f64::max);
+    println!(
+        "pole at σ 40: {} points, farthest from its centre {off:.4}",
+        pts.len()
+    );
+    assert!((total - 1.0).abs() < 1e-12 && off <= 1.0 + 1e-9);
+
+    // A pole of radius 0.012 centred on (2, 11/32), a point of the first
+    // square's outermost line, 1000 times as bright as a unit disk: the
+    // square grows, and the pole keeps its share of the light.
+    let pole = |x: f64, y: f64| (x - 2.0).hypot(y - 11.0 / 32.0) <= 0.012;
+    let disk_and_pole = Fill(Box::new(move |x: f64, y: f64| {
+        if pole(x, y) {
+            1000.0
+        } else if x.hypot(y) <= 1.0 {
+            1.0
+        } else {
+            0.0
+        }
+    }));
+    let pts = sample_source(&disk_and_pole, None, 0.01).unwrap();
+    let share: f64 = pts
+        .iter()
+        .filter(|p| p.sx.hypot(p.sy) > 1.5)
+        .map(|p| p.weight)
+        .sum();
+    let exact = 1000.0 * 0.012f64.powi(2) / (1000.0 * 0.012f64.powi(2) + 1.0);
+    println!("disk 1 + pole at (2, 11/32): pole's share {share:.4} (exact {exact:.4})");
+    assert!((share / exact - 1.0).abs() < 0.05);
+    // The same pole, and its mirror image, alone.
+    let poles = Fill(Box::new(
+        move |x: f64, y: f64| {
+            if pole(x, y) || pole(-x, -y) {
+                1.0
+            } else {
+                0.0
+            }
+        },
+    ));
+    let pts = sample_source(&poles, None, 0.01).unwrap();
+    let off = pts
+        .iter()
+        .map(|p| (p.sx.abs() - 2.0).hypot(p.sy.abs() - 11.0 / 32.0))
+        .fold(0.0, f64::max);
+    println!(
+        "two poles at ±(2, 11/32): {} points, farthest from a centre {off:.4}",
+        pts.len()
+    );
+    assert!(!pts.is_empty() && off <= 0.012 + 1e-9);
+}
+
+/// Dark field is the zero order blocked for essentially the whole source:
+/// an on-axis source through a centrally obscured pupil (clear field 0) is
+/// dark field, and a uniform disk wider than the pupil is not, however
+/// small its clear field: at σ = 11 it is 1/121 of the source, below 1 %.
+#[test]
+fn dark_field_is_the_zero_order_blocked_not_a_wide_fill() {
+    let obscured = SchwarzschildObjective {
+        numerical_aperture: NA,
+        obscuration_ratio: 0.3,
+        reduction_ratio: 10.0,
+        mirror_reflectivity: 1.0,
+        flare: 0.0,
+        paraxial_defocus: false,
+        multilayer: None,
+    };
+    let grid = GridConfig::new(16, 135.0).unwrap();
+    let engine = AerialImageEngine::with_settings(
+        &led(0.1, 400.0),
+        &obscured,
+        grid,
+        ImagingSettings::default(),
+    )
+    .unwrap();
+    let d = engine.kernel_diagnostics(0.0, 400.0).unwrap();
+    println!(
+        "σ 0.1, obscured pupil: clear field {:.2e}, normalized {}",
+        d.clear_field_intensity, d.normalized
+    );
+    assert!(!d.normalized);
+
+    let clear = Mask {
+        mask_type: MaskType::Binary,
+        features: vec![],
+        dark_field: false,
+    };
+    let engine = AerialImageEngine::with_settings(
+        &led(11.0, 400.0),
+        &optics(),
+        GridConfig::new(4, 270.0).unwrap(),
+        ImagingSettings::default(),
+    )
+    .unwrap();
+    let d = engine.kernel_diagnostics(0.0, 400.0).unwrap();
+    let img = engine.compute(&clear, 0.0).data;
+    let spread = img
+        .iter()
+        .map(|v| (v - d.captured_clear_field).abs())
+        .fold(0.0, f64::max);
+    println!(
+        "σ 11 disk: clear field {:.5} (1/121 = {:.5}), normalized {}, clear image within {spread:.1e} of the captured clear field {:.6}",
+        d.clear_field_intensity,
+        1.0 / 121.0,
+        d.normalized,
+        d.captured_clear_field
+    );
+    assert!(d.clear_field_intensity < 0.01);
+    assert!(d.normalized);
+    assert!(spread < 1e-12);
+}
+
+/// A fill wholly outside the pupil has a clear field of zero; its kernel
+/// set reports a captured clear field of 1, and a clear mask images to 0
+/// (the image is not divided by a zero clear field).
+#[test]
+fn a_fill_outside_the_pupil_captures_a_clear_field_of_one() {
+    let ring = Fill(Box::new(|x: f64, y: f64| {
+        let r = x.hypot(y);
+        if (1.2..=1.5).contains(&r) {
+            1.0
+        } else {
+            0.0
+        }
+    }));
+    let engine = AerialImageEngine::with_settings(
+        &ring,
+        &optics(),
+        GridConfig::new(16, 135.0).unwrap(),
+        ImagingSettings::default(),
+    )
+    .unwrap();
+    let d = engine.kernel_diagnostics(0.0, 400.0).unwrap();
+    let clear = Mask {
+        mask_type: MaskType::Binary,
+        features: vec![],
+        dark_field: false,
+    };
+    let img = engine.compute(&clear, 0.0).data;
+    assert_eq!(d.clear_field_intensity, 0.0);
+    assert!(!d.normalized);
+    assert_eq!(d.captured_clear_field, 1.0);
+    assert!(img.iter().all(|&v| v == 0.0));
 }
 
 /// Engine (every kernel kept) under a uniform disk of radius σ, against the
@@ -408,7 +593,8 @@ fn incoherent_imager_is_the_large_sigma_limit() {
 /// `captured_clear_field` is what the retained kernels image a clear mask
 /// to: equal to the engine's own clear-mask image, about 0.93 for a σ = 1.9
 /// disk with the default 48 kernels on an 8.64 µm field (the case its
-/// documentation quotes), and 1 with every kernel (on a 2.16 µm field, to
+/// documentation quotes, where the kernels keep about 0.91 of the trace),
+/// and 1 with every kernel (on a 2.16 µm field, to
 /// keep the full decomposition affordable).
 #[test]
 fn captured_clear_field_is_the_clear_mask_image() {
@@ -454,6 +640,7 @@ fn captured_clear_field_is_the_clear_mask_image() {
         }
         if sigma == 1.9 && settings.max_kernels == 48 && grid.size == 64 {
             assert!((d.captured_clear_field - 0.93).abs() < 0.005);
+            assert!((d.captured_energy_fraction - 0.91).abs() < 0.005);
         }
     }
 }
