@@ -986,7 +986,16 @@ class ProcessWindowResult:
     @property
     def cd_tolerance_pct(self) -> float: ...
     def depth_of_focus(self) -> float:
-        """Depth of focus (nm) at the dose-to-size around best focus."""
+        """Depth of focus (nm) at the dose-to-size around best focus; the
+        scan's length where the in-spec range reaches an end of the focus
+        scan (see ``depth_of_focus_interval``)."""
+        ...
+    def depth_of_focus_interval(self) -> Optional[dict[str, object]]:
+        """The in-spec focus interval ``depth_of_focus`` measures:
+        ``focus_min_nm``, ``focus_max_nm``, ``dof_nm``, ``at_scan_start``,
+        ``at_scan_end``, ``reaches_scan_edge``; None where nothing is in spec.
+        An end at the scan's first or last focus sample is not a spec
+        crossing, so the depth of focus is then at least ``dof_nm``."""
         ...
     def exposure_latitude(self) -> float:
         """Exposure latitude (%) at best focus."""
@@ -1010,7 +1019,9 @@ class ProcessWindowResult:
         """Exposure-defocus curve: (dof_nm, max exposure latitude %) arrays."""
         ...
     def dof_at_el(self, el_pct: float = 5.0) -> Optional[dict[str, float]]:
-        """Largest-DOF process-window rectangle with EL >= ``el_pct``."""
+        """Largest-DOF process-window rectangle with EL >= ``el_pct``; its
+        ``reaches_scan_edge`` is True where it runs into an end of the focus
+        scan, so its ``dof_nm`` is a lower bound."""
         ...
     def el_at_dof(self, dof_nm: float) -> Optional[dict[str, float]]:
         """Largest-EL process-window rectangle of focus extent ``dof_nm``."""

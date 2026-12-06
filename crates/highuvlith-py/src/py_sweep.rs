@@ -170,8 +170,14 @@ pub struct PyProcessWindowResult {
     inner: ProcessWindow,
 }
 
-/// A process-window rectangle as a Python dict.
-fn rectangle_dict<'py>(py: Python<'py>, r: &ProcessRectangle) -> PyResult<Bound<'py, PyDict>> {
+/// A process-window rectangle as a Python dict; `reaches_scan_edge` marks
+/// one that runs into either end of the focus scan, so its `dof_nm` is a
+/// lower bound.
+fn rectangle_dict<'py>(
+    py: Python<'py>,
+    pw: &ProcessWindow,
+    r: &ProcessRectangle,
+) -> PyResult<Bound<'py, PyDict>> {
     let d = PyDict::new(py);
     d.set_item("focus_min_nm", r.focus_min_nm)?;
     d.set_item("focus_max_nm", r.focus_max_nm)?;
@@ -181,14 +187,16 @@ fn rectangle_dict<'py>(py: Python<'py>, r: &ProcessRectangle) -> PyResult<Bound<
     d.set_item("exposure_latitude_pct", r.exposure_latitude_pct())?;
     d.set_item("focus_centre_nm", r.focus_centre_nm())?;
     d.set_item("dose_centre_mj_cm2", r.dose_centre_mj_cm2())?;
+    d.set_item("reaches_scan_edge", pw.reaches_scan_edge(r))?;
     Ok(d)
 }
 
 fn rectangle_or_none<'py>(
     py: Python<'py>,
+    pw: &ProcessWindow,
     r: Option<ProcessRectangle>,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
-    r.map(|r| rectangle_dict(py, &r)).transpose()
+    r.map(|r| rectangle_dict(py, pw, &r)).transpose()
 }
 
 #[pymethods]
@@ -262,8 +270,34 @@ impl PyProcessWindowResult {
 
     /// Depth of focus (nm) at the dose-to-size around best focus (in-spec
     /// focus range, spec crossings interpolated between focus samples).
+    /// Where the range reaches an end of the focus scan this is the scan's
+    /// length: `depth_of_focus_interval()` says so.
     fn depth_of_focus(&self) -> f64 {
         self.inner.depth_of_focus()
+    }
+
+    /// The in-spec focus interval `depth_of_focus()` measures, as a dict
+    /// (`focus_min_nm`, `focus_max_nm`, `dof_nm`, `at_scan_start`,
+    /// `at_scan_end`, `reaches_scan_edge`), or None where the CD is in spec
+    /// at no focus sample. An end at the scan's first or last focus sample
+    /// is not a spec crossing: the depth of focus is then at least `dof_nm`.
+    fn depth_of_focus_interval<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        self.inner
+            .depth_of_focus_interval()
+            .map(|i| {
+                let d = PyDict::new(py);
+                d.set_item("focus_min_nm", i.focus_min_nm)?;
+                d.set_item("focus_max_nm", i.focus_max_nm)?;
+                d.set_item("dof_nm", i.dof_nm())?;
+                d.set_item("at_scan_start", i.at_scan_start)?;
+                d.set_item("at_scan_end", i.at_scan_end)?;
+                d.set_item("reaches_scan_edge", i.reaches_scan_edge())?;
+                Ok(d)
+            })
+            .transpose()
     }
 
     /// Exposure latitude (%) at best focus (continuous in dose).
@@ -367,18 +401,18 @@ impl PyProcessWindowResult {
     /// (e.g. DOF at 5 % EL) as a dict, or None.
     #[pyo3(signature = (el_pct=5.0))]
     fn dof_at_el<'py>(&self, py: Python<'py>, el_pct: f64) -> PyResult<Option<Bound<'py, PyDict>>> {
-        rectangle_or_none(py, self.inner.dof_at_el(el_pct))
+        rectangle_or_none(py, &self.inner, self.inner.dof_at_el(el_pct))
     }
 
     /// Largest-EL process-window rectangle of focus extent `dof_nm` as a
     /// dict, or None.
     fn el_at_dof<'py>(&self, py: Python<'py>, dof_nm: f64) -> PyResult<Option<Bound<'py, PyDict>>> {
-        rectangle_or_none(py, self.inner.el_at_dof(dof_nm))
+        rectangle_or_none(py, &self.inner, self.inner.el_at_dof(dof_nm))
     }
 
     /// Process-window rectangle maximizing DOF × EL, as a dict, or None.
     fn max_area_rectangle<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyDict>>> {
-        rectangle_or_none(py, self.inner.max_area_rectangle())
+        rectangle_or_none(py, &self.inner, self.inner.max_area_rectangle())
     }
 
     /// Lower and upper CD spec limits `(cd_min_nm, cd_max_nm)`.
@@ -424,11 +458,17 @@ impl PyProcessWindowResult {
         d.set_item("best_focus_nm", self.inner.best_focus())?;
         d.set_item("dose_to_size_mj_cm2", self.inner.dose_to_size())?;
         d.set_item("depth_of_focus_nm", self.inner.depth_of_focus())?;
+        d.set_item(
+            "depth_of_focus_reaches_scan_edge",
+            self.inner
+                .depth_of_focus_interval()
+                .is_some_and(|i| i.reaches_scan_edge()),
+        )?;
         d.set_item("exposure_latitude_pct", self.inner.exposure_latitude())?;
         d.set_item("iso_focal_dose_mj_cm2", self.inner.iso_focal_dose())?;
         d.set_item(
             "dof_at_5pct_el",
-            rectangle_or_none(py, self.inner.dof_at_el(5.0))?,
+            rectangle_or_none(py, &self.inner, self.inner.dof_at_el(5.0))?,
         )?;
         Ok(d)
     }

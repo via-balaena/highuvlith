@@ -163,6 +163,42 @@ impl ProcessRectangle {
     }
 }
 
+/// A contiguous focus interval over which the CD at one dose is in spec,
+/// and whether it runs into either end of the focus scan.
+///
+/// An end that is a spec crossing is interpolated linearly between the two
+/// focus samples around it; an end beside a focus sample where the feature
+/// does not print is the last in-spec sample itself. An end at the scan's
+/// first or last focus sample is neither: the CD is still in spec there,
+/// the interval may go on beyond the scan, and the depth of focus is then
+/// at least [`Self::dof_nm`], not that length.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FocusInterval {
+    /// Lower end (nm).
+    pub focus_min_nm: f64,
+    /// Upper end (nm).
+    pub focus_max_nm: f64,
+    /// The CD is in spec at the scan's lowest focus sample, which is
+    /// `focus_min_nm`.
+    pub at_scan_start: bool,
+    /// The CD is in spec at the scan's highest focus sample, which is
+    /// `focus_max_nm`.
+    pub at_scan_end: bool,
+}
+
+impl FocusInterval {
+    /// Length of the interval (nm).
+    pub fn dof_nm(&self) -> f64 {
+        (self.focus_max_nm - self.focus_min_nm).max(0.0)
+    }
+
+    /// Either end is an end of the focus scan rather than a spec crossing,
+    /// so the in-spec focus range may be longer than [`Self::dof_nm`].
+    pub fn reaches_scan_edge(&self) -> bool {
+        self.at_scan_start || self.at_scan_end
+    }
+}
+
 /// Exposure latitude (%) of a dose interval relative to its centre.
 fn el_pct(lo: f64, hi: f64) -> f64 {
     if hi > lo && hi + lo > 0.0 {
@@ -752,7 +788,7 @@ impl ProcessWindow {
 
     /// Contiguous focus intervals over which the CD at `dose` is in spec,
     /// with the spec crossings interpolated linearly between focus samples.
-    fn in_spec_focus_intervals(&self, dose: f64) -> Vec<(f64, f64)> {
+    fn in_spec_focus_intervals(&self, dose: f64) -> Vec<FocusInterval> {
         let (lo, hi) = self.spec_limits_nm();
         let pts = self.bossung_at(dose);
         let ok = |c: Option<f64>| c.is_some_and(|c| c >= lo && c <= hi);
@@ -789,7 +825,12 @@ impl ProcessWindow {
                     z1 = crossing((pts[end + 1].0, ca), (pts[end].0, cb));
                 }
             }
-            out.push((z0, z1));
+            out.push(FocusInterval {
+                focus_min_nm: z0,
+                focus_max_nm: z1,
+                at_scan_start: start == 0,
+                at_scan_end: end + 1 == pts.len(),
+            });
             k += 1;
         }
         out
@@ -801,12 +842,12 @@ impl ProcessWindow {
         if let Some(z) = self.bossung_extremum(dose) {
             return z;
         }
-        if let Some((a, b)) = self
+        if let Some(i) = self
             .in_spec_focus_intervals(dose)
             .into_iter()
-            .max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
+            .max_by(|x, y| x.dof_nm().total_cmp(&y.dof_nm()))
         {
-            return 0.5 * (a + b);
+            return 0.5 * (i.focus_min_nm + i.focus_max_nm);
         }
         self.focuses
             .iter()
@@ -914,23 +955,53 @@ impl ProcessWindow {
     /// focus interval around [`Self::best_focus`] over which the CD stays in
     /// spec, with the spec crossings interpolated between focus samples (the
     /// longest in-spec interval if none contains best focus; 0 if none).
-    /// For the DOF of a process-window rectangle with a required exposure
-    /// latitude use [`Self::dof_at_el`].
+    /// Where that interval reaches an end of the focus scan the length is
+    /// the scan's, not the depth of focus: see
+    /// [`Self::depth_of_focus_interval`], which says so. For the DOF of a
+    /// process-window rectangle with a required exposure latitude use
+    /// [`Self::dof_at_el`].
     pub fn depth_of_focus(&self) -> f64 {
+        self.depth_of_focus_interval().map_or(0.0, |i| i.dof_nm())
+    }
+
+    /// The in-spec focus interval [`Self::depth_of_focus`] measures, with
+    /// whether it reaches either end of the focus scan; `None` where the CD
+    /// is in spec at no focus sample.
+    pub fn depth_of_focus_interval(&self) -> Option<FocusInterval> {
         let zb = self.best_focus();
         let dose = self.dose_to_size_at(zb).unwrap_or(self.nominal_dose());
         let intervals = self.in_spec_focus_intervals(dose);
-        let chosen = intervals
+        intervals
             .iter()
             .copied()
-            .find(|&(a, b)| zb >= a && zb <= b)
+            .find(|i| zb >= i.focus_min_nm && zb <= i.focus_max_nm)
             .or_else(|| {
                 intervals
                     .iter()
                     .copied()
-                    .max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
-            });
-        chosen.map_or(0.0, |(a, b)| (b - a).max(0.0))
+                    .max_by(|x, y| x.dof_nm().total_cmp(&y.dof_nm()))
+            })
+    }
+
+    /// The focus scan's lowest and highest samples (nm).
+    pub fn focus_scan_nm(&self) -> (f64, f64) {
+        self.focuses
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &z| {
+                (lo.min(z), hi.max(z))
+            })
+    }
+
+    /// Whether a process-window rectangle reaches either end of the focus
+    /// scan: the window is in spec at that focus sample and may go on
+    /// beyond it, so the rectangle's focus extent is then a lower bound.
+    /// "Reaches" is to within a millionth of the scan's width: the search
+    /// in [`Self::dof_at_el`] stops a billionth of the window's width short
+    /// of the longest rectangle.
+    pub fn reaches_scan_edge(&self, r: &ProcessRectangle) -> bool {
+        let (lo, hi) = self.focus_scan_nm();
+        let tol = 1e-6 * (hi - lo) + 1e-12 * (1.0 + lo.abs().max(hi.abs()));
+        r.focus_min_nm <= lo + tol || r.focus_max_nm >= hi - tol
     }
 
     /// Exposure latitude (%) at [`Self::best_focus`]: the in-spec dose range

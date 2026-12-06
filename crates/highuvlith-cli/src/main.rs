@@ -87,7 +87,9 @@ enum Commands {
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
 
-        /// Focus range: start,stop,steps (e.g. "-200,200,21")
+        /// Focus range: start,stop,steps (e.g. "-200,200,21"). A depth of
+        /// focus still in spec at an end of it is printed with "≥" and
+        /// marked in the JSON: widen the range to see where it ends.
         #[arg(long, default_value = "-200,200,11", allow_hyphen_values = true)]
         focus_range: String,
 

@@ -135,6 +135,33 @@ class TestProcessWindowSynthetic:
         assert summary["best_focus_nm"] == pytest.approx(40.0, abs=0.5)
         assert summary["dof_at_5pct_el"]["dof_nm"] == pytest.approx(r5["dof_nm"])
 
+    def test_depth_of_focus_interval_and_the_scan_edge(self):
+        pw = self._pw()
+        interval = pw.depth_of_focus_interval()
+        assert interval["dof_nm"] == pytest.approx(pw.depth_of_focus())
+        assert interval["reaches_scan_edge"] is False
+        assert pw.summary()["depth_of_focus_reaches_scan_edge"] is False
+        assert pw.dof_at_el(5.0)["reaches_scan_edge"] is False
+        # A scan that stops at 60 nm, inside the in-spec interval (to 100.3):
+        # the DOF ends at the scan, and says so.
+        focuses = [f for f in self.focuses if f <= 60.0]
+        x, profiles = _synthetic_profiles(focuses)
+        cut = huv.ProcessWindowResult.from_profiles(
+            x.tolist(),
+            focuses,
+            profiles,
+            self.doses,
+            dose_to_clear_mj_cm2=9.0,
+            tone="dark",
+            cd_target_nm=60.0,
+            cd_tolerance_pct=10.0,
+        )
+        interval = cut.depth_of_focus_interval()
+        assert interval["at_scan_end"] is True and interval["at_scan_start"] is False
+        assert interval["focus_max_nm"] == pytest.approx(60.0)
+        assert cut.summary()["depth_of_focus_reaches_scan_edge"] is True
+        assert cut.dof_at_el(5.0)["reaches_scan_edge"] is True
+
     def test_cd_matrix_depends_on_dose(self):
         pw = self._pw()
         cd = np.asarray(pw.cd_matrix)
