@@ -44,6 +44,7 @@ GENERATOR = "docs/figures/reference/make_matrix_map.py"
 #: these are labels for the tiles only.
 SHORT: dict[str, tuple[str, ...]] = {
     "Hopkins imaging (factorized TCC/SOCS)": ("Hopkins", "TCC/SOCS"),
+    "Incoherent limit (overfilled pupil)": ("Incoherent", "limit"),
     "Defocus / through-focus imaging": ("Through-", "focus"),
     "Broadband imaging (`compute_multiwavelength`)": ("Broadband", "per λ"),
     "Narrow-band polychromatic (`compute_polychromatic`)": ("Polychrom.", "narrow"),
