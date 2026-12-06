@@ -327,16 +327,20 @@ pub const MAX_DISK_SIGMA: f64 = 64.0;
 /// Hacker Fab's estimate for its stepper design, "The light cone of the
 /// projector is f/1.7 \[E\]", where \[E\] marks an estimate
 /// (uofthackerfab/lithography-stepper-3d-cad at 631a33b3, `docs/optics.md`,
-/// "Limits"). Not measured.
+/// "Limits"; its `optics/layout.py` places the cone "at the mirror chip").
+/// Not measured.
 pub const DMD_PROJECTOR_F_NUMBER: f64 = 1.7;
 
 /// σ of that cone filling the stepper's 10× objective of NA 0.25
 /// ([`crate::optics::ProjectionOptics::dmd_stepper`]): the cone's NA at the
-/// mirror chip, `1/(2·1.7)` ≈ 0.294, over the objective's NA on that side,
-/// `0.25/10` = 0.025: σ = `10/(2·1.7·0.25)` ≈ 11.76. A uniform disk of this σ
-/// sends `1/σ²` ≈ 0.72 % of its light through the objective; Toronto gives
-/// "Approximately 0.7 % \[E\]" from the same cone. The cone is an estimate,
-/// and whether a projector fills it uniformly is `unknown`.
+/// mirror chip, `1/(2·1.7)` ≈ 0.294 (NA = 1/(2N), as Toronto's `layout.py`
+/// takes it), over the objective's NA on that side, `0.25/10` = 0.025:
+/// σ = `10/(2·1.7·0.25)` ≈ 11.76. A uniform disk of this σ sends `1/σ²`
+/// ≈ 0.72 % of its light through the objective. Toronto's "Approximately
+/// 0.7 % \[E\]" comes from the same formula (`layout.py`:
+/// `(NA / MAG * 2 * PROJECTOR_FNO) ** 2`), so the two agree by
+/// construction. The cone is an estimate, and whether a projector fills it
+/// uniformly is `unknown`.
 pub const DMD_PROJECTOR_SIGMA: f64 = crate::optics::DMD_STEPPER_REDUCTION
     / (2.0 * DMD_PROJECTOR_F_NUMBER * crate::optics::DMD_STEPPER_NA);
 

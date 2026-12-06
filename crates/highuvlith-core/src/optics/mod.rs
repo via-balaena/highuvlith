@@ -301,16 +301,18 @@ impl ProjectionOptics {
     /// is a square of `p/10` on the mask (0.54 µm in Toronto's design).
     ///
     /// A clear pupil, exact defocus, and no flare and no axial chromatic
-    /// term: [`Self::new`]'s 2 % flare and 15 nm/pm are 157 nm values, and
-    /// this objective's flare, aberrations and chromatic focus shift are not
-    /// known here (`unknown`; Toronto's model, too, is "a perfect lens with
-    /// the published data"). Set them when measured.
+    /// term. [`Self::new`]'s 2 % flare (its comment: "typical for VUV") and
+    /// 15 nm/pm (a CaF₂ value at 157 nm) are not this objective's, whose
+    /// flare, aberrations and chromatic focus shift are not known here
+    /// (`unknown`; Toronto's model, too, is "a perfect lens with the
+    /// published data"). Set them when measured.
     ///
     /// Fill it with [`crate::source::VuvSource::dmd_projector`]. At that
     /// fill the Hopkins engine's kernel matrix is past its memory limit on a
-    /// 4.32 µm field, and line contrasts of 1 to 4 mirrors are within 0.007
-    /// of the σ → ∞ limit that [`crate::incoherent::IncoherentImager`]
-    /// computes (`tests/dmd_stepper.rs`).
+    /// 4.32 µm field, and the contrasts of gratings of lines of 1 to 4
+    /// mirrors are within 0.007 of the σ → ∞ limit that
+    /// [`crate::incoherent::IncoherentImager`] computes
+    /// (`tests/dmd_stepper.rs`).
     pub fn dmd_stepper() -> Self {
         Self {
             na: DMD_STEPPER_NA,

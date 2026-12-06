@@ -19,7 +19,7 @@ mod common;
 
 use std::f64::consts::PI;
 
-use common::{gauss_legendre, hopkins_disk_image};
+use common::{gauss_legendre, hopkins_disk_image, sinc};
 use highuvlith_core::aerial::AerialImageEngine;
 use highuvlith_core::error::LithographyError;
 use highuvlith_core::incoherent::IncoherentImager;
@@ -41,8 +41,9 @@ const LAMBDAS: [f64; 2] = [400.0, 410.0];
 /// panel titles ("Contrast 20%", "70%", "83%", "86%"); the text gives the
 /// first two.
 const TORONTO_CONTRAST: [f64; 4] = [0.20, 0.70, 0.83, 0.86];
-/// This file's contrasts of Toronto's five-line pattern at 400 nm, the
-/// centre line's peak over the space beside it (`five_lines_contrasts`).
+/// This file's contrasts of five lines as in Toronto's pattern but
+/// infinitely long, at 400 nm, the centre line's peak over the space beside
+/// it (`five_lines_contrasts`).
 const FIVE_LINES_400: [f64; 4] = [0.2027, 0.7006, 0.8233, 0.8532];
 
 /// The incoherent transfer function of a clear circular pupil, `ν` in units
@@ -209,8 +210,8 @@ fn five_lines_contrasts(k: usize, lambda: f64, na: f64) -> (f64, f64) {
 /// clear pupil with no flare and no chromatic term, filled by a uniform disk
 /// of σ = 10/(2·1.7·0.25) at the wavelength given, with one spectral sample.
 /// A uniform fill of that σ sends 1/σ² ≈ 0.72 % of its light through the
-/// objective; Toronto's estimate from the same cone is "Approximately 0.7 %
-/// [E]".
+/// objective; Toronto's estimate, "Approximately 0.7 % [E]", comes from the
+/// same cone by the same formula (its `optics/layout.py`).
 #[test]
 fn the_preset_is_the_objective_and_the_projector_cone() {
     let o = ProjectionOptics::dmd_stepper();
@@ -299,13 +300,14 @@ fn mirror_lines_against_torontos_figure() {
 }
 
 /// The five-line reference is the imager's image of the same rectangles,
-/// up to the tails of the field's periodic copies: within 5e-4 on a
-/// 69.12 µm field, and the gap falls by more than 3 when the field doubles
-/// from 34.56 µm.
+/// for lines of 1 to 4 mirrors: on a 69.12 µm field within 5e-4 for 1 and
+/// 2 mirrors and 1e-3 for 3 and 4, and the gap falls more than threefold
+/// when the field doubles from 34.56 µm (the reference has no field and no
+/// periodic copies).
 #[test]
 fn five_lines_reference_is_the_imagers_image() {
     let o = ProjectionOptics::dmd_stepper();
-    for k in [1usize, 2] {
+    for k in 1..=4usize {
         let w = k as f64 * MIRROR_NM;
         let gaps: Vec<f64> = [256usize, 512]
             .iter()
@@ -315,7 +317,8 @@ fn five_lines_reference_is_the_imagers_image() {
             "{k} mirror(s): max |imager − reference| {:.2e} (34.56 µm field), {:.2e} (69.12 µm)",
             gaps[0], gaps[1]
         );
-        assert!(gaps[1] < 5e-4 && gaps[0] > 3.0 * gaps[1]);
+        let bound = if k <= 2 { 5e-4 } else { 1e-3 };
+        assert!(gaps[1] < bound && gaps[0] > 3.0 * gaps[1], "{gaps:?}");
     }
 }
 
@@ -526,16 +529,22 @@ fn torontos_window_contrast(row: &[f64], k: usize) -> f64 {
 /// lit lines of `k` mirrors with equal spaces, 40 mirrors long, 8 samples
 /// per mirror, centred on the grid, is convolved with it by FFT; then
 /// `torontos_window_contrast`.
-fn torontos_method(k: usize) -> f64 {
+///
+/// Two switches put in what the imager does differently: `exact_otf`
+/// multiplies by the lens's transfer function `MTF(|f|/(2·NA/λ))` in place
+/// of the sampled point image's spectrum, and `exact_mask` multiplies the
+/// raster's spectrum by `sinc(πm/N)` on each axis, which makes it the
+/// rectangles' exact spectrum (`mask.rs`, "pixel transfer").
+fn torontos_method(k: usize, exact_otf: bool, exact_mask: bool) -> f64 {
     let (n, fft) = (TORONTO_N, Fft2D::new());
-    let freq = |i: usize| {
-        let i = if i < n / 2 {
+    let order = |i: usize| {
+        if i < n / 2 {
             i as f64
         } else {
             i as f64 - n as f64
-        };
-        i / (n as f64 * TORONTO_DX)
+        }
     };
+    let freq = |i: usize| order(i) / (n as f64 * TORONTO_DX);
     let mut psf = Array2::from_shape_fn((n, n), |(r, c)| {
         let s2 = 400.0f64.powi(2) * (freq(r).powi(2) + freq(c).powi(2));
         Complex64::new(if s2 <= 0.25f64.powi(2) { 1.0 } else { 0.0 }, 0.0)
@@ -552,7 +561,18 @@ fn torontos_method(k: usize) -> f64 {
         Complex64::new(if lit { 1.0 } else { 0.0 }, 0.0)
     });
     fft.forward(&mut psf);
+    if exact_otf {
+        let cutoff = 2.0 * 0.25 / 400.0;
+        psf = Array2::from_shape_fn((n, n), |(r, c)| {
+            Complex64::new(mtf(freq(r).hypot(freq(c)) / cutoff), 0.0)
+        });
+    }
     fft.forward(&mut pattern);
+    if exact_mask {
+        pattern = Array2::from_shape_fn((n, n), |(r, c)| {
+            pattern[[r, c]] * sinc(PI * order(r) / n as f64) * sinc(PI * order(c) / n as f64)
+        });
+    }
     pattern.zip_mut_with(&psf, |a, b| *a *= *b);
     fft.inverse(&mut pattern);
     let row: Vec<f64> = pattern.row(n / 2).iter().map(|v| v.re).collect();
@@ -565,10 +585,12 @@ fn torontos_method(k: usize) -> f64 {
 /// 83 is 1e-4 from rounding to 82). The imager's image of the same
 /// pattern, taken the same way, is within 0.003 of it, and rounds to the
 /// same percents. The same five lines at full length (the field's height)
-/// give 0.003 to 0.004 less for 3 and 4 mirrors, which is the gap the
-/// infinite-length references above leave. What makes the imager differ
-/// from Toronto's method by up to 0.0022 (1 mirror) is not isolated
-/// (`unknown`).
+/// give 0.003 to 0.004 less for 3 and 4 mirrors. The method samples the
+/// pupil on the grid's frequencies and takes the raster's spectrum; with
+/// the lens's exact transfer function and the rectangles' exact spectrum in
+/// their place (`torontos_method`'s two switches), it gives the imager's
+/// contrasts to 1e-12, and with either alone it misses them by more than
+/// 1e-5.
 #[test]
 fn torontos_figure_is_its_method_on_lines_40_mirrors_long() {
     let o = ProjectionOptics::dmd_stepper();
@@ -578,7 +600,12 @@ fn torontos_figure_is_its_method_on_lines_40_mirrors_long() {
     for k in 1..=4usize {
         let w = k as f64 * MIRROR_NM;
         let toronto = TORONTO_CONTRAST[k - 1];
-        let method = torontos_method(k);
+        let method = torontos_method(k, false, false);
+        let both = torontos_method(k, true, true);
+        let (otf_only, mask_only) = (
+            torontos_method(k, true, false),
+            torontos_method(k, false, true),
+        );
         let windowed = |h: f64| {
             let mask = Mask {
                 mask_type: MaskType::Binary,
@@ -600,6 +627,10 @@ fn torontos_figure_is_its_method_on_lines_40_mirrors_long() {
         println!(
             "{k} mirror(s): Toronto's method {method:.6}, imager {short:.6} (40 mirrors long), {long:.6} (full length), figure {toronto:.2}"
         );
+        println!(
+            "{k} mirror(s): method with the exact OTF {otf_only:.8}, with the exact mask spectrum {mask_only:.8}, with both {both:.8}; imager {short:.8}; |both - imager| {:.2e}",
+            (both - short).abs()
+        );
         assert!((method - [0.2013, 0.6999, 0.8251, 0.8558][k - 1]).abs() < 1e-4);
         assert_eq!(
             (100.0 * method).round(),
@@ -616,6 +647,11 @@ fn torontos_figure_is_its_method_on_lines_40_mirrors_long() {
         assert!(
             ((short - method).abs() - apart).abs() < 1e-4,
             "{short} vs {method}"
+        );
+        assert!((both - short).abs() < 1e-12, "{both} vs {short}");
+        assert!(
+            (otf_only - short).abs() > 1e-5 && (mask_only - short).abs() > 1e-5,
+            "{otf_only}, {mask_only} vs {short}"
         );
         if k >= 3 {
             let shorter = [0.003, 0.004][k - 3];
