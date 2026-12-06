@@ -18,6 +18,9 @@ pub struct PyAerialImageResult {
     pub x_max_nm: f64,
     pub y_min_nm: f64,
     pub y_max_nm: f64,
+    /// The band `2·NA/λ` (1/nm) of the engine that computed the image, or
+    /// `None` for an image from elsewhere.
+    pub intensity_cutoff_per_nm: Option<f64>,
 }
 
 /// Parse a feature tone name: `"dark"` (feature below threshold, e.g. an
@@ -49,7 +52,30 @@ impl PyAerialImageResult {
             x_max_nm: grid.x_max_nm,
             y_min_nm: grid.y_min_nm,
             y_max_nm: grid.y_max_nm,
+            intensity_cutoff_per_nm: None,
         }
+    }
+
+    /// An image from an engine whose intensity band is `cutoff_per_nm`.
+    pub fn from_engine(grid: Grid2D<f64>, cutoff_per_nm: f64) -> Self {
+        Self {
+            intensity_cutoff_per_nm: Some(cutoff_per_nm),
+            ..Self::from_grid2d(grid)
+        }
+    }
+
+    /// The image's extremes and contrast: between the pixels where the
+    /// band is known and the pixel is under `λ/(4·NA)`, else the pixels'.
+    fn extremes(&self) -> metrics::ImageExtremes {
+        let grid = Grid2D {
+            data: self.intensity.clone(),
+            x_min_nm: self.x_min_nm,
+            x_max_nm: self.x_max_nm,
+            y_min_nm: self.y_min_nm,
+            y_max_nm: self.y_max_nm,
+        };
+        // NaN makes `image_extremes` fall back to the pixels.
+        metrics::image_extremes(&grid, self.intensity_cutoff_per_nm.unwrap_or(f64::NAN))
     }
 
     /// Pixel-centre x coordinates and the y = 0 intensity cross-section.
@@ -136,9 +162,40 @@ impl PyAerialImageResult {
         (x.into_pyarray(py), vals.into_pyarray(py))
     }
 
-    /// Compute image contrast: (Imax - Imin) / (Imax + Imin).
+    /// Image contrast (I_max − I_min)/(I_max + I_min): of the image between
+    /// its pixels where the result knows its engine's band `2·NA/λ` and the
+    /// pixel is under `λ/(4·NA)` (`contrast_between_pixels`), else of the
+    /// pixels' values (`contrast_of_pixels()`). Pixel centres sit half a
+    /// pixel either side of the field centre, so the pixels alone miss a
+    /// peak there: a cosine with an even number N of pixels per period
+    /// reads cos(π/N) low.
     fn image_contrast(&self) -> f64 {
+        self.extremes().contrast
+    }
+
+    /// Whether `image_contrast()` and `extremes()` are between the pixels.
+    #[getter]
+    fn contrast_between_pixels(&self) -> bool {
+        self.extremes().band_limited
+    }
+
+    /// `(I_min, I_max)`, between the pixels as `image_contrast()`.
+    #[pyo3(name = "extremes")]
+    fn py_extremes(&self) -> (f64, f64) {
+        let e = self.extremes();
+        (e.i_min, e.i_max)
+    }
+
+    /// Contrast of the pixels' values alone.
+    fn contrast_of_pixels(&self) -> f64 {
         metrics::image_contrast(&self.intensity)
+    }
+
+    /// The band `2·NA/λ` (1/nm) of the engine that computed the image, or
+    /// None for an image from elsewhere.
+    #[getter]
+    fn intensity_cutoff_per_nm(&self) -> Option<f64> {
+        self.intensity_cutoff_per_nm
     }
 
     /// Compute NILS at the y = 0 cross-section (legacy: the feature straddling

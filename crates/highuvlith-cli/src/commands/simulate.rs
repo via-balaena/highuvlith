@@ -187,13 +187,11 @@ pub fn simulate(
     };
     let elapsed = start.elapsed();
 
-    let contrast = metrics::image_contrast(&aerial.data);
-    let max_i = aerial
-        .data
-        .iter()
-        .cloned()
-        .fold(f64::NEG_INFINITY, f64::max);
-    let min_i = aerial.data.iter().cloned().fold(f64::INFINITY, f64::min);
+    // Extremes between the pixels where the grid can hold the image (pixel
+    // under λ/(4·NA)), else the pixels' own.
+    let extremes = metrics::image_extremes(&aerial, engine.intensity_cutoff_per_nm());
+    let (contrast, max_i, min_i) = (extremes.contrast, extremes.i_max, extremes.i_min);
+    let contrast_of_pixels = metrics::image_contrast(&aerial.data);
 
     let (x_nm, profile) = measurement_profile(&aerial, measurement_orientation(config)?);
     let printed_cd = metrics::measure_cd_periodic(&profile, &x_nm, threshold, tone);
@@ -202,7 +200,20 @@ pub fn simulate(
 
     eprintln!("Compute: {:.2?}", elapsed);
     eprintln!("Results:");
-    eprintln!("  Contrast:  {:.4}", contrast);
+    if extremes.band_limited {
+        eprintln!(
+            "  Contrast:  {:.4} (between the pixels; at the pixels {:.4})",
+            contrast, contrast_of_pixels
+        );
+    } else {
+        eprintln!(
+            "  Contrast:  {:.4} (at the pixels only: pixel_nm {} is not under \
+             λ/(4·NA) = {:.3} nm, so the image between them is not known)",
+            contrast,
+            grid.pixel_nm,
+            0.5 / engine.intensity_cutoff_per_nm()
+        );
+    }
     eprintln!("  I_max:     {:.4}", max_i);
     eprintln!("  I_min:     {:.4}", min_i);
     match printed_cd {
@@ -256,6 +267,8 @@ pub fn simulate(
         "contrast": contrast,
         "i_max": max_i,
         "i_min": min_i,
+        "contrast_between_pixels": extremes.band_limited,
+        "contrast_of_pixels": contrast_of_pixels,
         "printed_cd_nm": printed_cd,
         "nils": nils,
         "ils_per_nm": ils,

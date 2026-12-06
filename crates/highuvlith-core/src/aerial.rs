@@ -2071,6 +2071,19 @@ impl AerialImageEngine {
         self.na
     }
 
+    /// `2·NA/λ` (1/nm) at the shortest of the centre wavelength and the
+    /// spectral samples: the band an aerial image's intensity lies within,
+    /// its frequencies being differences of two in the pupil. For
+    /// [`crate::metrics::band_limited_contrast`].
+    pub fn intensity_cutoff_per_nm(&self) -> f64 {
+        let lambda = self
+            .spectral
+            .iter()
+            .map(|&(w, _)| w)
+            .fold(self.wavelength_nm, f64::min);
+        2.0 * self.na / lambda
+    }
+
     /// The engine's copy of the optics.
     pub fn optics(&self) -> &dyn OpticalSystem {
         self.optics.as_ref()

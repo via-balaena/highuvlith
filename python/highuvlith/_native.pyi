@@ -703,7 +703,29 @@ class AerialImageResult:
         """Extract a 1D cross-section along x at y=y_nm."""
         ...
     def image_contrast(self) -> float:
-        """Compute image contrast: (Imax - Imin) / (Imax + Imin)."""
+        """Image contrast (I_max - I_min)/(I_max + I_min): of the image
+        between its pixels where the result knows its engine's band
+        2·NA/λ and the pixel is under λ/(4·NA) (``contrast_between_pixels``),
+        else of the pixels' values (``contrast_of_pixels()``). Pixel centres
+        sit half a pixel either side of the field centre, so the pixels
+        alone miss a peak there: a cosine with an even number N of pixels
+        per period reads cos(π/N) low."""
+        ...
+    @property
+    def contrast_between_pixels(self) -> bool:
+        """Whether ``image_contrast()`` and ``extremes()`` are between the
+        pixels."""
+        ...
+    def extremes(self) -> tuple[float, float]:
+        """(I_min, I_max), between the pixels as ``image_contrast()``."""
+        ...
+    def contrast_of_pixels(self) -> float:
+        """Contrast of the pixels' values alone."""
+        ...
+    @property
+    def intensity_cutoff_per_nm(self) -> Optional[float]:
+        """The band 2·NA/λ (1/nm) of the engine that computed the image, or
+        None for an image from elsewhere."""
         ...
     def nils(self, threshold: float = 0.3) -> Optional[float]:
         """Legacy NILS at the y=0 cross-section (feature straddling the field
@@ -872,7 +894,9 @@ class SimulationEngine:
         """Compute resist profile at given dose and focus."""
         ...
     def image_contrast(self, focus_nm: float = 0.0, mask: Optional[MaskConfig] = None) -> float:
-        """Image contrast (Imax - Imin)/(Imax + Imin) at focus_nm."""
+        """Image contrast (I_max - I_min)/(I_max + I_min) at focus_nm, as
+        ``AerialImageResult.image_contrast()`` gives it: between the pixels
+        where the pixel is under λ/(4·NA), else of the pixels."""
         ...
     def num_kernels(self) -> int:
         """Number of SOCS kernels in the decomposition."""

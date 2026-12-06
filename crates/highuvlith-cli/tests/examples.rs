@@ -110,6 +110,25 @@ fn run_example(name: &str) {
             stderr.contains(&format!("a clear mask images to {captured:.4}")),
             "{name}:\n{stderr}"
         );
+        // Contrast between the pixels where the grid holds the image: never
+        // below the pixels' own, and printed beside it.
+        let contrast = json["contrast"].as_f64().unwrap();
+        let at_pixels = json["contrast_of_pixels"].as_f64().unwrap();
+        if json["contrast_between_pixels"].as_bool().unwrap() {
+            assert!(
+                contrast >= at_pixels - 1e-12,
+                "{name}: {contrast} < {at_pixels}"
+            );
+            assert!(
+                stderr.contains(&format!(
+                    "Contrast:  {contrast:.4} (between the pixels; at the pixels {at_pixels:.4})"
+                )),
+                "{name}:\n{stderr}"
+            );
+        } else {
+            assert_eq!(contrast, at_pixels, "{name}");
+            assert!(stderr.contains("(at the pixels only"), "{name}:\n{stderr}");
+        }
     }
 }
 

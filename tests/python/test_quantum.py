@@ -119,6 +119,12 @@ def test_noon_ideal_image_resolves_below_the_classical_cutoff():
     assert res.classical.image_contrast() == pytest.approx(0.0, abs=1e-9)
     assert res.n_photon_absorption.image_contrast() == pytest.approx(0.0, abs=1e-9)
     assert res.noon_limit.image_contrast() > 0.6
+    # The N00N images hold frequencies past the engine's band 2·NA/λ, so
+    # these results carry no band: their contrast is the pixels'.
+    for img in (res.classical, res.n_photon_absorption, res.noon_limit, res.exposure):
+        assert img.intensity_cutoff_per_nm is None
+        assert img.contrast_between_pixels is False
+        assert img.image_contrast() == img.contrast_of_pixels()
     np.testing.assert_allclose(res.exposure.intensity, res.noon_limit.intensity, rtol=0, atol=1e-12)
     assert res.effective_wavelength_nm == pytest.approx(157.63 / 2)
     assert res.classical_resolution_nm == pytest.approx(0.61 * 157.63 / 0.75)

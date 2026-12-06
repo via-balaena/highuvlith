@@ -212,9 +212,14 @@ pub struct AerialResult {
     pub image: Array2<f64>,
     /// Field extents in nm (centred on 0).
     pub half_field_nm: f64,
+    /// Contrast and extremes between the pixels where the grid holds the
+    /// image (`contrast_between_pixels`), else at them.
     pub contrast: f64,
     pub i_min: f64,
     pub i_max: f64,
+    pub contrast_between_pixels: bool,
+    /// The pixels' own contrast.
+    pub contrast_of_pixels: f64,
     /// y = 0 cross-section and its x coordinates (nm).
     pub profile_x: Vec<f64>,
     pub profile: Vec<f64>,
@@ -323,10 +328,20 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
     let image_ms = t1.elapsed().as_secs_f64() * 1e3;
     let mut warnings = scene_warnings(&req.scene, &resolved, &engine, req.focus_nm)?;
 
+    // Extremes between the pixels where the grid can hold the image (pixel
+    // under λ/(4·NA)), else the pixels' own.
+    let cutoff = engine.intensity_cutoff_per_nm();
+    let extremes = metrics::image_extremes(&image, cutoff);
+    let (contrast, i_max, i_min) = (extremes.contrast, extremes.i_max, extremes.i_min);
     let data = image.data;
-    let contrast = metrics::image_contrast(&data);
-    let i_max = data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let i_min = data.iter().copied().fold(f64::INFINITY, f64::min);
+    let contrast_of_pixels = metrics::image_contrast(&data);
+    if !extremes.band_limited {
+        warnings.push(format!(
+            "the pixel is not under \u{3bb}/(4\u{b7}NA) = {:.2} nm, so the image between \
+             pixels is not known: contrast and I_min / I_max are the pixels' own",
+            0.5 / cutoff
+        ));
+    }
     let profile = metrics::centre_profile(&data);
     let profile_x = metrics::pixel_centres(profile.len(), image.x_min_nm, image.x_max_nm);
     let tone = FeatureTone::of_mask(&resolved.mask);
@@ -355,6 +370,8 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
         contrast,
         i_min,
         i_max,
+        contrast_between_pixels: extremes.band_limited,
+        contrast_of_pixels,
         profile_x,
         profile,
         tone,
@@ -1316,6 +1333,31 @@ mod tests {
         );
     }
 
+    /// At 75 nm pixels (four periods of 300 nm on 16) the grid cannot hold
+    /// an image of band 2·NA/λ (λ/(4·NA) = 52.5 nm): the contrast is the
+    /// pixels' own, and a warning says so.
+    #[test]
+    fn a_pixel_too_coarse_for_the_image_gives_the_pixels_contrast_and_says_so() {
+        let cache = EngineCache::default();
+        let mut scene = small_scene();
+        scene.grid.size = 16;
+        scene.grid.periods = 4;
+        let req = AerialRequest {
+            scene,
+            focus_nm: 0.0,
+            threshold: 0.3,
+        };
+        let r = run_aerial(&cache, &req).unwrap();
+        assert_eq!(r.image.dim(), (16, 16));
+        assert!(!r.contrast_between_pixels);
+        assert_eq!(r.contrast, r.contrast_of_pixels);
+        assert!(
+            r.warnings.iter().any(|w| w.contains("between pixels")),
+            "{:?}",
+            r.warnings
+        );
+    }
+
     #[test]
     fn aerial_image_of_a_resolved_pitch_has_contrast_and_a_cd() {
         let cache = EngineCache::default();
@@ -1327,6 +1369,10 @@ mod tests {
         let r = run_aerial(&cache, &req).unwrap();
         assert_eq!(r.image.dim(), (64, 64));
         assert!(r.contrast > 0.5, "contrast {}", r.contrast);
+        // Between the pixels, and never below the pixels' own.
+        assert!(r.contrast_between_pixels);
+        assert!(r.contrast >= r.contrast_of_pixels - 1e-12);
+        assert!(!r.warnings.iter().any(|w| w.contains("between pixels")));
         // Clear-field normalized: the bright space approaches 1.
         assert!(r.i_max > 0.8 && r.i_max < 1.3, "I_max {}", r.i_max);
         let cd = r.cd_nm.expect("the line prints at 0.3");

@@ -710,7 +710,12 @@ pub fn nils(intensity_profile: &[f64], x_nm: &[f64], threshold: f64) -> Option<f
     Some(cd * edge.slope.abs() / threshold.abs())
 }
 
-/// Image contrast (modulation): (Imax - Imin) / (Imax + Imin).
+/// Contrast (modulation) of the samples: (Imax − Imin) / (Imax + Imin) over
+/// the sampled values. An image's extremes between samples are missed: on
+/// the engine's grid (pixel centres at ±Δx/2 around the origin) a cosine
+/// centred on 0 with an even number N of samples per period reads low by
+/// exactly cos(π/N).
+/// For an aerial image use [`band_limited_contrast`].
 pub fn image_contrast(image: &Array2<f64>) -> f64 {
     let max = image.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let min = image.iter().cloned().fold(f64::INFINITY, f64::min);
@@ -719,6 +724,335 @@ pub fn image_contrast(image: &Array2<f64>) -> f64 {
         (max - min) / (max + min)
     } else {
         0.0
+    }
+}
+
+/// The band-limited part of a periodic image: the terms of its samples'
+/// discrete Fourier series at spatial frequencies up to a cutoff, as a
+/// function of continuous sample coordinates `(u, v)` (u counts columns,
+/// along x; v counts rows, along y).
+struct BandLimited {
+    /// Frequencies kept along each axis: `−kx_max ..= kx_max`, likewise y.
+    kx_max: usize,
+    ky_max: usize,
+    nx: usize,
+    ny: usize,
+    /// `(kx, ky, c)`: the term `c·e^{2πi(kx·u/nx + ky·v/ny)}`.
+    terms: Vec<(i64, i64, num::Complex<f64>)>,
+    /// The band-limited part's values at the samples.
+    samples: Array2<f64>,
+}
+
+impl BandLimited {
+    /// `None` unless every kept frequency is below the Nyquist frequency of
+    /// its axis (see [`band_limited_extremes`]).
+    fn new(image: &crate::types::Grid2D<f64>, cutoff_per_nm: f64) -> Option<Self> {
+        use num::Complex;
+        use rustfft::FftPlanner;
+        let (ny, nx) = image.data.dim();
+        if nx == 0 || ny == 0 || !(cutoff_per_nm.is_finite() && cutoff_per_nm >= 0.0) {
+            return None;
+        }
+        // Field length per axis; an axis of one sample has frequency 0 only.
+        let axis = |n: usize, lo: f64, hi: f64| -> Option<f64> {
+            if n == 1 {
+                return Some(f64::NAN);
+            }
+            let len = hi - lo;
+            // The cutoff in cycles per field must stay below n/2.
+            if !(len.is_finite() && len > 0.0 && cutoff_per_nm * len < n as f64 / 2.0) {
+                return None;
+            }
+            Some(len)
+        };
+        let lx = axis(nx, image.x_min_nm, image.x_max_nm)?;
+        let ly = axis(ny, image.y_min_nm, image.y_max_nm)?;
+        if image.data.iter().any(|v| !v.is_finite()) {
+            return None;
+        }
+        let mut c: Vec<Complex<f64>> = image.data.iter().map(|&v| Complex::new(v, 0.0)).collect();
+        let mut planner = FftPlanner::<f64>::new();
+        let fx = planner.plan_fft_forward(nx);
+        for row in c.chunks_mut(nx) {
+            fx.process(row);
+        }
+        let fy = planner.plan_fft_forward(ny);
+        let mut col = vec![Complex::new(0.0, 0.0); ny];
+        for k in 0..nx {
+            for l in 0..ny {
+                col[l] = c[l * nx + k];
+            }
+            fy.process(&mut col);
+            for l in 0..ny {
+                c[l * nx + k] = col[l];
+            }
+        }
+        let norm = 1.0 / (nx * ny) as f64;
+        let signed = |k: usize, n: usize| -> i64 {
+            if 2 * k > n {
+                k as i64 - n as i64
+            } else {
+                k as i64
+            }
+        };
+        let freq = |k: i64, len: f64| if k == 0 { 0.0 } else { k as f64 / len };
+        let limit = cutoff_per_nm * cutoff_per_nm * (1.0 + 1e-12);
+        let mut terms = Vec::new();
+        let mut kept = vec![Complex::new(0.0, 0.0); nx * ny];
+        let (mut kx_max, mut ky_max) = (0, 0);
+        for l in 0..ny {
+            let ky = signed(l, ny);
+            for k in 0..nx {
+                let kx = signed(k, nx);
+                // Never a Nyquist term (2|k| = n), whose sign is ambiguous.
+                if 2 * kx.unsigned_abs() as usize >= nx.max(2)
+                    || 2 * ky.unsigned_abs() as usize >= ny.max(2)
+                {
+                    continue;
+                }
+                let (f_x, f_y) = (freq(kx, lx), freq(ky, ly));
+                if f_x * f_x + f_y * f_y <= limit {
+                    let v = c[l * nx + k] * norm;
+                    terms.push((kx, ky, v));
+                    kept[l * nx + k] = v;
+                    kx_max = kx_max.max(kx.unsigned_abs() as usize);
+                    ky_max = ky_max.max(ky.unsigned_abs() as usize);
+                }
+            }
+        }
+        // The band-limited part at the samples: the kept terms, inverted.
+        let ix = planner.plan_fft_inverse(nx);
+        for row in kept.chunks_mut(nx) {
+            ix.process(row);
+        }
+        let iy = planner.plan_fft_inverse(ny);
+        for k in 0..nx {
+            for l in 0..ny {
+                col[l] = kept[l * nx + k];
+            }
+            iy.process(&mut col);
+            for l in 0..ny {
+                kept[l * nx + k] = col[l];
+            }
+        }
+        let samples = Array2::from_shape_fn((ny, nx), |(l, k)| kept[l * nx + k].re);
+        Some(Self {
+            kx_max,
+            ky_max,
+            nx,
+            ny,
+            terms,
+            samples,
+        })
+    }
+
+    /// Value, gradient and Hessian `(f, [f_u, f_v], [f_uu, f_uv, f_vv])` at
+    /// `(u, v)`, derivatives per sample spacing.
+    fn eval(&self, u: f64, v: f64) -> (f64, [f64; 2], [f64; 3]) {
+        use std::f64::consts::PI;
+        let wx = 2.0 * PI / self.nx as f64;
+        let wy = 2.0 * PI / self.ny as f64;
+        // e^{i·k·w·u} for k = −k_max ..= k_max, per axis.
+        let phases = |k_max: usize, w: f64, x: f64| -> Vec<num::Complex<f64>> {
+            (-(k_max as i64)..=k_max as i64)
+                .map(|k| num::Complex::from_polar(1.0, k as f64 * w * x))
+                .collect()
+        };
+        let ex = phases(self.kx_max, wx, u);
+        let ey = phases(self.ky_max, wy, v);
+        let (mut f, mut fu, mut fv, mut fuu, mut fuv, mut fvv) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for &(kx, ky, c) in &self.terms {
+            let z =
+                c * ex[(kx + self.kx_max as i64) as usize] * ey[(ky + self.ky_max as i64) as usize];
+            let (a, b) = (kx as f64 * wx, ky as f64 * wy);
+            f += z.re;
+            fu -= a * z.im;
+            fv -= b * z.im;
+            fuu -= a * a * z.re;
+            fuv -= a * b * z.re;
+            fvv -= b * b * z.re;
+        }
+        (f, [fu, fv], [fuu, fuv, fvv])
+    }
+
+    /// The extreme of `sign·f` (`sign` 1: maximum, −1: minimum) reached from
+    /// `(u, v)` by Newton steps on the Hessian made definite (each
+    /// eigenvalue replaced by minus its magnitude, floored at 1e-8 of the
+    /// larger), at most half a sample long, halved until `sign·f` rises;
+    /// stops when a step is under 1e-12 of a sample or none rises.
+    fn climb(&self, mut u: f64, mut v: f64, sign: f64) -> f64 {
+        let (f0, _, _) = self.eval(u, v);
+        let mut best = sign * f0;
+        for _ in 0..100 {
+            let (_, g, h) = self.eval(u, v);
+            let (g0, g1) = (sign * g[0], sign * g[1]);
+            let (a, b, c) = (sign * h[0], sign * h[1], sign * h[2]);
+            // Eigen-decomposition of [[a, b], [b, c]].
+            let m = 0.5 * (a + c);
+            let r = (0.5 * (a - c)).hypot(b);
+            let (l1, l2) = (m + r, m - r);
+            let (e1x, e1y) = if r == 0.0 {
+                (1.0, 0.0)
+            } else if (l1 - c).abs() >= (l1 - a).abs() {
+                let n = (l1 - c).hypot(b);
+                ((l1 - c) / n, b / n)
+            } else {
+                let n = b.hypot(l1 - a);
+                (b / n, (l1 - a) / n)
+            };
+            let (e2x, e2y) = (-e1y, e1x);
+            let floor = 1e-8 * l1.abs().max(l2.abs()) + f64::MIN_POSITIVE;
+            // Ascent step: Σ e_i (e_i·g) / max(|λ_i|, floor).
+            let p1 = (e1x * g0 + e1y * g1) / l1.abs().max(floor);
+            let p2 = (e2x * g0 + e2y * g1) / l2.abs().max(floor);
+            let (mut du, mut dv) = (p1 * e1x + p2 * e2x, p1 * e1y + p2 * e2y);
+            let mut len = du.hypot(dv);
+            if !len.is_finite() {
+                // No curvature to scale by: half a sample up the gradient.
+                (du, dv, len) = (g0, g1, g0.hypot(g1));
+                if len.is_finite() && len > 0.0 {
+                    (du, dv) = (0.5 * du / len, 0.5 * dv / len);
+                    len = 0.5;
+                }
+            }
+            if len.is_nan() || len < 1e-12 {
+                break;
+            }
+            if len > 0.5 {
+                du *= 0.5 / len;
+                dv *= 0.5 / len;
+            }
+            let mut t = 1.0;
+            let mut rose = false;
+            for _ in 0..40 {
+                let (f, _, _) = self.eval(u + t * du, v + t * dv);
+                if sign * f > best {
+                    best = sign * f;
+                    u += t * du;
+                    v += t * dv;
+                    rose = true;
+                    break;
+                }
+                t *= 0.5;
+            }
+            if !rose {
+                break;
+            }
+        }
+        sign * best
+    }
+}
+
+/// Extremes `(min, max)` of the band-limited part of a periodic image: the
+/// terms of its samples' discrete Fourier series at spatial frequencies up
+/// to `cutoff_per_nm` (`|f| ≤ cutoff`), as a function between the samples.
+/// Where the image's spectrum lies within the cutoff, as an aerial image's
+/// lies within `2·NA/λ` (see
+/// [`crate::aerial::AerialImageEngine::intensity_cutoff_per_nm`]), and its
+/// samples are exact, that part is the image; content beyond the cutoff is
+/// left out.
+///
+/// The image's samples are `image.data[[row, column]]`, rows along y,
+/// columns along x, over `x_min_nm .. x_max_nm` and `y_min_nm .. y_max_nm`
+/// (pixel size = field length / sample count, as the engines' grids). The
+/// extremes are found by climbing from the band-limited part's own sampled
+/// local extremes (3 × 3 neighbourhood, wrapping at the field edge; values
+/// within 1e-12 of their range of each other counted once): the 64 highest
+/// local maxima and the 64 lowest local minima. A peak whose best sample
+/// ranks lower is not seen.
+///
+/// `None` when the cutoff reaches the Nyquist frequency `1/(2·pixel)` of an
+/// axis with more than one sample (the samples cannot hold such an image),
+/// when the cutoff is negative or not finite, when an axis with more than
+/// one sample has a field length that is not positive and finite, when the
+/// image is empty, or when a sample is not finite.
+pub fn band_limited_extremes(
+    image: &crate::types::Grid2D<f64>,
+    cutoff_per_nm: f64,
+) -> Option<(f64, f64)> {
+    let part = BandLimited::new(image, cutoff_per_nm)?;
+    let s = &part.samples;
+    let (ny, nx) = s.dim();
+    let lo = s.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let tie = 1e-12 * (hi - lo);
+    let extreme = |sign: f64| -> f64 {
+        let at = |l: usize, k: usize| sign * s[[l, k]];
+        let mut starts: Vec<(f64, usize, usize)> = Vec::new();
+        for l in 0..ny {
+            for k in 0..nx {
+                let v = at(l, k);
+                let local = (-1i64..=1).all(|dl| {
+                    (-1i64..=1).all(|dk| {
+                        let ll = (l as i64 + dl).rem_euclid(ny as i64) as usize;
+                        let kk = (k as i64 + dk).rem_euclid(nx as i64) as usize;
+                        at(ll, kk) <= v
+                    })
+                });
+                if local {
+                    starts.push((v, l, k));
+                }
+            }
+        }
+        starts.sort_by(|a, b| b.0.total_cmp(&a.0));
+        starts.dedup_by(|a, b| (b.0 - a.0).abs() <= tie);
+        starts.truncate(64);
+        starts
+            .iter()
+            .map(|&(_, l, k)| sign * part.climb(k as f64, l as f64, sign))
+            .fold(f64::NEG_INFINITY, f64::max)
+            * sign
+    };
+    Some((extreme(-1.0), extreme(1.0)))
+}
+
+/// Contrast (I_max − I_min) / (I_max + I_min) of the band-limited part of a
+/// periodic image, from [`band_limited_extremes`] (`None` where they are);
+/// 0 where I_max + I_min ≤ 0, as [`image_contrast`].
+pub fn band_limited_contrast(image: &crate::types::Grid2D<f64>, cutoff_per_nm: f64) -> Option<f64> {
+    let (min, max) = band_limited_extremes(image, cutoff_per_nm)?;
+    Some(if max + min > 0.0 {
+        (max - min) / (max + min)
+    } else {
+        0.0
+    })
+}
+
+/// An image's extremes and contrast as the frontends report them: the
+/// band-limited part's where [`band_limited_extremes`] gives them, else the
+/// samples'.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImageExtremes {
+    pub i_min: f64,
+    pub i_max: f64,
+    /// (I_max − I_min) / (I_max + I_min); 0 where I_max + I_min ≤ 0.
+    pub contrast: f64,
+    /// Whether these are the band-limited part's extremes (true) or the
+    /// samples' (false: the pixel is too coarse for the cutoff, or a
+    /// sample is not finite).
+    pub band_limited: bool,
+}
+
+/// [`ImageExtremes`] of `image` for an intensity cutoff `cutoff_per_nm`
+/// (e.g. [`crate::aerial::AerialImageEngine::intensity_cutoff_per_nm`]).
+pub fn image_extremes(image: &crate::types::Grid2D<f64>, cutoff_per_nm: f64) -> ImageExtremes {
+    let (i_min, i_max, band_limited) = match band_limited_extremes(image, cutoff_per_nm) {
+        Some((lo, hi)) => (lo, hi, true),
+        None => (
+            image.data.iter().copied().fold(f64::INFINITY, f64::min),
+            image.data.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            false,
+        ),
+    };
+    ImageExtremes {
+        i_min,
+        i_max,
+        contrast: if i_max + i_min > 0.0 {
+            (i_max - i_min) / (i_max + i_min)
+        } else {
+            0.0
+        },
+        band_limited,
     }
 }
 

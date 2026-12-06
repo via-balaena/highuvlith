@@ -231,7 +231,15 @@ impl LithApp {
         let rows = vec![
             (
                 "Contrast (I_max\u{2212}I_min)/(I_max+I_min)".to_string(),
-                fmt_num(r.contrast),
+                if r.contrast_between_pixels {
+                    format!(
+                        "{} (between pixels; at pixels {})",
+                        fmt_num(r.contrast),
+                        fmt_num(r.contrast_of_pixels)
+                    )
+                } else {
+                    format!("{} (at pixels only)", fmt_num(r.contrast))
+                },
             ),
             (
                 "I_min / I_max".to_string(),

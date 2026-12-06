@@ -175,7 +175,10 @@ impl PySimulationEngine {
     ) -> PyResult<PyAerialImageResult> {
         let mask = self.pick_mask(mask.as_deref())?;
         let grid = py.allow_threads(|| self.engine.compute(mask, focus_nm));
-        Ok(PyAerialImageResult::from_grid2d(grid))
+        Ok(PyAerialImageResult::from_engine(
+            grid,
+            self.engine.intensity_cutoff_per_nm(),
+        ))
     }
 
     /// Narrow-band polychromatic image: every spectral sample is imaged with
@@ -198,7 +201,10 @@ impl PySimulationEngine {
                 self.optics.inner.as_dyn(),
             )
         });
-        Ok(PyAerialImageResult::from_grid2d(grid))
+        Ok(PyAerialImageResult::from_engine(
+            grid,
+            self.engine.intensity_cutoff_per_nm(),
+        ))
     }
 
     /// Measure the printed CD (nm) at the given dose and focus.
@@ -275,7 +281,9 @@ impl PySimulationEngine {
         Ok(PyResistProfileResult::from_profile(profile))
     }
 
-    /// Image contrast (I_max − I_min)/(I_max + I_min) at `focus_nm`.
+    /// Image contrast (I_max − I_min)/(I_max + I_min) at `focus_nm`, as
+    /// `AerialImageResult.image_contrast()` gives it: between the pixels
+    /// where the pixel is under `λ/(4·NA)`, else of the pixels.
     #[pyo3(signature = (focus_nm=0.0, mask=None))]
     fn image_contrast(
         &self,
@@ -286,7 +294,7 @@ impl PySimulationEngine {
         let mask = self.pick_mask(mask.as_deref())?;
         Ok(py.allow_threads(|| {
             let aerial = self.engine.compute(mask, focus_nm);
-            metrics::image_contrast(&aerial.data)
+            metrics::image_extremes(&aerial, self.engine.intensity_cutoff_per_nm()).contrast
         }))
     }
 
@@ -312,7 +320,10 @@ impl PySimulationEngine {
         let grid = py
             .allow_threads(|| self.engine.compute_multiwavelength(mask, focus_nm))
             .map_err(runtime_err)?;
-        Ok(PyAerialImageResult::from_grid2d(grid))
+        Ok(PyAerialImageResult::from_engine(
+            grid,
+            self.engine.intensity_cutoff_per_nm(),
+        ))
     }
 
     /// Aerial images at several focus planes (nm): one mask spectrum, planes
@@ -328,7 +339,7 @@ impl PySimulationEngine {
         Ok(py
             .allow_threads(|| self.engine.compute_through_focus(mask, &focus_nm))
             .into_iter()
-            .map(PyAerialImageResult::from_grid2d)
+            .map(|g| PyAerialImageResult::from_engine(g, self.engine.intensity_cutoff_per_nm()))
             .collect())
     }
 
@@ -391,7 +402,10 @@ impl PySimulationEngine {
         }
         let t = t.to_owned();
         let grid = py.allow_threads(|| self.engine.compute_from_transmittance(&t, focus_nm));
-        Ok(PyAerialImageResult::from_grid2d(grid))
+        Ok(PyAerialImageResult::from_engine(
+            grid,
+            self.engine.intensity_cutoff_per_nm(),
+        ))
     }
 
     /// Absolute clear-field intensity TCC(0,0) at `focus_nm` (relative to the

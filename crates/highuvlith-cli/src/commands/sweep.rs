@@ -160,11 +160,17 @@ pub fn sweep(
         }
     };
     let orientation = measurement_orientation(config)?;
+    // Contrast between the pixels where the grid can hold the image, else
+    // at them (see `simulate`).
+    let cutoff = engine.intensity_cutoff_per_nm();
     let mut contrasts = Vec::with_capacity(focuses.len());
+    let mut between = true;
     let mut profiles = Vec::with_capacity(focuses.len());
     let mut x_nm = Vec::new();
     for aerial in &images {
-        contrasts.push(metrics::image_contrast(&aerial.data));
+        let e = metrics::image_extremes(aerial, cutoff);
+        between &= e.band_limited;
+        contrasts.push(e.contrast);
         let (x, profile) = measurement_profile(aerial, orientation);
         x_nm = x;
         profiles.push(profile);
@@ -265,6 +271,8 @@ pub fn sweep(
             "pixel_nm": grid.pixel_nm,
             "spectrum": spectrum,
         },
+        // Each result's contrast is between the pixels (true) or at them.
+        "contrast_between_pixels": between,
         "focuses": focuses,
         "doses": doses,
         "results": results,
@@ -431,6 +439,36 @@ mod tests {
         assert_eq!(pw["depth_of_focus_reaches_scan_edge"], false, "{pw}");
         assert!(pw["depth_of_focus_nm"].as_f64().unwrap() > 10.0);
         assert_eq!(pw["dof_at_5pct_el"]["reaches_scan_edge"], false, "{pw}");
+    }
+
+    /// Contrast through focus is between the pixels, as `simulate` gives it,
+    /// where the pixel is under λ/(4·NA) (52.5 nm here); at a coarser pixel
+    /// it is the pixels' own, and the JSON says so.
+    #[test]
+    fn test_sweep_contrast_is_between_the_pixels_where_the_grid_holds_it() {
+        let cfg = SimConfig::from_toml_str(SWEEP_TOML).unwrap();
+        cfg.validate().unwrap();
+        let swept = sweep(&cfg, &[0.0], Some(&[30.0])).unwrap();
+        assert_eq!(swept["contrast_between_pixels"], true);
+        let c = swept["results"][0]["contrast"].as_f64().unwrap();
+        let single = crate::commands::simulate::simulate(&cfg, Some(0.0), None).unwrap();
+        assert_eq!(single.summary["contrast_between_pixels"], true);
+        let s = single.summary["contrast"].as_f64().unwrap();
+        assert!((c - s).abs() < 1e-12, "{c} vs {s}");
+        assert!(s > single.summary["contrast_of_pixels"].as_f64().unwrap());
+        let coarse = SimConfig::from_toml_str(
+            &SWEEP_TOML.replace("size = 64\npixel_nm = 4.6875", "size = 16\npixel_nm = 75.0"),
+        )
+        .unwrap();
+        coarse.validate().unwrap();
+        let swept = sweep(&coarse, &[0.0], Some(&[30.0])).unwrap();
+        assert_eq!(swept["contrast_between_pixels"], false);
+        let single = crate::commands::simulate::simulate(&coarse, Some(0.0), None).unwrap();
+        assert_eq!(single.summary["contrast_between_pixels"], false);
+        assert_eq!(
+            single.summary["contrast"],
+            single.summary["contrast_of_pixels"]
+        );
     }
 
     /// [process] threshold / cd_target_nm / cd_tolerance_pct drive the
