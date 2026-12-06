@@ -54,12 +54,8 @@ impl PySourceConfig {
                 wavelength_nm
             )));
         }
-        if sigma_outer <= 0.0 || sigma_outer > 1.0 {
-            return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "sigma_outer must be in (0, 1.0], got {}",
-                sigma_outer
-            )));
-        }
+        highuvlith_core::source::validate_sigma(sigma_outer)
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("sigma_outer: {e}")))?;
         if bandwidth_pm < 0.0 {
             return Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "bandwidth_pm must be >= 0, got {}",
@@ -1287,8 +1283,9 @@ impl PySourceConfig {
     /// A copy of this source with its pupil fill replaced, e.g.
     /// `src.with_illumination("annular", 0.5, 0.8)` or
     /// `src.with_illumination(("dipole", 0.7, 0.15, 0.0))`. Shapes and
-    /// parameters as in `illumination`; sigmas are in units of NA/λ and must
-    /// keep the fill inside sigma <= 1. Only the pupil the imaging engine
+    /// parameters as in `illumination`; sigmas are in units of NA/λ. A
+    /// conventional disk takes 0 < sigma < 64 (above 1 it overfills the
+    /// pupil); every other fill stays inside sigma <= 1. Only the pupil the imaging engine
     /// samples changes: spectrum, power and the coherence bookkeeping of
     /// `derived_quantities()` are the source model's.
     #[pyo3(signature = (shape, *params))]
@@ -1443,8 +1440,9 @@ pub(crate) fn illumination_parts(shape: &IlluminationShape) -> (&'static str, Ve
 }
 
 /// Validated illumination shape from its name and numbers: sigmas in units
-/// of NA/λ with the fill inside sigma <= 1 (as the source presets require),
-/// angles in degrees.
+/// of NA/λ, angles in degrees. A conventional disk takes 0 < sigma < 64
+/// (`validate_sigma`, as the source presets do; above 1 it overfills the
+/// pupil); every other fill stays inside sigma <= 1.
 pub(crate) fn parse_illumination(kind: &str, values: &[f64]) -> PyResult<IlluminationShape> {
     let need = |n: usize| -> PyResult<()> {
         if values.len() == n {
@@ -1470,7 +1468,8 @@ pub(crate) fn parse_illumination(kind: &str, values: &[f64]) -> PyResult<Illumin
     let shape = match kind.to_ascii_lowercase().as_str() {
         "conventional" => {
             need(1)?;
-            sigma_ok("sigma", values[0], false)?;
+            highuvlith_core::source::validate_sigma(values[0])
+                .map_err(|e| src_value_error(format!("illumination 'conventional': {e}")))?;
             IlluminationShape::Conventional { sigma: values[0] }
         }
         "annular" => {

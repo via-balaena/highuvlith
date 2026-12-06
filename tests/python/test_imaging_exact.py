@@ -26,6 +26,19 @@ def test_diagnostics_report_kernel_bookkeeping():
     assert info["support_exceeds_nyquist"] is False
 
 
+def test_diagnostics_report_the_captured_clear_field():
+    # What the kept kernels image a clear mask to: 1 to rounding with every
+    # kernel kept, below 1 when the set is cut to two kernels.
+    source = huv.SourceConfig.f2_laser(sigma=0.6)
+    optics = huv.OpticsConfig(numerical_aperture=0.75)
+    mask = huv.MaskConfig.line_space(cd_nm=80.0, pitch_nm=160.0)
+    grid = huv.GridConfig(size=64, pixel_nm=5.0)
+    full = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=100_000)
+    cut = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=2)
+    assert abs(full.imaging_diagnostics()["captured_clear_field"] - 1.0) < 1e-9
+    assert 0.0 < cut.imaging_diagnostics()["captured_clear_field"] < 1.0 - 1e-3
+
+
 def test_defocus_models_agree_in_focus_only():
     exact = _engine()
     legacy = _engine(defocus_model="kernel_phase")

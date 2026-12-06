@@ -401,8 +401,11 @@ impl PySimulationEngine {
     }
 
     /// Imaging-engine bookkeeping for the kernel set at `focus_nm` (center
-    /// wavelength): num_kernels, captured_energy_fraction, num_frequencies,
-    /// num_columns, method ('dense_tcc' | 'dense_gram' | 'randomized'),
+    /// wavelength): num_kernels, captured_energy_fraction,
+    /// captured_clear_field (what the kept kernels image a clear mask to: 1
+    /// with every kernel kept, below 1 when the set is truncated),
+    /// num_frequencies, num_columns, method ('dense_tcc' | 'dense_gram' |
+    /// 'randomized'),
     /// support_exceeds_nyquist, clear_field_intensity, normalized,
     /// imaging_model ('scalar' | 'vector'), num_source_points, defocus_model,
     /// normalization ('clear_field' | 'absolute').
@@ -419,6 +422,7 @@ impl PySimulationEngine {
         let dict = PyDict::new(py);
         dict.set_item("num_kernels", d.num_kernels)?;
         dict.set_item("captured_energy_fraction", d.captured_energy_fraction)?;
+        dict.set_item("captured_clear_field", d.captured_clear_field)?;
         dict.set_item("num_frequencies", d.num_frequencies)?;
         dict.set_item("num_columns", d.num_columns)?;
         dict.set_item(

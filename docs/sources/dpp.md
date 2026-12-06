@@ -117,7 +117,7 @@ For scale between the two planes, a 2013 LPP example quoted "720 W in 2π → 17
 - **Spectrum** — `wavelength_nm()` is the in-band centre and `bandwidth_pm()` the mirror-selected 2 % band (270 pm), sampled as a Gaussian by `spectral_weights()` (the [LPP](lpp.md) convention); the narrow band keeps per-sample-focus polychromatic imaging honest.
 - **Power chain (live)** — `in_band_power_2pi_w()` (at the source), `collected_power_w()`, `source_etendue_mm2_sr()`, `etendue_usable_fraction()`, `power_at_if_w()` (at IF), `in_band_radiance_w_mm2_sr()`; `average_power_w()` reports the usable power at IF and `pulse_energy_j()` divides it by `rep_rate_hz`.
 - **Stochastics** — `shot_to_shot_rms()` (default 5 %, an assumed few-percent pulse-to-pulse stability) feeds the Gamma dose-jitter term of the stochastic module, so DPP and LPP stability profiles can be compared there.
-- **Pupil** — the plasma is spatially incoherent: `transverse_coherence() = 0` and the default pupil is `Conventional { sigma }` (σ validated in (0, 1]).
+- **Pupil** — the plasma is spatially incoherent: `transverse_coherence() = 0` and the default pupil is `Conventional { sigma }` (σ validated in (0, 64); see [`MAX_DISK_SIGMA`](../../crates/highuvlith-core/src/source.rs)).
 - **Presets** — `xe_13nm5(sigma)`, `sn_13nm5(sigma)`; `validate()` checks every field after overrides.
 - **Not modelled** — discharge-circuit and pinch MHD dynamics, fuel spectra outside the mirror band (xenon's strongest EUV emission lies near 11 nm), debris, electrode erosion and lifetime, the exact étendue integral of an elongated emitter over a large collection angle.
 
@@ -194,7 +194,7 @@ The keys the CLI reads for `type = "dpp"` (`DPP_KEYS` in [`config.rs`](../../cra
 |---|---|---|---|
 | `type` | — | — | `"dpp"` |
 | `fuel` | `"sn"` | — | `sn` (laser-assisted) or `xe` |
-| `sigma` | 0.9 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.9 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `wavelength_nm`, `bandwidth_pm` | 13.5, 270 | nm, pm | the mirror band |
 | `spectral_samples` | 5 | — | polychromatic samples |
 | `electrical_power_w`, `conversion_efficiency` | preset | W, — | P_2π = CE × P_elec |

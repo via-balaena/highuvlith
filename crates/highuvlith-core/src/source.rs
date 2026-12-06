@@ -310,13 +310,50 @@ pub struct VuvSource {
     pub illumination: IlluminationShape,
 }
 
-/// Validate sigma for conventional illumination. Shared across source types.
-pub(crate) fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
-    if sigma.is_nan() || sigma <= 0.0 || sigma > 1.0 {
+/// The largest disk fill the source constructors accept: `sigma` (the
+/// illumination's NA over the objective's) must be below this. The imaging
+/// engine's source probe searches squares up to |σ| = 64 and refuses a fill
+/// lit on that square's edge, so a disk below it is sampled whole
+/// (`tests/overfilled_source_sampling.rs`). A fill wider than the pupil
+/// (σ > 1) overfills it, as a projector's wide cone does a microscope
+/// objective's narrow one. The engine's kernel matrix grows with σ: its
+/// mask frequencies reach `(1 + σ)·NA/λ` and its source points cover the
+/// disk, so a wide fill can exceed its memory limit
+/// ([`crate::error::LithographyError::PupilSamplingTooDense`]);
+/// [`crate::incoherent::IncoherentImager`] computes the σ → ∞ limit directly.
+pub const MAX_DISK_SIGMA: f64 = 64.0;
+
+/// A DMD projector's light cone at the mirror chip, as an f-number: Toronto
+/// Hacker Fab's estimate for its stepper design, "The light cone of the
+/// projector is f/1.7 \[E\]", where \[E\] marks an estimate
+/// (uofthackerfab/lithography-stepper-3d-cad at 631a33b3, `docs/optics.md`,
+/// "Limits"; its `optics/layout.py` places the cone "at the mirror chip").
+/// Not measured.
+pub const DMD_PROJECTOR_F_NUMBER: f64 = 1.7;
+
+/// σ of that cone filling the stepper's 10× objective of NA 0.25
+/// ([`crate::optics::ProjectionOptics::dmd_stepper`]): the cone's NA at the
+/// mirror chip, `1/(2·1.7)` ≈ 0.294 (NA = 1/(2N), as Toronto's `layout.py`
+/// takes it), over the objective's NA on that side, `0.25/10` = 0.025:
+/// σ = `10/(2·1.7·0.25)` ≈ 11.76. A uniform disk of this σ sends `1/σ²`
+/// ≈ 0.72 % of its light through the objective. Toronto's "Approximately
+/// 0.7 % \[E\]" comes from the same formula (`layout.py`:
+/// `(NA / MAG * 2 * PROJECTOR_FNO) ** 2`), so the two agree by
+/// construction. The cone is an estimate, and whether a projector fills it
+/// uniformly is `unknown`.
+pub const DMD_PROJECTOR_SIGMA: f64 = crate::optics::DMD_STEPPER_REDUCTION
+    / (2.0 * DMD_PROJECTOR_F_NUMBER * crate::optics::DMD_STEPPER_NA);
+
+/// Validate sigma for a conventional (uniform disk) fill: `0 < sigma <
+/// MAX_DISK_SIGMA`. Shared across source types and the CLI, Python and GUI
+/// frontends.
+pub fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
+    if !(sigma > 0.0 && sigma < MAX_DISK_SIGMA) {
         return Err(crate::error::LithographyError::InvalidParameter {
             name: "sigma",
-            value: if sigma.is_nan() { f64::NAN } else { sigma },
-            reason: "must be in range (0, 1]",
+            value: sigma,
+            reason: "must be in range (0, 64): a uniform disk below the source probe's \
+                     largest square",
         });
     }
     Ok(())
@@ -434,6 +471,36 @@ impl VuvSource {
     /// longer (a 3e-4 relative difference, immaterial here).
     pub fn hg_g_line(sigma: f64) -> crate::error::Result<Self> {
         Self::hg_lamp_line(HG_G_LINE_NM, sigma)
+    }
+
+    /// A DMD projector's LED filling a stepper objective
+    /// ([`crate::optics::ProjectionOptics::dmd_stepper`]): CW
+    /// (`rep_rate_hz = 0`), one spectral sample at `wavelength_nm`, and a
+    /// uniform disk of [`DMD_PROJECTOR_SIGMA`]. The wavelength is an input
+    /// because these LEDs' peak is not established here: Toronto Hacker
+    /// Fab's model takes 400 nm "from the LED part number". The line width
+    /// is not modelled (`bandwidth_pm = 0`); with one spectral sample,
+    /// imaging does not read it.
+    pub fn dmd_projector(wavelength_nm: f64) -> crate::error::Result<Self> {
+        if !(wavelength_nm.is_finite() && wavelength_nm > 0.0) {
+            return Err(crate::error::LithographyError::InvalidParameter {
+                name: "wavelength_nm",
+                value: wavelength_nm,
+                reason: "must be finite and > 0",
+            });
+        }
+        validate_sigma(DMD_PROJECTOR_SIGMA)?;
+        Ok(Self {
+            wavelength_nm,
+            bandwidth_pm: 0.0,
+            spectral_samples: 1,
+            spectral_shape: SpectralShape::Gaussian,
+            pulse_energy_mj: 0.0,
+            rep_rate_hz: 0.0,
+            illumination: IlluminationShape::Conventional {
+                sigma: DMD_PROJECTOR_SIGMA,
+            },
+        })
     }
 
     /// `true` for a CW source (`rep_rate_hz <= 0`, e.g. a mercury lamp).
@@ -1859,7 +1926,7 @@ mod tests {
         assert!(LpaFelSource::bella_target_25nm(0.0).is_err());
         assert!(LpaFelSource::bella_target_25nm(-0.5).is_err());
         assert!(LpaFelSource::bella_target_25nm(f64::NAN).is_err());
-        assert!(LpaFelSource::new(25.0, 1.5).is_err());
+        assert!(LpaFelSource::new(25.0, MAX_DISK_SIGMA).is_err());
         assert!(LpaFelSource::new(-10.0, 0.7).is_err());
         assert!(LpaFelSource::new(f64::NAN, 0.7).is_err());
     }
@@ -1972,7 +2039,39 @@ mod tests {
         let krf = VuvSource::krf_laser(0.7).unwrap();
         assert_relative_eq!(krf.average_power_w().unwrap(), 40.0, max_relative = 1e-12);
         assert!(VuvSource::arf_laser(0.0).is_err());
-        assert!(VuvSource::hg_i_line(1.5).is_err());
+        assert!(VuvSource::hg_i_line(MAX_DISK_SIGMA).is_err());
+    }
+
+    /// A disk fill may overfill the pupil, up to the source probe's largest
+    /// square: every value strictly inside (0, 64) is accepted, the ends and
+    /// non-finite values are not.
+    #[test]
+    fn disk_fills_wider_than_the_pupil_are_accepted_below_64() {
+        assert_eq!(MAX_DISK_SIGMA, 64.0);
+        for ok in [1e-9, 0.7, 1.0, 1.0 + 1e-12, 1.5, 11.76, 63.99] {
+            assert!(validate_sigma(ok).is_ok(), "sigma {ok} refused");
+            let lamp = VuvSource::hg_h_line(ok).unwrap();
+            assert!(
+                matches!(lamp.illumination, IlluminationShape::Conventional { sigma } if sigma == ok)
+            );
+        }
+        for bad in [
+            0.0,
+            -0.5,
+            MAX_DISK_SIGMA,
+            MAX_DISK_SIGMA + 1e-9,
+            100.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert!(validate_sigma(bad).is_err(), "sigma {bad} accepted");
+            assert!(
+                VuvSource::f2_laser(bad).is_err(),
+                "f2_laser({bad}) accepted"
+            );
+        }
+        assert!(LpaFelSource::new(25.0, 11.76).is_ok());
     }
 
     #[test]

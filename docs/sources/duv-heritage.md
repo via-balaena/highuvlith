@@ -208,7 +208,7 @@ The keys the CLI reads for `type = "vuv"` (`VUV_KEYS` in [`config.rs`](../../cra
 |---|---|---|---|
 | `type` | `"vuv"` | — | optional: an absent tag also means `vuv` |
 | `preset` | none (legacy source) | — | `arf`, `krf`, `hg_i` / `i_line`, `hg_h` / `h_line`, `hg_g` / `g_line`, `f2`, `ar2` |
-| `sigma` | 0.7 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.7 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `wavelength_nm` | preset (157.63 without one) | nm | overrides the preset line |
 | `bandwidth_pm` | preset (1.1 without one) | pm FWHM | overrides the preset shape width |
 | `rep_rate_hz` | preset (4000 without one) | Hz | overrides the preset rate; pulse energy stays the preset's |

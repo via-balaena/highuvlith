@@ -130,7 +130,7 @@ One row per `type`, with the family's page (linked at its TOML-keys section, whe
 |---|---|---|---|---|---|
 | `type` | string | `"vuv"` | — | all | one of `vuv`, `lpa_fel`, `lpp`, `synchrotron`, `hhg`, `xfel`, `ics`, `ssmb`, `entangled`, `xray_tube`, `dpp`, `sxrl`, `betatron`, `smith_purcell` |
 | `wavelength_nm` | float | family preset | nm | all except the families noted | finite, > 0; cross-checked where derived |
-| `sigma` | float | 0.7 | — | `vuv`, `lpa_fel`, `lpp`, `dpp` only (others derive their fill) | (0, 1]; not allowed together with `[illumination]` |
+| `sigma` | float | 0.7 | — | `vuv`, `lpa_fel`, `lpp`, `dpp` only (others derive their fill) | (0, 64): a uniform disk, wider than the pupil above 1 (`MAX_DISK_SIGMA`); not allowed together with `[illumination]` |
 | `bandwidth_pm` | float | preset | pm | `vuv`, `lpa_fel`, `lpp`, `dpp`, synchrotron `bending_magnet` | — |
 | `spectral_samples` | integer | preset | — | all | ≥ 1 (used by polychromatic imaging) |
 
@@ -195,7 +195,7 @@ Optional pupil fill that **overrides** the source family's own fill (e.g. the ne
 
 | `shape` | Keys | Defaults / validation |
 |---|---|---|
-| `conventional` | `sigma` | required, (0, 1] |
+| `conventional` | `sigma` | required, (0, 64): above 1 the disk overfills the pupil |
 | `coherent_gaussian` | `sigma` (Gaussian width) | required, (0, 1] |
 | `annular` | `sigma_inner`, `sigma_outer` | required; inner in [0, 1], outer in (0, 1], inner < outer |
 | `dipole` | `sigma_center`, `sigma_radius`, `orientation_deg` | poles at `orientation_deg` and `orientation_deg` + 180° (default 0 = poles on x); `sigma_radius` ≤ `sigma_center`, `sigma_center + sigma_radius` ≤ 1 |

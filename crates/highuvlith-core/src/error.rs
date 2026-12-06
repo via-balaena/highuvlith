@@ -18,7 +18,9 @@ pub enum LithographyError {
     #[error(
         "pupil sampling too dense: {samples} in-pupil frequency samples exceeds the limit of {max}; \
          the TCC matrix would not fit in memory. Use a coarser grid (larger pixel_nm), a smaller \
-         field (smaller grid size), or a lower NA / longer wavelength"
+         field (smaller grid size), fewer source points (source_points_per_axis), or a lower NA / \
+         longer wavelength. For a fill much wider than the pupil (sigma >> 1), \
+         incoherent::IncoherentImager computes the sigma -> infinity limit"
     )]
     PupilSamplingTooDense { samples: usize, max: usize },
 

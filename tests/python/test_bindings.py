@@ -32,9 +32,16 @@ class TestSourceConfig:
         with pytest.raises(ValueError):
             huv.SourceConfig(sigma_outer=0.0)
 
-    def test_invalid_sigma_above_one(self):
-        with pytest.raises(ValueError):
-            huv.SourceConfig(sigma_outer=1.5)
+    def test_disk_wider_than_the_pupil_below_64(self):
+        # A disk may overfill the pupil (sigma > 1), up to the core's bound.
+        assert abs(huv.SourceConfig(sigma_outer=11.76).sigma_outer - 11.76) < 1e-12
+        src = huv.SourceConfig.hg_h_line().with_illumination("conventional", 11.76)
+        assert src.illumination == ("conventional", 11.76)
+        for bad in (64.0, 100.0, float("nan")):
+            with pytest.raises(ValueError):
+                huv.SourceConfig(sigma_outer=bad)
+            with pytest.raises(ValueError):
+                huv.SourceConfig.hg_h_line().with_illumination("conventional", bad)
 
     def test_lpa_fel_bella_25nm_defaults(self):
         source = huv.SourceConfig.lpa_fel_bella_25nm()

@@ -421,7 +421,7 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | `measure_cd(…)` | float (nm) | With `dose_to_clear_mj_cm2`, the threshold is E_th / dose. |
 | `image_contrast(focus_nm=0, mask=None)` | float | (I_max − I_min)/(I_max + I_min). |
 | `compute_resist_profile(…)` | `ResistProfileResult` | 🔶 Simplified 2D resist. |
-| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
+| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
 | `source_points()`, `spectral_samples()` | arrays / list | `(sx, sy, weight)` source sampling; `(λ, weight)` samples. |
 | `wavelength_nm`, `numerical_aperture`, `source`, `optics`, `mask`, `resist`, `grid` | properties | |
 

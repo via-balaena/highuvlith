@@ -352,8 +352,9 @@ class SourceConfig:
         ...
     def with_illumination(self, shape: str | IlluminationSpec, *params: float) -> SourceConfig:
         """Copy with the pupil fill replaced: ``with_illumination("annular", 0.5, 0.8)``
-        or ``with_illumination(("dipole", 0.7, 0.15, 0.0))``; the fill must stay
-        inside sigma <= 1. Spectrum, power and derived quantities are unchanged."""
+        or ``with_illumination(("dipole", 0.7, 0.15, 0.0))``; a conventional disk
+        takes 0 < sigma < 64 (above 1 it overfills the pupil), every other fill
+        stays inside sigma <= 1. Spectrum, power and derived quantities are unchanged."""
         ...
     def pupil_fill(self, n: int = 101, extent: float = 1.0) -> np.ndarray:
         """Relative source intensity on an (n, n) grid over sigma in
@@ -835,9 +836,11 @@ class SimulationEngine:
     @property
     def numerical_aperture(self) -> float: ...
     def imaging_diagnostics(self, focus_nm: float = 0.0) -> dict[str, Any]:
-        """Kernel-set bookkeeping: num_kernels, captured_energy_fraction, num_frequencies,
-        num_columns, method, support_exceeds_nyquist, clear_field_intensity, normalized,
-        imaging_model, num_source_points, defocus_model."""
+        """Kernel-set bookkeeping: num_kernels, captured_energy_fraction,
+        captured_clear_field (what the kept kernels image a clear mask to; 1 with
+        every kernel kept), num_frequencies, num_columns, method,
+        support_exceeds_nyquist, clear_field_intensity, normalized, imaging_model,
+        num_source_points, defocus_model."""
         ...
     def clear_field_intensity(self, focus_nm: float = 0.0) -> float:
         """Absolute clear-field intensity TCC(0,0); images are divided by it by default."""

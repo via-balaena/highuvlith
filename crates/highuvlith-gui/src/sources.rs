@@ -8,6 +8,7 @@
 //! projection imaging or belongs to the LIGA view; and the mapping
 //! parameters → [`SourceKind`].
 
+use highuvlith_core::source::validate_sigma;
 use highuvlith_core::source::{
     sigma_from_coherence, BetatronSource, DppFuel, DppSource, EntangledPhotonSource, HhgGas,
     HhgSource, IcsSource, IlluminationShape, LithographySource, LpaFelSource, LppFuel, LppSource,
@@ -1766,7 +1767,7 @@ impl IlluminationParams {
         Ok(match self.mode {
             IllumMode::SourceDefault => None,
             IllumMode::Conventional => {
-                in_pupil("\u{3c3}", self.sigma)?;
+                validate_sigma(self.sigma).map_err(|e| e.to_string())?;
                 Some(IlluminationShape::Conventional { sigma: self.sigma })
             }
             IllumMode::CoherentGaussian => {
@@ -2074,8 +2075,8 @@ impl SourceParams {
     /// spectral sampling when given.
     pub fn build(&self, spectral_samples: Option<usize>) -> Result<SourceKind, String> {
         let sigma = self.illumination.sigma;
-        if self.family.default_pupil_uses_sigma() && !(sigma > 0.0 && sigma <= 1.0) {
-            return Err(format!("\u{3c3} must be in (0, 1] (got {sigma})"));
+        if self.family.default_pupil_uses_sigma() {
+            validate_sigma(sigma).map_err(|e| e.to_string())?;
         }
         let mut kind = match self.family {
             Family::Vuv => SourceKind::Vuv(self.vuv.to_core(sigma)?),
@@ -2347,6 +2348,63 @@ mod tests {
         // Selecting another family returns to the source default.
         p.select_family(Family::Lpp);
         assert_eq!(p.illumination.mode, IllumMode::SourceDefault);
+    }
+
+    /// A disk may overfill the pupil, up to the core's bound: as the own fill
+    /// of each of the four families that take sigma (VUV, LPA-FEL, LPP, DPP)
+    /// and as the conventional override, the largest value the sliders reach
+    /// builds, and 64 does not, also for a family (HHG) whose own constructor
+    /// takes no sigma. The Gaussian override keeps sigma <= 1.
+    #[test]
+    fn disk_fills_wider_than_the_pupil_are_accepted_below_64() {
+        use highuvlith_core::source::MAX_DISK_SIGMA;
+        let top = MAX_DISK_SIGMA.next_down();
+        let own_disk: Vec<Family> = Family::ALL
+            .into_iter()
+            .filter(|f| f.default_pupil_uses_sigma())
+            .collect();
+        assert_eq!(own_disk.len(), 4);
+        for family in own_disk {
+            for mode in [IllumMode::SourceDefault, IllumMode::Conventional] {
+                let mut p = SourceParams {
+                    family,
+                    ..SourceParams::default()
+                };
+                p.illumination.mode = mode;
+                for sigma in [11.76, top] {
+                    p.illumination.sigma = sigma;
+                    let kind = p
+                        .build(None)
+                        .unwrap_or_else(|e| panic!("{family:?} {mode:?} {sigma}: {e}"));
+                    assert!(matches!(
+                        kind.illumination(),
+                        IlluminationShape::Conventional { sigma: s } if *s == sigma
+                    ));
+                }
+                p.illumination.sigma = MAX_DISK_SIGMA;
+                assert!(p.build(None).is_err(), "{family:?} {mode:?} took sigma 64");
+            }
+        }
+        // A family whose own constructor takes no sigma: only the conventional
+        // override's check refuses the disk of 64 there.
+        let mut p = SourceParams {
+            family: Family::Hhg,
+            ..SourceParams::default()
+        };
+        assert!(!p.family.default_pupil_uses_sigma());
+        p.illumination.mode = IllumMode::Conventional;
+        p.illumination.sigma = 11.76;
+        let kind = p.build(None).unwrap();
+        assert!(matches!(
+            kind.illumination(),
+            IlluminationShape::Conventional { sigma } if *sigma == 11.76
+        ));
+        p.illumination.sigma = MAX_DISK_SIGMA;
+        assert!(p.build(None).is_err(), "HHG took sigma 64");
+        let mut p = SourceParams::default();
+        p.illumination.mode = IllumMode::CoherentGaussian;
+        p.illumination.sigma = 1.5;
+        assert!(p.build(None).is_err());
     }
 
     #[test]

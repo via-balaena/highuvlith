@@ -129,7 +129,7 @@ For each family the panel shows:
 - the **wavelength** with how it arises — "fixed by the emitting line", a set-point, or "DERIVED from the machine" with the formula; for derived families the wavelength moves when the machine sliders move;
 - the family's **main machine parameters** as sliders (e.g. LPP drive power, CE, 2π-to-IF efficiency and rep rate; undulator energy, period and K; HHG gas, intensity, harmonic with the live cutoff limit, and either the driver average power — the harmonic power is then derived as P_driver × η_q — or a stored pulse energy; X-ray tube anode, kV, mA and Be window);
 - a collapsible **Derived quantities** table: every entry of the core's `derived_quantities()` with value, unit and note (gain lengths, flux, photon budgets, power ratios to a 250 W HVM source, exposure-time bounds, …);
-- a collapsible **Pupil fill** section: the family default (a conventional disk of σ for incoherent sources, a coherence-derived Gaussian for beams) or an explicit conventional, annular, dipole (two poles) or quadrupole fill.
+- a collapsible **Pupil fill** section: the family default (a conventional disk of σ for incoherent sources, a coherence-derived Gaussian for beams) or an explicit conventional, annular, dipole (two poles) or quadrupole fill. A disk's σ slider runs on a log scale to just below 64 (`MAX_DISK_SIGMA`): above 1 the disk overfills the pupil. The Gaussian's stays at most 1.
 
 <!-- gui-source-derived -> gui.md -->
 <figure markdown="span">

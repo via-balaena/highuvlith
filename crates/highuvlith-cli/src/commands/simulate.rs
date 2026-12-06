@@ -146,6 +146,10 @@ pub fn simulate(
         engine.source_points().len()
     );
     let diagnostics = engine.kernel_diagnostics(focus, source.wavelength_nm())?;
+    eprintln!(
+        "Kernels: a clear mask images to {:.4} of the clear field (1 with every kernel kept)",
+        diagnostics.captured_clear_field
+    );
     let dark_field = matches!(
         engine.settings().normalization,
         ImageNormalization::ClearField
@@ -241,6 +245,7 @@ pub fn simulate(
         "tone": tone_label(tone),
         "spectrum": spectrum,
         "captured_energy_fraction": engine.captured_energy_fraction(),
+        "captured_clear_field": diagnostics.captured_clear_field,
         "clear_field_intensity": engine.clear_field_intensity(focus),
         "normalized": diagnostics.normalized,
         "dark_field_imaging": dark_field,

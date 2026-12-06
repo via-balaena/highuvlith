@@ -132,7 +132,7 @@ The HVM band for charts is therefore ~250 W → ~1 kW at IF. Each 13.5 nm photon
 
 - **`wavelength_nm()` / `bandwidth_pm()`** — the in-band centre (13.5 / 6.7 / 6.5 nm) and the *mirror-selected* FWHM (270 / 40 / 39 pm); the in-band spectrum is a Gaussian within the band.
 - **`spectral_weights()`** — five samples by default; the narrow-band path is an approximation for these 0.6–2 % bands, `compute_multiwavelength` (`[imaging] spectrum = "per_wavelength"`) rebuilds the kernels at every sample.
-- **`intensity_at()`** — plasma emission is spatially incoherent: `transverse_coherence()` stays 0 and the default pupil is `Conventional { sigma: 0.9 }` (σ validated in (0, 1]).
+- **`intensity_at()`** — plasma emission is spatially incoherent: `transverse_coherence()` stays 0 and the default pupil is `Conventional { sigma: 0.9 }` (σ validated in (0, 64); see [`MAX_DISK_SIGMA`](../../crates/highuvlith-core/src/source.rs)).
 - **Power chain (live)** — `in_band_emission_w() = drive × CE` (2π sr); `in_band_power_w()` = × transport × étendue fraction is the power **at IF**, reported by `average_power_w()`; `pulse_energy_j()` divides by `rep_rate_hz`. Sn CO₂: 1290 W into 2π → 250 W at IF, 5 mJ per droplet, 1.70 × 10¹⁹ photons/s.
 - **Presets** — `sn_13nm5` (= `sn_with_drive_laser(σ, Co2)`), `sn_13nm5_500w` (NXE:3800E class: 500 W at IF is ASML's stated source power; the preset reaches it by an **assumed** doubling of the drive to 43 kW at the same efficiencies), `gd_6nm7`, `tb_6nm5` (10 kW 1 µm drive and 10 kHz assumed; the Sn-calibrated collection, optimistic for La/B collectors; `in_band_power_at_if` labelled a projection).
 - **Not modelled** — pulse-to-pulse energy jitter (`shot_to_shot_rms = 0`, so pulses per point has no stochastic effect for LPP today), plasma hydrodynamics, UTA opacity, debris, collector degradation.
@@ -215,7 +215,7 @@ The keys the CLI reads for `type = "lpp"` (`LPP_KEYS` in [`config.rs`](../../cra
 | `type`, `fuel` | —, `"sn"` | — | `"lpp"`; `sn` (13.5 nm), `gd` (6.7 nm), `tb` (6.5 nm) |
 | `preset` | `"nxe3400b"` | — | Sn only: `nxe3400b` (250 W at IF) or `nxe3800e` (500 W; the 43 kW drive behind it is an assumed scaling) |
 | `drive_laser` | CO₂ (Sn) | — | `co2`, `solid_state_1um` (`1um`, `nd_yag`), `thulium_2um` (`2um`, `thulium`); sets the Sn CE default |
-| `sigma` | 0.9 | — | top-hat pupil radius, (0, 1]; not with `[illumination]` |
+| `sigma` | 0.9 | — | top-hat pupil radius, (0, 64): wider than the pupil above 1; not with `[illumination]` |
 | `wavelength_nm`, `bandwidth_pm`, `spectral_samples` | fuel preset, 5 | nm, pm, — | override the preset band; polychromatic samples |
 | `drive_laser_power_w`, `conversion_efficiency`, `transport_efficiency`, `rep_rate_hz` | preset | W, —, —, Hz | `transport_efficiency` is in-band 2π sr → IF |
 | `source_diameter_um` / `source_diameter_mm`, `collection_solid_angle_sr`, `illuminator_etendue_mm2_sr` | NXE-like geometry when any is given | µm / mm, sr, mm²·sr | turn on the étendue check; give the diameter once (1 mm = 1000 µm) |

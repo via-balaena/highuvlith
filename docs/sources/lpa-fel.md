@@ -229,7 +229,7 @@ Field names from [`highuvlith-cli/src/config.rs`](../../crates/highuvlith-cli/sr
 |---|---|---|---|
 | `type` | — | — | `"lpa_fel"` |
 | `wavelength_nm` | 25.0 | nm | With an undulator: must match the derived resonance within 5 %. |
-| `sigma`, `spectral_samples` | 0.7, preset | —, count | Top-hat pupil radius (0, 1]; polychromatic sample count. |
+| `sigma`, `spectral_samples` | 0.7, preset | —, count | Top-hat pupil radius (0, 64): wider than the pupil above 1; polychromatic sample count. |
 | `period_mm`, `undulator_k` | — | mm, — | Give both or neither. |
 | `num_periods` | 200 | — | Needs the undulator. |
 | `peak_current_a`, `norm_emittance_um`, `electron_energy_spread_rel`, `beta_m` | 1000, 0.5, 0.01, 1.0 | A, µm, —, m | Beam; derive ρ, gain length and the bandwidth 2ρλ. |
