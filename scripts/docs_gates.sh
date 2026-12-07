@@ -133,7 +133,7 @@ if [ "$RUN_EXAMPLES" = 1 ]; then
   if ! ls python/highuvlith/_native*.so >/dev/null 2>&1; then
     if cp "$SP"/mirror/python/highuvlith/_native*.so python/highuvlith/ 2>/dev/null; then echo "   (copied the compiled extension from the mirror)"; else echo "   (no compiled extension found: build it with maturin develop --release)"; fi
   fi
-  if PYTHONPATH="$WT/python" MPLBACKEND=Agg "$PROJPY" -m pytest -q tests/docs -p no:cacheprovider >"$SITE/ex.log" 2>&1; then echo "   ok ($(tail -1 "$SITE/ex.log"))"; else echo "   FAIL"; grep -E "FAILED|Error|assert|drift|Timeout" "$SITE/ex.log" | head -30; tail -3 "$SITE/ex.log"; gate_fail; fi
+  if PYTHONPATH="$WT/python" MPLBACKEND=Agg "$PROJPY" -m pytest -q -rs tests/docs -p no:cacheprovider >"$SITE/ex.log" 2>&1; then echo "   ok ($(tail -1 "$SITE/ex.log"))"; else echo "   FAIL"; grep -E "FAILED|Error|assert|drift|Timeout" "$SITE/ex.log" | head -30; tail -3 "$SITE/ex.log"; gate_fail; fi
 fi
 
 if [ "$RUN_QA" = 1 ]; then

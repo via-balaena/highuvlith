@@ -19,7 +19,8 @@
 >   For the last, the CLI's `--help` text, written in doc comments, no longer counts as broken doc links.
 > - The gate builds with Rust 1.96.0, which `rust-toolchain.toml` pins (Tentzhen pins the same), and with Python 3.12.16 for the Python package.
 >
-> Not in the gate yet: the Python side of his guide, which is pytest over `tests/python/` and `tests/docs/`, ruff, mypy, and running the example notebooks.
+> - The Python side of his guide passes too, with the Python packages `uv.lock` pins: pytest over `tests/python/`, where no test may skip; ruff, with the rules it checked by default before 0.16.0, which `pyproject.toml` now names; mypy; and the six example notebooks.
+> - So does every docs check in his `scripts/docs_gates.sh`, in strict mode and with the docs examples (`tests/docs/`), but two: `--qa`, which drives a browser, and `--figures`, which the script keeps off CI. For the docs checks to pass, `docs/masks-and-metrics.md`, which `mkdocs.yml` already redirected to `docs/masks.md`, is gone, and so are 11 images that no page shows and the figure registry doesn't list; the architecture figure lists `incoherent.rs`.
 >
 > Why the fork, in the words of Jon, who started it (2026-12-05): "I want to make it extremely legit, and the author gets the credit for the original repo but we make the fork ours." And, said first of his own inverse-lithography crate, whose parts this fork is to take in: "The idea is to make this a diamonded/overbuilt harness."
 

@@ -3,8 +3,10 @@
 #
 # Every Rust check CONTRIBUTING.md's "Tests and lints" lists, on all four crates: where the guide
 # leaves the GUI out (its cargo test and cargo doc lines), this gate keeps it in, and clippy covers
-# every target, not only the libraries. The Python checks the guide lists (pytest, ruff, mypy, the
-# notebooks) are not here yet; the README's fork note says so.
+# every target, not only the libraries. Then the guide's Python checks (pytest, ruff, mypy, the
+# notebooks), with the Python packages uv.lock pins, and scripts/docs_gates.sh in strict mode with
+# the docs examples: every docs check but --qa, which drives a browser, and --figures, which the
+# script refuses under CI.
 name: Quality Gate
 
 on:
@@ -63,3 +65,84 @@ jobs:
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      # uv, lychee and node: their makers' Linux builds, each archive checked against its sha256
+      # (the makers publish each beside its archive), at the versions the run prints.
+      - name: uv 0.13.7, lychee 0.24.2 and node 26.13.0
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools/bin"
+          cd "$RUNNER_TEMP"
+          curl -sSfL -O https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-unknown-linux-gnu.tar.gz
+          curl -sSfL -O https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          curl -sSfL -O https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-x64.tar.xz
+          sha256sum -c - <<'EOF'
+          c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83  uv-x86_64-unknown-linux-gnu.tar.gz
+          1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  lychee-x86_64-unknown-linux-gnu.tar.gz
+          d28a96af6c38596f6d9d97c0ee531c13d238d757742387d1928de822d959e997  node-v26.13.0-linux-x64.tar.xz
+          EOF
+          tar xzf uv-x86_64-unknown-linux-gnu.tar.gz -C "$tools/bin" --strip-components=1
+          tar xzf lychee-x86_64-unknown-linux-gnu.tar.gz -C "$tools/bin" --strip-components=1 \
+            lychee-x86_64-unknown-linux-gnu/lychee
+          tar xJf node-v26.13.0-linux-x64.tar.xz -C "$tools"
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          echo "$tools/node-v26.13.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Check each tool's version
+        run: |
+          set -euo pipefail
+          uv --version | tee /dev/stderr | grep -qE '^uv 0\.13\.7( |$)'
+          lychee --version | tee /dev/stderr | grep -qE '^lychee 0\.24\.2( |$)'
+          node --version | tee /dev/stderr | grep -qE '^v26\.13\.0$'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      # Every extra and every group, at the versions uv.lock pins; --locked refuses a lock that
+      # pyproject.toml has moved away from. The package itself is built next, by maturin.
+      - name: The Python packages uv.lock pins
+        env:
+          UV_PYTHON: ${{ steps.python.outputs.python-path }}
+          UV_PYTHON_DOWNLOADS: never
+        run: uv sync --locked --all-extras --all-groups --no-install-project
+      # The guide's `maturin develop`, in release, as the docs' recorded outputs were run.
+      - name: Build the extension into that environment
+        env:
+          VIRTUAL_ENV: ${{ github.workspace }}/.venv
+        run: .venv/bin/maturin develop --release --uv
+      # The guide's pytest, ruff and mypy lines. -rs lists each skipped test with its reason; none
+      # may skip here, since a test that skips for a missing package or binary would pass unseen.
+      - name: pytest tests/python
+        env:
+          MPLBACKEND: Agg
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m pytest tests/python/ -v --timeout=120 -rs | tee "$RUNNER_TEMP/pytest-python.log"
+          ! grep -E '^SKIPPED' "$RUNNER_TEMP/pytest-python.log"
+      - run: .venv/bin/ruff check python/
+      - run: .venv/bin/mypy python/highuvlith/ --ignore-missing-imports
+      - name: The example notebooks, executed headlessly
+        env:
+          MPLBACKEND: Agg
+        run: |
+          set -euo pipefail
+          for nb in examples/notebooks/*.ipynb; do
+            echo "$nb"
+            .venv/bin/jupyter nbconvert --to notebook --execute --stdout "$nb" > /dev/null
+          done
+      # Gate 6's tests run the CLI (test_rosetta.py) where HUV_CLI points; cargo test built it above.
+      # One test skips by design, a figure registry check that leaves captures to the docs pages;
+      # any other skip fails this step.
+      - name: Every docs check of scripts/docs_gates.sh that runs here, strict
+        env:
+          DOCSVENV: ${{ github.workspace }}/.venv
+          PROJPY: ${{ github.workspace }}/.venv/bin/python
+          LYCHEE: lychee
+          NODE: node
+          HUV_CLI: ${{ github.workspace }}/target/debug/highuvlith
+          SITE_DIR: ${{ runner.temp }}/site
+        run: |
+          set -euo pipefail
+          cargo build -p highuvlith-cli --locked
+          bash scripts/docs_gates.sh . --examples --strict
+          ! grep -E '^SKIPPED' "$SITE_DIR/ex.log" | grep -v 'captures are docs-page assets'
