@@ -130,6 +130,13 @@ jobs:
             echo "$nb"
             .venv/bin/jupyter nbconvert --to notebook --execute --stdout "$nb" > /dev/null
           done
+      # docs/javascripts/tests/playground.test.mjs measures playground.js's growth against main's
+      # copy where the checkout has a main branch, as a clone does, and otherwise against a recorded
+      # 38 434 bytes, which upstream's file at b59f7ea already exceeds by 25 605 bytes, 5 over the
+      # test's 25 KB. A pull request's checkout has no main branch, so main is fetched, and the gate
+      # measures what a local run does.
+      - name: A main branch for the playground's size budget
+        run: git rev-parse --verify -q refs/heads/main || git fetch --no-tags --depth=1 origin main:main
       # Gate 6's tests run the CLI (test_rosetta.py) where HUV_CLI points; cargo test built it above.
       # One test skips by design, a figure registry check that leaves captures to the docs pages;
       # any other skip fails this step.
