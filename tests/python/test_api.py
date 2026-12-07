@@ -114,7 +114,12 @@ class TestSweepFocus:
         r = simulate_line_space(65.0, 180.0, max_kernels=30, **kw)
         assert r.aerial.contrast_between_pixels
         assert s['contrasts'][1] == pytest.approx(r.contrast, abs=1e-12)
-        assert r.contrast > r.aerial.contrast_of_pixels()
+        assert r.contrast > r.aerial.contrast_of_pixels() + 1e-6
+        # The dict says so, and gives the pixels' own beside them.
+        assert s['contrast_between_pixels'] is True
+        assert s['contrasts_of_pixels'][1] == pytest.approx(
+            r.aerial.contrast_of_pixels(), abs=1e-12
+        )
         # The images are BatchSimulator's: its pixels give the pixels' contrast.
         mask = huv.MaskConfig.line_space(cd_nm=65.0, pitch_nm=180.0)
         batch = huv.BatchSimulator(huv.SourceConfig(wavelength_nm=157.63, sigma_outer=0.7),

@@ -283,7 +283,8 @@ impl PySimulationEngine {
 
     /// Image contrast (I_max − I_min)/(I_max + I_min) at `focus_nm`, as
     /// `AerialImageResult.image_contrast()` gives it: between the pixels
-    /// where the pixel is under `λ/(4·NA)`, else of the pixels.
+    /// where the grid holds the engine's band (`intensity_cutoff_per_nm`),
+    /// else of the pixels.
     #[pyo3(signature = (focus_nm=0.0, mask=None))]
     fn image_contrast(
         &self,

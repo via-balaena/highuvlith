@@ -171,8 +171,9 @@ pub struct PyProcessWindowResult {
 }
 
 /// A process-window rectangle as a Python dict; `reaches_scan_edge` marks
-/// one that runs into either end of the focus scan, so its `dof_nm` is a
-/// lower bound.
+/// one that runs into either end of the focus scan, where a wider scan may
+/// hold a longer rectangle at the same latitude or a wider latitude at the
+/// same focus extent.
 fn rectangle_dict<'py>(
     py: Python<'py>,
     pw: &ProcessWindow,
@@ -270,8 +271,9 @@ impl PyProcessWindowResult {
 
     /// Depth of focus (nm) at the dose-to-size around best focus (in-spec
     /// focus range, spec crossings interpolated between focus samples).
-    /// Where the range reaches an end of the focus scan this is the scan's
-    /// length: `depth_of_focus_interval()` says so.
+    /// Where the range reaches an end of the focus scan, that end is the
+    /// scan's, not a spec crossing, and the depth of focus may be longer:
+    /// `depth_of_focus_interval()` says so.
     fn depth_of_focus(&self) -> f64 {
         self.inner.depth_of_focus()
     }
@@ -305,8 +307,9 @@ impl PyProcessWindowResult {
         self.inner.exposure_latitude()
     }
 
-    /// Get CD matrix as numpy array (doses x focuses); NaN where nothing
-    /// prints.
+    /// Get CD matrix as numpy array (doses x focuses); NaN where the
+    /// measured feature (the one holding the reference point) does not
+    /// print.
     #[getter]
     fn cd_matrix<'py>(&self, py: Python<'py>) -> Bound<'py, numpy::PyArray2<f64>> {
         self.inner.cd_matrix.to_pyarray(py)

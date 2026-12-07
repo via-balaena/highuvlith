@@ -161,9 +161,11 @@ pub fn sweep(
     };
     let orientation = measurement_orientation(config)?;
     // Contrast between the pixels where the grid can hold the image, else
-    // at them (see `simulate`).
+    // at them, with the reason (see `simulate`).
     let cutoff = engine.intensity_cutoff_per_nm();
     let mut contrasts = Vec::with_capacity(focuses.len());
+    let mut contrasts_of_pixels = Vec::with_capacity(focuses.len());
+    let mut reasons = Vec::with_capacity(focuses.len());
     let mut between = true;
     let mut profiles = Vec::with_capacity(focuses.len());
     let mut x_nm = Vec::new();
@@ -171,6 +173,8 @@ pub fn sweep(
         let e = metrics::image_extremes(aerial, cutoff);
         between &= e.band_limited;
         contrasts.push(e.contrast);
+        contrasts_of_pixels.push(metrics::image_contrast(&aerial.data));
+        reasons.push(e.pixels_only.map(|why| why.reason(cutoff)));
         let (x, profile) = measurement_profile(aerial, orientation);
         x_nm = x;
         profiles.push(profile);
@@ -195,6 +199,8 @@ pub fn sweep(
                 "focus_nm": focus,
                 "intensity_threshold": resist.intensity_threshold(dose),
                 "contrast": contrasts[j],
+                "contrast_of_pixels": contrasts_of_pixels[j],
+                "contrast_pixels_only_reason": reasons[j],
                 "cd_nm": finite_or_null(pw.cd_matrix[[i, j]]),
             }));
         }
@@ -271,7 +277,8 @@ pub fn sweep(
             "pixel_nm": grid.pixel_nm,
             "spectrum": spectrum,
         },
-        // Each result's contrast is between the pixels (true) or at them.
+        // Whether every result's contrast is between the pixels (true), or
+        // some are at them (false; each result says why).
         "contrast_between_pixels": between,
         "focuses": focuses,
         "doses": doses,
@@ -442,20 +449,27 @@ mod tests {
     }
 
     /// Contrast through focus is between the pixels, as `simulate` gives it,
-    /// where the pixel is under λ/(4·NA) (52.5 nm here); at a coarser pixel
-    /// it is the pixels' own, and the JSON says so.
+    /// where the pixel is under half the engine's band's shortest period
+    /// (`1/(2·intensity_cutoff_per_nm)`, under 35 nm here: F2 at NA 0.75,
+    /// σ 0.5); at a coarser pixel it is the pixels' own, and the JSON says
+    /// so and why.
     #[test]
     fn test_sweep_contrast_is_between_the_pixels_where_the_grid_holds_it() {
         let cfg = SimConfig::from_toml_str(SWEEP_TOML).unwrap();
         cfg.validate().unwrap();
         let swept = sweep(&cfg, &[0.0], Some(&[30.0])).unwrap();
         assert_eq!(swept["contrast_between_pixels"], true);
-        let c = swept["results"][0]["contrast"].as_f64().unwrap();
+        let r = &swept["results"][0];
+        let c = r["contrast"].as_f64().unwrap();
         let single = crate::commands::simulate::simulate(&cfg, Some(0.0), None).unwrap();
         assert_eq!(single.summary["contrast_between_pixels"], true);
+        assert!(single.summary["contrast_pixels_only_reason"].is_null());
+        assert!(r["contrast_pixels_only_reason"].is_null());
         let s = single.summary["contrast"].as_f64().unwrap();
         assert!((c - s).abs() < 1e-12, "{c} vs {s}");
-        assert!(s > single.summary["contrast_of_pixels"].as_f64().unwrap());
+        let at_pixels = single.summary["contrast_of_pixels"].as_f64().unwrap();
+        assert!(s > at_pixels + 1e-6, "{s} vs {at_pixels}");
+        assert_eq!(r["contrast_of_pixels"].as_f64().unwrap(), at_pixels);
         let coarse = SimConfig::from_toml_str(
             &SWEEP_TOML.replace("size = 64\npixel_nm = 4.6875", "size = 16\npixel_nm = 75.0"),
         )
@@ -463,8 +477,16 @@ mod tests {
         coarse.validate().unwrap();
         let swept = sweep(&coarse, &[0.0], Some(&[30.0])).unwrap();
         assert_eq!(swept["contrast_between_pixels"], false);
+        let r = &swept["results"][0];
+        let why = r["contrast_pixels_only_reason"].as_str().unwrap();
+        assert!(
+            why.starts_with("the pixel is not under 1/(2·band) = "),
+            "{why}"
+        );
+        assert_eq!(r["contrast"], r["contrast_of_pixels"]);
         let single = crate::commands::simulate::simulate(&coarse, Some(0.0), None).unwrap();
         assert_eq!(single.summary["contrast_between_pixels"], false);
+        assert_eq!(single.summary["contrast_pixels_only_reason"], why);
         assert_eq!(
             single.summary["contrast"],
             single.summary["contrast_of_pixels"]

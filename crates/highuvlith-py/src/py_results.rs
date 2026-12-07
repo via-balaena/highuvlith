@@ -18,8 +18,9 @@ pub struct PyAerialImageResult {
     pub x_max_nm: f64,
     pub y_min_nm: f64,
     pub y_max_nm: f64,
-    /// The band `2·NA/λ` (1/nm) of the engine that computed the image, or
-    /// `None` for an image from elsewhere.
+    /// The intensity band (1/nm) of the engine that computed the image
+    /// (its `intensity_cutoff_per_nm`), or `None` for an image from
+    /// elsewhere.
     pub intensity_cutoff_per_nm: Option<f64>,
 }
 
@@ -64,8 +65,10 @@ impl PyAerialImageResult {
         }
     }
 
-    /// The image's extremes and contrast: between the pixels where the
-    /// band is known and the pixel is under `λ/(4·NA)`, else the pixels'.
+    /// The image's extremes and contrast as `metrics::image_extremes` gives
+    /// them for the engine's band: between the pixels where the band is
+    /// known, the pixel is under half its shortest period and the image
+    /// holds nothing beyond it, else the pixels'.
     fn extremes(&self) -> metrics::ImageExtremes {
         let grid = Grid2D {
             data: self.intensity.clone(),
@@ -163,12 +166,14 @@ impl PyAerialImageResult {
     }
 
     /// Image contrast (I_max − I_min)/(I_max + I_min): of the image between
-    /// its pixels where the result knows its engine's band `2·NA/λ` and the
-    /// pixel is under `λ/(4·NA)` (`contrast_between_pixels`), else of the
-    /// pixels' values (`contrast_of_pixels()`). Pixel centres sit half a
-    /// pixel either side of the field centre, so the pixels alone miss a
-    /// peak there: a cosine with an even number N of pixels per period
-    /// reads cos(π/N) low.
+    /// its pixels where the result knows its engine's band
+    /// (`intensity_cutoff_per_nm`), the pixel is under half the band's
+    /// shortest period and the image holds nothing beyond the band
+    /// (`contrast_between_pixels`), else of the pixels' values
+    /// (`contrast_of_pixels()`; `contrast_pixels_only_reason` says why).
+    /// Pixel centres sit half a pixel either side of the field centre, so
+    /// the pixels alone miss a peak there: a cosine with an even number N of
+    /// pixels per period reads cos(π/N) times its contrast.
     fn image_contrast(&self) -> f64 {
         self.extremes().contrast
     }
@@ -177,6 +182,14 @@ impl PyAerialImageResult {
     #[getter]
     fn contrast_between_pixels(&self) -> bool {
         self.extremes().band_limited
+    }
+
+    /// Why `image_contrast()` and `extremes()` are the pixels' own, or None
+    /// where they are between the pixels.
+    #[getter]
+    fn contrast_pixels_only_reason(&self) -> Option<String> {
+        let cutoff = self.intensity_cutoff_per_nm.unwrap_or(f64::NAN);
+        self.extremes().pixels_only.map(|why| why.reason(cutoff))
     }
 
     /// `(I_min, I_max)`, between the pixels as `image_contrast()`.
@@ -191,7 +204,7 @@ impl PyAerialImageResult {
         metrics::image_contrast(&self.intensity)
     }
 
-    /// The band `2·NA/λ` (1/nm) of the engine that computed the image, or
+    /// The intensity band (1/nm) of the engine that computed the image, or
     /// None for an image from elsewhere.
     #[getter]
     fn intensity_cutoff_per_nm(&self) -> Option<f64> {
@@ -271,6 +284,11 @@ impl PyAerialImageResult {
             return false;
         }
         if self.intensity.shape() != other.intensity.shape() {
+            return false;
+        }
+        // The band decides `image_contrast()`: equal images of different
+        // bands are not equal results.
+        if self.intensity_cutoff_per_nm != other.intensity_cutoff_per_nm {
             return false;
         }
         self.intensity

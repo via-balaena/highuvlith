@@ -110,14 +110,22 @@ fn run_example(name: &str) {
             stderr.contains(&format!("a clear mask images to {captured:.4}")),
             "{name}:\n{stderr}"
         );
-        // Contrast between the pixels where the grid holds the image: never
-        // below the pixels' own, and printed beside it.
+        // Contrast between the pixels where the grid holds the image: that of
+        // the extremes reported, above the pixels' own (by 8.5e-6 at the
+        // least among the examples run here, sim_entangled's), and printed
+        // beside it.
         let contrast = json["contrast"].as_f64().unwrap();
         let at_pixels = json["contrast_of_pixels"].as_f64().unwrap();
         if json["contrast_between_pixels"].as_bool().unwrap() {
+            assert!(json["contrast_pixels_only_reason"].is_null(), "{name}");
+            let i_min = json["i_min"].as_f64().unwrap();
             assert!(
-                contrast >= at_pixels - 1e-12,
-                "{name}: {contrast} < {at_pixels}"
+                (contrast - (i_max - i_min) / (i_max + i_min)).abs() < 1e-12,
+                "{name}: {contrast}"
+            );
+            assert!(
+                contrast > at_pixels + 1e-6,
+                "{name}: {contrast} vs {at_pixels}"
             );
             assert!(
                 stderr.contains(&format!(
@@ -127,7 +135,11 @@ fn run_example(name: &str) {
             );
         } else {
             assert_eq!(contrast, at_pixels, "{name}");
-            assert!(stderr.contains("(at the pixels only"), "{name}:\n{stderr}");
+            let why = json["contrast_pixels_only_reason"].as_str().unwrap();
+            assert!(
+                stderr.contains(&format!("(at the pixels only: {why}, so the image")),
+                "{name}:\n{stderr}"
+            );
         }
     }
 }
@@ -217,7 +229,8 @@ fn sweep_writes_bossung_and_ed_window() {
 /// The sweep `docs/cli.md` shows: over ±150 nm the line is in spec from end
 /// to end, so the depth of focus at size is printed "≥ 300.0 nm" with a line
 /// saying to widen the scan, while the DOF@5 %EL rectangle ends inside it.
-/// Over ±1000 nm the same interval (−200 nm does not print) has no "≥".
+/// Over ±1000 nm the same interval (at −200 nm no swept dose prints) has
+/// no "≥".
 #[test]
 fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
     let dir = scratch_dir();
@@ -250,6 +263,58 @@ fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
     let wide = sweep("-1000,1000,41", "wide.json");
     assert!(wide.contains("  DOF (at size):  300.0 nm\n"), "{wide}");
     assert!(!wide.contains('≥'), "{wide}");
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("wide.json")).unwrap()).unwrap();
+    let at_200: Vec<&serde_json::Value> = json["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["focus_nm"].as_f64() == Some(-200.0))
+        .collect();
+    assert_eq!(at_200.len(), 5);
+    assert!(at_200.iter().all(|r| r["cd_nm"].is_null()), "{at_200:?}");
+}
+
+#[test]
+fn simulate_says_why_its_contrast_is_the_pixels() {
+    // The examples whose contrast is the pixels' (liga, sim_betatron,
+    // sim_xray_tube) have a `[deep]` table, so `run_example` runs them
+    // through `deep` and never checks this. This runs `simulate` on sim.toml
+    // with a 45 nm pixel, coarser than the limit the reason gives.
+    let dir = scratch_dir();
+    let text = std::fs::read_to_string(examples_dir().join("sim.toml")).unwrap();
+    let mut doc: toml::Table = text.parse().unwrap();
+    let grid = doc["grid"].as_table_mut().unwrap();
+    grid.insert("size".into(), toml::Value::Integer(16));
+    grid.insert("pixel_nm".into(), toml::Value::Float(45.0));
+    let config = dir.join("coarse.toml");
+    std::fs::write(&config, toml::to_string(&doc).unwrap()).unwrap();
+    let out = dir.join("coarse.json");
+    let (_, stderr) = run(&[
+        "simulate",
+        "--config",
+        config.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]);
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(json["contrast_between_pixels"], false, "{json}");
+    assert_eq!(json["contrast"], json["contrast_of_pixels"], "{json}");
+    let why = json["contrast_pixels_only_reason"].as_str().unwrap();
+    let limit: f64 = why
+        .strip_prefix("the pixel is not under 1/(2·band) = ")
+        .and_then(|t| t.strip_suffix(" nm"))
+        .unwrap_or_else(|| panic!("{why}"))
+        .parse()
+        .unwrap();
+    assert!(limit < 45.0, "{why}");
+    assert!(
+        stderr.contains(&format!(
+            "(at the pixels only: {why}, so the image between them is not known)"
+        )),
+        "{stderr}"
+    );
 }
 
 #[test]

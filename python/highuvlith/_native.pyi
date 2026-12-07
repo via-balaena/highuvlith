@@ -705,16 +705,23 @@ class AerialImageResult:
     def image_contrast(self) -> float:
         """Image contrast (I_max - I_min)/(I_max + I_min): of the image
         between its pixels where the result knows its engine's band
-        2·NA/λ and the pixel is under λ/(4·NA) (``contrast_between_pixels``),
-        else of the pixels' values (``contrast_of_pixels()``). Pixel centres
-        sit half a pixel either side of the field centre, so the pixels
-        alone miss a peak there: a cosine with an even number N of pixels
-        per period reads cos(π/N) low."""
+        (``intensity_cutoff_per_nm``), the pixel is under half the band's
+        shortest period and the image holds nothing beyond the band
+        (``contrast_between_pixels``), else of the pixels' values
+        (``contrast_of_pixels()``; ``contrast_pixels_only_reason`` says
+        why). Pixel centres sit half a pixel either side of the field
+        centre, so the pixels alone miss a peak there: a cosine with an even
+        number N of pixels per period reads cos(π/N) times its contrast."""
         ...
     @property
     def contrast_between_pixels(self) -> bool:
         """Whether ``image_contrast()`` and ``extremes()`` are between the
         pixels."""
+        ...
+    @property
+    def contrast_pixels_only_reason(self) -> Optional[str]:
+        """Why ``image_contrast()`` and ``extremes()`` are the pixels' own,
+        or None where they are between the pixels."""
         ...
     def extremes(self) -> tuple[float, float]:
         """(I_min, I_max), between the pixels as ``image_contrast()``."""
@@ -724,8 +731,8 @@ class AerialImageResult:
         ...
     @property
     def intensity_cutoff_per_nm(self) -> Optional[float]:
-        """The band 2·NA/λ (1/nm) of the engine that computed the image, or
-        None for an image from elsewhere."""
+        """The intensity band (1/nm) of the engine that computed the
+        image, or None for an image from elsewhere."""
         ...
     def nils(self, threshold: float = 0.3) -> Optional[float]:
         """Legacy NILS at the y=0 cross-section (feature straddling the field
@@ -896,7 +903,7 @@ class SimulationEngine:
     def image_contrast(self, focus_nm: float = 0.0, mask: Optional[MaskConfig] = None) -> float:
         """Image contrast (I_max - I_min)/(I_max + I_min) at focus_nm, as
         ``AerialImageResult.image_contrast()`` gives it: between the pixels
-        where the pixel is under λ/(4·NA), else of the pixels."""
+        where the grid holds the engine's band, else of the pixels."""
         ...
     def num_kernels(self) -> int:
         """Number of SOCS kernels in the decomposition."""
@@ -991,7 +998,8 @@ class ProcessWindowResult:
         ...
     @property
     def cd_matrix(self) -> np.ndarray:
-        """CD (nm) per (dose, focus); NaN where nothing prints."""
+        """CD (nm) per (dose, focus); NaN where the measured feature (the
+        one holding the reference point) does not print."""
         ...
     @property
     def doses(self) -> np.ndarray: ...
@@ -1010,9 +1018,10 @@ class ProcessWindowResult:
     @property
     def cd_tolerance_pct(self) -> float: ...
     def depth_of_focus(self) -> float:
-        """Depth of focus (nm) at the dose-to-size around best focus; the
-        scan's length where the in-spec range reaches an end of the focus
-        scan (see ``depth_of_focus_interval``)."""
+        """Depth of focus (nm) at the dose-to-size around best focus. Where
+        the in-spec range reaches an end of the focus scan, that end is the
+        scan's, and the depth of focus may be longer (see
+        ``depth_of_focus_interval``)."""
         ...
     def depth_of_focus_interval(self) -> Optional[dict[str, object]]:
         """The in-spec focus interval ``depth_of_focus`` measures:
@@ -1045,7 +1054,8 @@ class ProcessWindowResult:
     def dof_at_el(self, el_pct: float = 5.0) -> Optional[dict[str, float]]:
         """Largest-DOF process-window rectangle with EL >= ``el_pct``; its
         ``reaches_scan_edge`` is True where it runs into an end of the focus
-        scan, so its ``dof_nm`` is a lower bound."""
+        scan, so its ``dof_nm`` is a lower bound (a wider scan may hold a
+        longer rectangle at this latitude)."""
         ...
     def el_at_dof(self, dof_nm: float) -> Optional[dict[str, float]]:
         """Largest-EL process-window rectangle of focus extent ``dof_nm``."""

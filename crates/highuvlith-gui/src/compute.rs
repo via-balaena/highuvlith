@@ -328,18 +328,18 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
     let image_ms = t1.elapsed().as_secs_f64() * 1e3;
     let mut warnings = scene_warnings(&req.scene, &resolved, &engine, req.focus_nm)?;
 
-    // Extremes between the pixels where the grid can hold the image (pixel
-    // under λ/(4·NA)), else the pixels' own.
+    // Extremes between the pixels where the grid can hold the image (see
+    // `metrics::image_extremes`), else the pixels' own, with the reason.
     let cutoff = engine.intensity_cutoff_per_nm();
     let extremes = metrics::image_extremes(&image, cutoff);
     let (contrast, i_max, i_min) = (extremes.contrast, extremes.i_max, extremes.i_min);
     let data = image.data;
     let contrast_of_pixels = metrics::image_contrast(&data);
-    if !extremes.band_limited {
+    if let Some(why) = extremes.pixels_only {
         warnings.push(format!(
-            "the pixel is not under \u{3bb}/(4\u{b7}NA) = {:.2} nm, so the image between \
-             pixels is not known: contrast and I_min / I_max are the pixels' own",
-            0.5 / cutoff
+            "{}, so the image between pixels is not known: contrast and I_min / I_max are \
+             the pixels' own",
+            why.reason(cutoff)
         ));
     }
     let profile = metrics::centre_profile(&data);
@@ -1334,8 +1334,9 @@ mod tests {
     }
 
     /// At 75 nm pixels (four periods of 300 nm on 16) the grid cannot hold
-    /// an image of band 2·NA/λ (λ/(4·NA) = 52.5 nm): the contrast is the
-    /// pixels' own, and a warning says so.
+    /// the engine's image (its band asks for a pixel under
+    /// `1/(2·intensity_cutoff_per_nm)`): the contrast is the pixels' own,
+    /// and a warning says why.
     #[test]
     fn a_pixel_too_coarse_for_the_image_gives_the_pixels_contrast_and_says_so() {
         let cache = EngineCache::default();
@@ -1352,7 +1353,10 @@ mod tests {
         assert!(!r.contrast_between_pixels);
         assert_eq!(r.contrast, r.contrast_of_pixels);
         assert!(
-            r.warnings.iter().any(|w| w.contains("between pixels")),
+            r.warnings.iter().any(
+                |w| w.starts_with("the pixel is not under 1/(2\u{b7}band) = ")
+                    && w.contains("so the image between pixels is not known")
+            ),
             "{:?}",
             r.warnings
         );

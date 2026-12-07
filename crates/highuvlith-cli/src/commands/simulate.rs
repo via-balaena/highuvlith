@@ -187,9 +187,10 @@ pub fn simulate(
     };
     let elapsed = start.elapsed();
 
-    // Extremes between the pixels where the grid can hold the image (pixel
-    // under λ/(4·NA)), else the pixels' own.
-    let extremes = metrics::image_extremes(&aerial, engine.intensity_cutoff_per_nm());
+    // Extremes between the pixels where the grid can hold the image (see
+    // `metrics::image_extremes`), else the pixels' own, with the reason.
+    let cutoff = engine.intensity_cutoff_per_nm();
+    let extremes = metrics::image_extremes(&aerial, cutoff);
     let (contrast, max_i, min_i) = (extremes.contrast, extremes.i_max, extremes.i_min);
     let contrast_of_pixels = metrics::image_contrast(&aerial.data);
 
@@ -200,19 +201,16 @@ pub fn simulate(
 
     eprintln!("Compute: {:.2?}", elapsed);
     eprintln!("Results:");
-    if extremes.band_limited {
-        eprintln!(
+    match extremes.pixels_only {
+        None => eprintln!(
             "  Contrast:  {:.4} (between the pixels; at the pixels {:.4})",
             contrast, contrast_of_pixels
-        );
-    } else {
-        eprintln!(
-            "  Contrast:  {:.4} (at the pixels only: pixel_nm {} is not under \
-             λ/(4·NA) = {:.3} nm, so the image between them is not known)",
+        ),
+        Some(why) => eprintln!(
+            "  Contrast:  {:.4} (at the pixels only: {}, so the image between them is not known)",
             contrast,
-            grid.pixel_nm,
-            0.5 / engine.intensity_cutoff_per_nm()
-        );
+            why.reason(cutoff)
+        ),
     }
     eprintln!("  I_max:     {:.4}", max_i);
     eprintln!("  I_min:     {:.4}", min_i);
@@ -224,9 +222,10 @@ pub fn simulate(
             cd
         ),
         None => eprintln!(
-            "  Printed CD: n/a — no {} feature at I = {:.4} (nothing prints, or it merges)",
-            tone_label(tone),
-            threshold
+            "  Printed CD: n/a — at I = {:.4} the {} feature at the field centre does not \
+             print, or has no edges (the whole period is of that tone)",
+            threshold,
+            tone_label(tone)
         ),
     }
     if let Some(n) = nils {
@@ -268,6 +267,7 @@ pub fn simulate(
         "i_max": max_i,
         "i_min": min_i,
         "contrast_between_pixels": extremes.band_limited,
+        "contrast_pixels_only_reason": extremes.pixels_only.map(|why| why.reason(cutoff)),
         "contrast_of_pixels": contrast_of_pixels,
         "printed_cd_nm": printed_cd,
         "nils": nils,
