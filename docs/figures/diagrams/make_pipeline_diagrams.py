@@ -62,7 +62,7 @@ BYPASS: dict[str, tuple[str, str]] = {
 # ---------------------------------------------------------------------------
 
 CORE_BLOCKS: list[tuple[str, tuple[str, ...]]] = [
-    ("Imaging", ("aerial.rs", "mask.rs", "metrics.rs", "math", "compute")),
+    ("Imaging", ("aerial.rs", "incoherent.rs", "mask.rs", "metrics.rs", "math", "compute")),
     ("Optics & materials", ("optics", "materials", "thinfilm.rs")),
     ("Sources", ("source.rs", "source_models")),
     ("Process & deep layers", ("resist.rs", "volumetric.rs", "process.rs", "deep_xray.rs", "interference.rs",
