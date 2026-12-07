@@ -220,8 +220,8 @@ The same through-focus sweep, run for a conventional fill and a matched dipole o
 
 <figure markdown="span">
 
-![Best focus of 90 nm lines at 180 nm pitch, F2 157.63 nm, NA 0.75: the aerial image and its cut under conventional sigma 0.7 (contrast 0.59) and under an x-dipole (0.90), with the contrast-against-focus curves of both beside them.](assets/images/sim/anim/through-focus-rest-light.png#gh-light-mode-only)
-![Best focus of 90 nm lines at 180 nm pitch, F2 157.63 nm, NA 0.75: the aerial image and its cut under conventional sigma 0.7 (contrast 0.59) and under an x-dipole (0.90), with the contrast-against-focus curves of both beside them.](assets/images/sim/anim/through-focus-rest-dark.png#gh-dark-mode-only)
+![Best focus of 90 nm lines at 180 nm pitch, F2 157.63 nm, NA 0.75: the aerial image and its cut under conventional sigma 0.7 (contrast 0.59) and under an x-dipole (0.91), with the contrast-against-focus curves of both beside them.](assets/images/sim/anim/through-focus-rest-light.png#gh-light-mode-only)
+![Best focus of 90 nm lines at 180 nm pitch, F2 157.63 nm, NA 0.75: the aerial image and its cut under conventional sigma 0.7 (contrast 0.59) and under an x-dipole (0.91), with the contrast-against-focus curves of both beside them.](assets/images/sim/anim/through-focus-rest-dark.png#gh-dark-mode-only)
 
 <figcaption><strong>Best focus, the resting frame of the through-focus animation.</strong> 90 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75: conventional σ 0.7 above, an x-dipole at σ_c ≈ 0.58 below; the curves at right show how each loses contrast with defocus (the animation plays on the getting-started page). <em>Model: defocus / through-focus imaging ✅ · scalar, thin mask, no flare, no resist.</em></figcaption>
 </figure>
@@ -376,7 +376,7 @@ print(f"{d['num_kernels']} kernels capture {d['captured_energy_fraction']:.4f} o
 ???+ success "Output"
 
     ```text
-    9 kernels capture 1.0000 of the TCC trace from 1176 source points; contrast 0.454
+    9 kernels capture 1.0000 of the TCC trace from 1176 source points; contrast 0.455
     ```
 
 ### CLI and TOML

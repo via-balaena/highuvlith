@@ -39,8 +39,10 @@ pub fn parse_range(s: &str) -> anyhow::Result<Vec<f64>> {
     Ok((0..steps).map(|i| start + i as f64 * step).collect())
 }
 
-/// JSON form of a process-window rectangle.
-fn rectangle_json(r: &ProcessRectangle) -> serde_json::Value {
+/// JSON form of a process-window rectangle; `reaches_scan_edge` marks one
+/// that runs into either end of the focus scan, so its `dof_nm` is a lower
+/// bound.
+fn rectangle_json(r: &ProcessRectangle, pw: &ProcessWindow) -> serde_json::Value {
     serde_json::json!({
         "focus_min_nm": r.focus_min_nm,
         "focus_max_nm": r.focus_max_nm,
@@ -48,7 +50,17 @@ fn rectangle_json(r: &ProcessRectangle) -> serde_json::Value {
         "dose_max_mj_cm2": r.dose_max_mj_cm2,
         "dof_nm": r.dof_nm(),
         "exposure_latitude_pct": r.exposure_latitude_pct(),
+        "reaches_scan_edge": pw.reaches_scan_edge(r),
     })
+}
+
+/// "≥ " before a depth of focus that the focus scan cut short.
+fn at_least(cut: bool) -> &'static str {
+    if cut {
+        "≥ "
+    } else {
+        ""
+    }
 }
 
 /// A finite number, or JSON `null` (NaN CDs mean "does not print").
@@ -148,11 +160,21 @@ pub fn sweep(
         }
     };
     let orientation = measurement_orientation(config)?;
+    // Contrast between the pixels where the grid can hold the image, else
+    // at them, with the reason (see `simulate`).
+    let cutoff = engine.intensity_cutoff_per_nm();
     let mut contrasts = Vec::with_capacity(focuses.len());
+    let mut contrasts_of_pixels = Vec::with_capacity(focuses.len());
+    let mut reasons = Vec::with_capacity(focuses.len());
+    let mut between = true;
     let mut profiles = Vec::with_capacity(focuses.len());
     let mut x_nm = Vec::new();
     for aerial in &images {
-        contrasts.push(metrics::image_contrast(&aerial.data));
+        let e = metrics::image_extremes(aerial, cutoff);
+        between &= e.band_limited;
+        contrasts.push(e.contrast);
+        contrasts_of_pixels.push(metrics::image_contrast(&aerial.data));
+        reasons.push(e.pixels_only.map(|why| why.reason(cutoff)));
         let (x, profile) = measurement_profile(aerial, orientation);
         x_nm = x;
         profiles.push(profile);
@@ -177,6 +199,8 @@ pub fn sweep(
                 "focus_nm": focus,
                 "intensity_threshold": resist.intensity_threshold(dose),
                 "contrast": contrasts[j],
+                "contrast_of_pixels": contrasts_of_pixels[j],
+                "contrast_pixels_only_reason": reasons[j],
                 "cd_nm": finite_or_null(pw.cd_matrix[[i, j]]),
             }));
         }
@@ -188,8 +212,12 @@ pub fn sweep(
     let best_focus = pw.best_focus();
     let dose_to_size = pw.dose_to_size();
     let dof = pw.depth_of_focus();
+    let dof_cut = pw
+        .depth_of_focus_interval()
+        .is_some_and(|i| i.reaches_scan_edge());
     let el = pw.exposure_latitude();
     let dof5 = pw.dof_at_el(5.0);
+    let dof5_cut = dof5.as_ref().is_some_and(|r| pw.reaches_scan_edge(r));
     let iso = if doses.len() > 1 {
         pw.iso_focal_dose()
     } else {
@@ -206,11 +234,12 @@ pub fn sweep(
         Some(d) => eprintln!("  Dose-to-size:   {:.2} mJ/cm²", d),
         None => eprintln!("  Dose-to-size:   n/a (target CD not printable at best focus)"),
     }
-    eprintln!("  DOF (at size):  {:.1} nm", dof);
+    eprintln!("  DOF (at size):  {}{:.1} nm", at_least(dof_cut), dof);
     eprintln!("  EL (best focus): {:.1} %", el);
     match &dof5 {
         Some(r) => eprintln!(
-            "  DOF @ 5% EL:    {:.1} nm (focus {:.1}…{:.1} nm, dose {:.2}…{:.2} mJ/cm²)",
+            "  DOF @ 5% EL:    {}{:.1} nm (focus {:.1}…{:.1} nm, dose {:.2}…{:.2} mJ/cm²)",
+            at_least(dof5_cut),
             r.dof_nm(),
             r.focus_min_nm,
             r.focus_max_nm,
@@ -221,6 +250,13 @@ pub fn sweep(
     }
     if let Some(d) = iso {
         eprintln!("  Iso-focal dose: {:.2} mJ/cm²", d);
+    }
+    if dof_cut || dof5_cut {
+        let (lo, hi) = pw.focus_scan_nm();
+        eprintln!(
+            "  ≥: in spec at an end of the focus scan ({lo:.1}…{hi:.1} nm), so the depth of \
+             focus may be longer than this; widen --focus-range"
+        );
     }
 
     let pitch = match mask_cfg.pattern() {
@@ -241,6 +277,9 @@ pub fn sweep(
             "pixel_nm": grid.pixel_nm,
             "spectrum": spectrum,
         },
+        // Whether every result's contrast is between the pixels (true), or
+        // some are at them (false; each result says why).
+        "contrast_between_pixels": between,
         "focuses": focuses,
         "doses": doses,
         "results": results,
@@ -255,8 +294,9 @@ pub fn sweep(
             "best_focus_nm": best_focus,
             "dose_to_size_mj_cm2": dose_to_size,
             "depth_of_focus_nm": dof,
+            "depth_of_focus_reaches_scan_edge": dof_cut,
             "exposure_latitude_pct": el,
-            "dof_at_5pct_el": dof5.as_ref().map(rectangle_json),
+            "dof_at_5pct_el": dof5.as_ref().map(|r| rectangle_json(r, &pw)),
             "iso_focal_dose_mj_cm2": iso,
             "dose_limits": pw
                 .dose_limits
@@ -366,6 +406,91 @@ mod tests {
         };
         assert!(cd_at(25.0) > cd_at(30.0) && cd_at(30.0) > cd_at(35.0));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A focus scan that ends while the line is still in spec marks the
+    /// depth of focus and the DOF@5 %EL rectangle as cut by the scan; a
+    /// scan wide enough to see both spec crossings does not.
+    #[test]
+    fn test_sweep_marks_a_depth_of_focus_cut_by_the_focus_scan() {
+        let run_with = |target: f64, focuses: &[f64]| {
+            let text = SWEEP_TOML.replace(
+                "dose_mj_cm2 = 30.0\n",
+                &format!(
+                    "dose_mj_cm2 = 30.0\nthreshold = 0.35\ncd_target_nm = {target}\n\
+                     cd_tolerance_pct = 10.0\n"
+                ),
+            );
+            let cfg = SimConfig::from_toml_str(&text).unwrap();
+            cfg.validate().unwrap();
+            sweep(&cfg, focuses, Some(&[27.0, 30.0, 33.0])).unwrap()
+        };
+        // The printed width in focus at the nominal dose is the target, so
+        // a ±5 nm scan is in spec from end to end.
+        let probe = run_with(150.0, &[0.0]);
+        let target = probe["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["dose_mj_cm2"].as_f64() == Some(30.0))
+            .and_then(|r| r["cd_nm"].as_f64())
+            .unwrap();
+        let narrow = run_with(target, &[-5.0, 0.0, 5.0]);
+        let pw = &narrow["process_window"];
+        assert_eq!(pw["depth_of_focus_reaches_scan_edge"], true, "{pw}");
+        assert!((pw["depth_of_focus_nm"].as_f64().unwrap() - 10.0).abs() < 1e-9);
+        assert_eq!(pw["dof_at_5pct_el"]["reaches_scan_edge"], true, "{pw}");
+        let wide: Vec<f64> = (0..41).map(|k| -1000.0 + 50.0 * k as f64).collect();
+        let full = run_with(target, &wide);
+        let pw = &full["process_window"];
+        assert_eq!(pw["depth_of_focus_reaches_scan_edge"], false, "{pw}");
+        assert!(pw["depth_of_focus_nm"].as_f64().unwrap() > 10.0);
+        assert_eq!(pw["dof_at_5pct_el"]["reaches_scan_edge"], false, "{pw}");
+    }
+
+    /// Contrast through focus is between the pixels, as `simulate` gives it,
+    /// where the pixel is under half the engine's band's shortest period
+    /// (`1/(2·intensity_cutoff_per_nm)`, under 35 nm here: F2 at NA 0.75,
+    /// σ 0.5); at a coarser pixel it is the pixels' own, and the JSON says
+    /// so and why.
+    #[test]
+    fn test_sweep_contrast_is_between_the_pixels_where_the_grid_holds_it() {
+        let cfg = SimConfig::from_toml_str(SWEEP_TOML).unwrap();
+        cfg.validate().unwrap();
+        let swept = sweep(&cfg, &[0.0], Some(&[30.0])).unwrap();
+        assert_eq!(swept["contrast_between_pixels"], true);
+        let r = &swept["results"][0];
+        let c = r["contrast"].as_f64().unwrap();
+        let single = crate::commands::simulate::simulate(&cfg, Some(0.0), None).unwrap();
+        assert_eq!(single.summary["contrast_between_pixels"], true);
+        assert!(single.summary["contrast_pixels_only_reason"].is_null());
+        assert!(r["contrast_pixels_only_reason"].is_null());
+        let s = single.summary["contrast"].as_f64().unwrap();
+        assert!((c - s).abs() < 1e-12, "{c} vs {s}");
+        let at_pixels = single.summary["contrast_of_pixels"].as_f64().unwrap();
+        assert!(s > at_pixels + 1e-6, "{s} vs {at_pixels}");
+        assert_eq!(r["contrast_of_pixels"].as_f64().unwrap(), at_pixels);
+        let coarse = SimConfig::from_toml_str(
+            &SWEEP_TOML.replace("size = 64\npixel_nm = 4.6875", "size = 16\npixel_nm = 75.0"),
+        )
+        .unwrap();
+        coarse.validate().unwrap();
+        let swept = sweep(&coarse, &[0.0], Some(&[30.0])).unwrap();
+        assert_eq!(swept["contrast_between_pixels"], false);
+        let r = &swept["results"][0];
+        let why = r["contrast_pixels_only_reason"].as_str().unwrap();
+        assert!(
+            why.starts_with("the pixel is not under 1/(2·band) = "),
+            "{why}"
+        );
+        assert_eq!(r["contrast"], r["contrast_of_pixels"]);
+        let single = crate::commands::simulate::simulate(&coarse, Some(0.0), None).unwrap();
+        assert_eq!(single.summary["contrast_between_pixels"], false);
+        assert_eq!(single.summary["contrast_pixels_only_reason"], why);
+        assert_eq!(
+            single.summary["contrast"],
+            single.summary["contrast_of_pixels"]
+        );
     }
 
     /// [process] threshold / cd_target_nm / cd_tolerance_pct drive the

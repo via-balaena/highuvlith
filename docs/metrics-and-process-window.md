@@ -74,12 +74,15 @@ explicit `FeatureTone`:
 
 | Function | Returns |
 |---|---|
-| `measure_cd_periodic(profile, x, t, tone)` | width of the `tone` feature whose centre is nearest the field centre |
+| `measure_cd_periodic(profile, x, t, tone)` | width of the `tone` feature at the field centre (`centre_feature`); `None` where it does not print, and no other feature is measured in its place |
+| `centre_feature(profile, x, t, tone)` | that feature's edges, width and centre: the one holding the bottom of the field centre's intensity basin, found by walking from the sample nearest the centre to a local extreme of the samples (downhill for Dark, uphill for Bright, across runs of equal samples), whatever `t` is; where the centre lies in the other tone the walk follows the slope to a neighbour, and on a level slope it takes the left one |
 | `periodic_features(profile, x, t, tone)` | every feature: edges, width, centre, edge slopes |
-| `image_log_slope(profile, x, t, tone)` | ILS $= \lvert dI/dx\rvert / t$ (1/nm), mean of the two edges |
+| `image_log_slope(profile, x, t, tone)` | ILS $= \lvert dI/dx\rvert / t$ (1/nm), mean of the centre feature's two edges |
 | `nils_periodic(profile, x, t, tone, width)` | NILS $= w \cdot$ ILS, $w$ = measured CD or a supplied nominal width |
 | `meef(...)`, `meef_central(cd, δ, f)` | MEEF $= \partial CD_\mathrm{wafer}/\partial CD_\mathrm{mask}$ (both at wafer scale) |
 | `centre_profile(image)` | y = 0 cross-section: four-row cubic midpoint rule $(-r_{-2}+9r_{-1}+9r_{+1}-r_{+2})/16$ |
+| `image_extremes(image, cutoff)`, `band_limited_contrast(image, cutoff)` | $I_\mathrm{min}$, $I_\mathrm{max}$ and contrast $(I_\mathrm{max} - I_\mathrm{min})/(I_\mathrm{max} + I_\mathrm{min})$ of the image between its pixels: its samples' Fourier terms up to the cutoff, climbed from each sampled local extreme whose cell (half a sample each way) may hold a value past the best found by more than 1e-9 of the largest sample; whether a peak whose nearest sample is not a sampled local extreme is always reached is `unknown`. The cutoff is the image's band, an engine's `intensity_cutoff_per_nm()`: $2(1+\sigma_\mathrm{max})f_c$ for the SOCS engine, whose kernels hold mask frequencies to $(1+\sigma_\mathrm{max})f_c$, and $2f_c$ for the incoherent imager, $f_c$ the optics' cutoff frequency (NA/λ for a lens) at the shortest wavelength. `image_extremes` falls back to the samples, and says why (`pixels_only`), where there is no band or no grid, a pixel is not under 1/(2·cutoff), a sample is not finite, or the Fourier terms miss a sample by more than 1e-9 of the largest (the image holds content beyond the cutoff) |
+| `image_contrast(image)` | contrast of the samples alone; pixel centres sit half a pixel either side of the field centre, so a cosine with an even number $N$ of pixels per period reads $\cos(\pi/N)$ times its contrast |
 
 The legacy open-profile functions `measure_cd`, `measure_cd_2d` and `nils` keep their
 signatures and semantics — the width between the two consecutive crossings whose
@@ -156,8 +159,12 @@ identical. `compute_threshold_model` takes the resist explicitly; `from_profiles
 focus–exposure matrices) are engine-free.
 
 Only one aerial image per focus is computed. Every dose is evaluated on the stored
-cross-sections, so dose is continuous: at each focus the measured feature is tracked
-through its extreme-intensity sample, its CD is monotone in the threshold, and the
+cross-sections, so dose is continuous. The measured feature is chosen once for the
+whole window: its reference point is the bottom of the field centre's intensity basin
+(`centre_feature`) on the profile at the focus nearest 0, and every cell is the width of
+the feature containing that point at that dose and focus, NaN where none does (the
+feature does not print there, or has moved sideways off the point). Its CD is
+monotone in the threshold, and the
 in-spec dose interval $[d_\mathrm{min}(z), d_\mathrm{max}(z)]$ for the spec
 $CD_t(1 \mp \mathrm{tol})$ is found by bisection — exact model evaluation, so these
 limits are not clipped to the swept dose range (the swept doses only set the rows of
@@ -172,10 +179,11 @@ feature does not print or has merged with its neighbours (it used to hold 0.0).
 | `best_focus()` | focus of $dCD/dz = 0$ on the Bossung curve at the dose-to-size (least-squares quadratic vertex through the 5 samples around the extremum); falls back to the centre of the in-spec focus interval |
 | `dose_to_size()` | dose printing the target CD at best focus |
 | `depth_of_focus()` | in-spec focus range around best focus at the dose-to-size (spec crossings interpolated between focus samples) |
+| `depth_of_focus_interval()` | that range's ends, and whether each is the focus scan's first or last sample (`at_scan_start`, `at_scan_end`) rather than a spec crossing: then the depth of focus is at least `dof_nm()`, and only a wider scan finds it |
 | `exposure_latitude()` | EL at best focus, $\mathrm{EL} = (d_\mathrm{max} - d_\mathrm{min}) / \tfrac12(d_\mathrm{max} + d_\mathrm{min}) \times 100$ % |
 | `iso_focal_dose()` | dose minimizing $\max_z CD - \min_z CD$ over the focus samples that print at every swept dose |
 | `el_vs_dof(n)` | exposure–defocus curve: for each DOF, the largest EL of any in-window rectangle of that focus extent |
-| `dof_at_el(el)` | largest-DOF rectangle with EL ≥ `el` (DOF@5 %EL = `dof_at_el(5.0)`) |
+| `dof_at_el(el)` | largest-DOF rectangle with EL ≥ `el` (DOF@5 %EL = `dof_at_el(5.0)`); `reaches_scan_edge(r)` says whether a rectangle runs into an end of the focus scan, where a wider scan may hold a longer rectangle at the same latitude (or a wider latitude at the same focus extent) |
 | `el_at_dof(dof)`, `max_area_rectangle()` | largest-EL rectangle of a given DOF; rectangle maximizing DOF × EL |
 
 An ED rectangle $[z_1, z_2] \times [d_1, d_2]$ lies inside the window when
@@ -227,7 +235,7 @@ print(pw.status, pw.notes[0])
 ??? success "Output"
 
     ```text
-    Contrast 0.454, NILS 0.65, CD 41.20 nm
+    Contrast 0.455, NILS 0.65, CD 41.20 nm
     best focus 0.0 nm, dose-to-size 30.00 mJ/cm2
     DOF 200 nm, EL 11.5 %, DOF at 5 % EL 213 nm
     🔶 constant-threshold resist: a point clears where dose x intensity >= E_th; no blur, diffusion or development

@@ -418,17 +418,17 @@ for na in (0.33, 0.55):
 ???+ success "Output"
 
     ```text
-    NA 0.33  pitch   32 nm  k1 0.39  contrast 0.51
+    NA 0.33  pitch   32 nm  k1 0.39  contrast 0.52
     NA 0.33  pitch   24 nm  k1 0.29  contrast 0.11
     NA 0.33  pitch   16 nm  k1 0.20  contrast 0.00
-    NA 0.55  pitch   32 nm  k1 0.65  contrast 0.89
-    NA 0.55  pitch   24 nm  k1 0.49  contrast 0.75
-    NA 0.55  pitch   16 nm  k1 0.33  contrast 0.25
+    NA 0.55  pitch   32 nm  k1 0.65  contrast 0.90
+    NA 0.55  pitch   24 nm  k1 0.49  contrast 0.76
+    NA 0.55  pitch   16 nm  k1 0.33  contrast 0.26
     ```
 
-At 0.33 NA the contrast falls from about 0.51 (32 nm pitch) to 0.11 (24 nm) and zero
+At 0.33 NA the contrast falls from about 0.52 (32 nm pitch) to 0.11 (24 nm) and zero
 at 16 nm, where $k_1 = 0.20$ is below the floor. At 0.55 NA the same pitches give about
-0.89, 0.75 and 0.25. Conventional illumination keeps the example simple; real scanners
+0.90, 0.76 and 0.26. Conventional illumination keeps the example simple; real scanners
 use dipole or other off-axis illumination to recover contrast near the limit.
 
 ### Why the mask wants 8× (multilayer angular acceptance)
@@ -516,11 +516,11 @@ for na, pitch in ((0.33, 32.0), (0.55, 19.2)):          # same k1 = 0.39
 ???+ success "Output"
 
     ```text
-    NA 0.33:   +0 nm 0.51   +30 nm 0.48   +60 nm 0.41   +90 nm 0.31
-    NA 0.55:   +0 nm 0.51   +30 nm 0.32   +60 nm 0.03   +90 nm 0.05
+    NA 0.33:   +0 nm 0.52   +30 nm 0.49   +60 nm 0.42   +90 nm 0.32
+    NA 0.55:   +0 nm 0.52   +30 nm 0.32   +60 nm 0.03   +90 nm 0.05
     ```
 
-Both start near 0.50 contrast in focus. The 0.55 NA image fades roughly three times
+Both start at about 0.52 contrast in focus. The 0.55 NA image fades roughly three times
 faster with defocus, in line with the 2.8–2.9× DOF ratio in the table above.
 
 ### One pitch, four futures
@@ -547,14 +547,14 @@ for src, na in ((sn, 0.33), (sn, 0.55), (sn, 0.75), (gd, 0.33)):
 
     ```text
     13.5 nm, NA 0.33: k1 = 0.20, contrast 0.00
-    13.5 nm, NA 0.55: k1 = 0.33, contrast 0.25
-    13.5 nm, NA 0.75: k1 = 0.44, contrast 0.65
-     6.7 nm, NA 0.33: k1 = 0.39, contrast 0.51
+    13.5 nm, NA 0.55: k1 = 0.33, contrast 0.26
+    13.5 nm, NA 0.75: k1 = 0.44, contrast 0.67
+     6.7 nm, NA 0.33: k1 = 0.39, contrast 0.52
     ```
 
 Expect zero contrast at 13.5 nm and NA 0.33 ($k_1 = 0.20$, below the floor), a weak
-image at NA 0.55 (about 0.25), a strong one at NA 0.75 (about 0.65), and a usable image
-(about 0.51) from 6.7 nm light through the same 0.33 NA optics. The contrast is scalar (no polarization loss) and the pupils are
+image at NA 0.55 (about 0.26), a strong one at NA 0.75 (about 0.67), and a usable image
+(about 0.52) from 6.7 nm light through the same 0.33 NA optics. The contrast is scalar (no polarization loss) and the pupils are
 ideal, which flatters the high-NA case; part 4 above is the correction.
 
 ## Key takeaways

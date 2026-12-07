@@ -420,7 +420,7 @@ continuum and the theoretical [betatron](../sources/betatron.md), graded in the 
 
 A 20 nm pitch is below the 13.5 nm resolution limit of an NA 0.33 objective with σ = 0.9:
 the first diffraction orders fall outside the pupil ($\lambda/[\mathrm{NA}(1+\sigma)] = 21.5$ nm).
-At 6.7 nm the same ideal optics print it (contrast about 0.75 against 0.00). No BEUV
+At 6.7 nm the same ideal optics print it (contrast about 0.76 against 0.00). No BEUV
 projection lens exists; the pupil here is the generic, unobscured `euv_projection`.
 
 <!-- verify-example -->
@@ -442,7 +442,7 @@ for src in (huv.SourceConfig.lpp_sn_13nm5(0.9), huv.SourceConfig.lpp_gd_6nm7(0.9
 
     ```text
     13.5 nm,  91.8 eV/photon: contrast 0.00
-     6.7 nm, 185.1 eV/photon: contrast 0.75
+     6.7 nm, 185.1 eV/photon: contrast 0.76
     ```
 
 <figure markdown="span">

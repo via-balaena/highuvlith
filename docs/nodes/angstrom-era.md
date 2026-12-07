@@ -254,7 +254,7 @@ for name, opt in (("NA 0.33", huv.OpticsConfig.euv_nxe()), ("NA 0.55", huv.Optic
 
     ```text
     NA 0.33: contrast at 24 / 16 nm pitch = [0.11, 0.0]
-    NA 0.55: contrast at 24 / 16 nm pitch = [0.74, 0.26]
+    NA 0.55: contrast at 24 / 16 nm pitch = [0.75, 0.27]
     ```
 
 highuvlith works in wafer coordinates with a scalar thin-mask model and an isotropic
@@ -281,8 +281,8 @@ for name, opt in (("NA 0.33", huv.OpticsConfig.euv_nxe()), ("NA 0.55", huv.Optic
 ???+ success "Output"
 
     ```text
-    NA 0.33 [0.51, 0.5, 0.46, 0.34]
-    NA 0.55 [0.79, 0.67, 0.39, 0.01]
+    NA 0.33 [0.52, 0.5, 0.47, 0.35]
+    NA 0.55 [0.8, 0.68, 0.4, 0.01]
     ```
 
 <figure markdown="span">

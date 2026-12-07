@@ -117,8 +117,8 @@ for label, opt, pitch in cases:
 
     ```text
     EUV 0.33, single exposure, 24 nm       contrast 0.11
-    EUV 0.33, one LELE mask, 48 nm         contrast 0.54
-    High-NA 0.55, single exposure, 24 nm   contrast 0.74
+    EUV 0.33, one LELE mask, 48 nm         contrast 0.55
+    High-NA 0.55, single exposure, 24 nm   contrast 0.75
     ```
 
 <figure markdown="span">

@@ -348,10 +348,16 @@ def sweep_focus(
     :func:`simulate_line_space` (``pixel_nm`` is a target, never exceeded
     unless one pitch does not fit in ``grid_size`` pixels).
 
+    Each contrast is the image's as ``AerialImageResult.image_contrast``
+    gives it: between the pixels where the grid holds the engine's band,
+    else of the pixels.
+
     Returns:
         Dict with 'focuses', 'contrasts' arrays, 'best_focus_nm',
-        'best_contrast', and the grid actually used: 'pixel_nm',
-        'pixel_nm_requested', 'field_nm', 'periods_in_field'.
+        'best_contrast', 'contrast_between_pixels' (whether every contrast
+        is between the pixels), 'contrasts_of_pixels' (the pixels' own),
+        and the grid actually used: 'pixel_nm', 'pixel_nm_requested',
+        'field_nm', 'periods_in_field'.
     """
     from highuvlith._validation import (
         _validate_disk_sigma,
@@ -381,18 +387,12 @@ def sweep_focus(
     mask = huv.MaskConfig.line_space(cd_nm=cd_nm, pitch_nm=pitch_nm)
     grid = mask.commensurate_grid(size=grid_size, target_pixel_nm=pixel_nm)
 
-    batch = huv.BatchSimulator(source, optics, mask, grid)
+    engine = huv.SimulationEngine(source, optics, mask, grid=grid)
     focuses = np.linspace(focus_min, focus_max, focus_steps).tolist()
-    results = batch.batch_defocus(focuses=focuses)
-
-    contrast_list = []
-    for _f, img in results:
-        arr = np.asarray(img)
-        i_max = arr.max()
-        i_min = arr.min()
-        contrast_list.append((i_max - i_min) / (i_max + i_min) if (i_max + i_min) > 0 else 0.0)
-
-    contrasts = np.array(contrast_list)
+    # Each image's contrast as AerialImageResult.image_contrast gives it: between the pixels
+    # where the grid holds the engine's band, else of the pixels.
+    images = engine.compute_through_focus(focuses)
+    contrasts = np.array([img.image_contrast() for img in images])
     best_idx = np.argmax(contrasts)
 
     grid_info = _grid_config(grid, pixel_nm, pitch_nm)
@@ -401,6 +401,8 @@ def sweep_focus(
         "contrasts": contrasts,
         "best_focus_nm": focuses[best_idx],
         "best_contrast": contrasts[best_idx],
+        "contrast_between_pixels": all(img.contrast_between_pixels for img in images),
+        "contrasts_of_pixels": np.array([img.contrast_of_pixels() for img in images]),
         "pixel_nm": grid_info["pixel_nm"],
         "pixel_nm_requested": pixel_nm,
         "field_nm": grid_info["field_nm"],

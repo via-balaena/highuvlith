@@ -29,7 +29,8 @@
 # (k1 = 0.57) sit above the coherent cutoff λ/(NA(1+σ)) =
 # 157.63/(0.75·1.05) ≈ 200 nm, so the classical image is a clean two-beam
 # fringe. CLI output (debug or release build):
-#     Contrast 0.9831, printed CD 125.2 nm at I = 0.30, NILS 7.33
+#     Contrast 0.9832 between the pixels (0.9831 at them), printed CD
+#     125.2 nm at I = 0.30, NILS 7.33
 # Python (`simulate_quantum_line_space(120, 240, sigma=0.05)`, no flare):
 # classical contrast 0.986 → I² (N = 2 absorption) 0.9999 — sharper, same
 # 240 nm period.

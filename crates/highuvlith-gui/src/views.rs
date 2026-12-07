@@ -231,7 +231,15 @@ impl LithApp {
         let rows = vec![
             (
                 "Contrast (I_max\u{2212}I_min)/(I_max+I_min)".to_string(),
-                fmt_num(r.contrast),
+                if r.contrast_between_pixels {
+                    format!(
+                        "{} (between pixels; at pixels {})",
+                        fmt_num(r.contrast),
+                        fmt_num(r.contrast_of_pixels)
+                    )
+                } else {
+                    format!("{} (at pixels only)", fmt_num(r.contrast))
+                },
             ),
             (
                 "I_min / I_max".to_string(),
@@ -473,7 +481,15 @@ impl LithApp {
             ),
             (
                 "DOF at dose-to-size".to_string(),
-                format!("{} nm", fmt_num(r.dof_nm)),
+                format!(
+                    "{}{} nm",
+                    if r.dof_reaches_scan_edge {
+                        "\u{2265} "
+                    } else {
+                        ""
+                    },
+                    fmt_num(r.dof_nm)
+                ),
             ),
             (
                 "Exposure latitude at best focus".to_string(),
@@ -486,8 +502,17 @@ impl LithApp {
             ),
             (
                 "DOF at 5 % EL".to_string(),
-                r.dof_at_5pct
-                    .map_or("n/a".into(), |x| format!("{} nm", fmt_num(x.dof_nm()))),
+                r.dof_at_5pct.map_or("n/a".into(), |x| {
+                    format!(
+                        "{}{} nm",
+                        if r.dof_at_5pct_reaches_scan_edge {
+                            "\u{2265} "
+                        } else {
+                            ""
+                        },
+                        fmt_num(x.dof_nm())
+                    )
+                }),
             ),
             (
                 "Max DOF\u{d7}EL window".to_string(),

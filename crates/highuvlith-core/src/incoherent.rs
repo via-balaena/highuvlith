@@ -121,14 +121,14 @@ struct Otf {
 
 /// Gauss–Legendre nodes and weights on `[-1, 1]`.
 #[derive(Debug, Clone)]
-struct GaussLegendre {
-    x: Vec<f64>,
-    w: Vec<f64>,
+pub(crate) struct GaussLegendre {
+    pub(crate) x: Vec<f64>,
+    pub(crate) w: Vec<f64>,
 }
 
 impl GaussLegendre {
     /// Nodes by Newton's method on the Legendre recurrence.
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         let mut x = vec![0.0; n];
         let mut w = vec![0.0; n];
         for i in 0..n {
@@ -659,6 +659,20 @@ impl IncoherentImager {
     /// [`Self::compute_multiwavelength`].
     pub fn spectral_samples(&self) -> &[(f64, f64)] {
         &self.spectral
+    }
+
+    /// `2·f_c` (1/nm), `f_c = optics.cutoff_frequency(λ)` at the centre
+    /// wavelength or spectral sample where it is largest (`2·NA/λ` at the
+    /// shortest, for a projection lens): the OTF's support, outside which
+    /// every image this imager computes has no Fourier terms. For
+    /// [`crate::metrics::image_extremes`].
+    pub fn intensity_cutoff_per_nm(&self) -> f64 {
+        self.spectral
+            .iter()
+            .map(|&(w, _)| w)
+            .chain(std::iter::once(self.wavelength_nm))
+            .map(|w| 2.0 * self.optics.cutoff_frequency(w))
+            .fold(0.0, f64::max)
     }
 }
 

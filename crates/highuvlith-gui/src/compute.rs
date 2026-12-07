@@ -212,9 +212,14 @@ pub struct AerialResult {
     pub image: Array2<f64>,
     /// Field extents in nm (centred on 0).
     pub half_field_nm: f64,
+    /// Contrast and extremes between the pixels where the grid holds the
+    /// image (`contrast_between_pixels`), else at them.
     pub contrast: f64,
     pub i_min: f64,
     pub i_max: f64,
+    pub contrast_between_pixels: bool,
+    /// The pixels' own contrast.
+    pub contrast_of_pixels: f64,
     /// y = 0 cross-section and its x coordinates (nm).
     pub profile_x: Vec<f64>,
     pub profile: Vec<f64>,
@@ -323,10 +328,20 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
     let image_ms = t1.elapsed().as_secs_f64() * 1e3;
     let mut warnings = scene_warnings(&req.scene, &resolved, &engine, req.focus_nm)?;
 
+    // Extremes between the pixels where the grid can hold the image (see
+    // `metrics::image_extremes`), else the pixels' own, with the reason.
+    let cutoff = engine.intensity_cutoff_per_nm();
+    let extremes = metrics::image_extremes(&image, cutoff);
+    let (contrast, i_max, i_min) = (extremes.contrast, extremes.i_max, extremes.i_min);
     let data = image.data;
-    let contrast = metrics::image_contrast(&data);
-    let i_max = data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let i_min = data.iter().copied().fold(f64::INFINITY, f64::min);
+    let contrast_of_pixels = metrics::image_contrast(&data);
+    if let Some(why) = extremes.pixels_only {
+        warnings.push(format!(
+            "{}, so the image between pixels is not known: contrast and I_min / I_max are \
+             the pixels' own",
+            why.reason(cutoff)
+        ));
+    }
     let profile = metrics::centre_profile(&data);
     let profile_x = metrics::pixel_centres(profile.len(), image.x_min_nm, image.x_max_nm);
     let tone = FeatureTone::of_mask(&resolved.mask);
@@ -355,6 +370,8 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
         contrast,
         i_min,
         i_max,
+        contrast_between_pixels: extremes.band_limited,
+        contrast_of_pixels,
         profile_x,
         profile,
         tone,
@@ -437,11 +454,16 @@ pub struct PwResult {
     pub window: ProcessWindow,
     pub best_focus_nm: f64,
     pub dof_nm: f64,
+    /// The depth of focus runs into an end of the focus sweep, so `dof_nm`
+    /// is a lower bound.
+    pub dof_reaches_scan_edge: bool,
     pub el_pct: f64,
     pub dose_to_size: Option<f64>,
     pub max_area: Option<ProcessRectangle>,
     /// DOF at 5 % exposure latitude.
     pub dof_at_5pct: Option<ProcessRectangle>,
+    /// That rectangle runs into an end of the focus sweep.
+    pub dof_at_5pct_reaches_scan_edge: bool,
     pub el_vs_dof: Vec<(f64, f64)>,
     pub rayleigh_dof_nm: f64,
     pub warnings: Vec<String>,
@@ -456,6 +478,12 @@ pub fn sweep(centre: f64, span: f64, n: usize) -> Vec<f64> {
     (0..n)
         .map(|i| centre - span + 2.0 * span * i as f64 / (n - 1) as f64)
         .collect()
+}
+
+/// A focus span (nm) to one decimal, without a trailing ".0".
+fn fmt_sweep(span_nm: f64) -> String {
+    let s = format!("{span_nm:.1}");
+    s.strip_suffix(".0").map_or(s.clone(), str::to_string)
 }
 
 /// Rayleigh depth of focus `n·λ/(2·NA²)` (nm).
@@ -512,13 +540,29 @@ pub fn run_process_window(cache: &EngineCache, req: &PwRequest) -> Result<PwResu
             p.threshold
         ));
     }
+    let dof_reaches_scan_edge = window
+        .depth_of_focus_interval()
+        .is_some_and(|i| i.reaches_scan_edge());
+    let dof_at_5pct = window.dof_at_el(5.0);
+    let dof_at_5pct_reaches_scan_edge = dof_at_5pct
+        .as_ref()
+        .is_some_and(|r| window.reaches_scan_edge(r));
+    if dof_reaches_scan_edge || dof_at_5pct_reaches_scan_edge {
+        warnings.push(format!(
+            "the window is in spec at an end of the focus sweep (\u{b1}{} nm), so the depth \
+             of focus may be longer than shown (\u{2265}): widen the focus span",
+            fmt_sweep(focus_span)
+        ));
+    }
     Ok(PwResult {
         best_focus_nm: window.best_focus(),
         dof_nm: window.depth_of_focus(),
+        dof_reaches_scan_edge,
         el_pct: window.exposure_latitude(),
         dose_to_size: window.dose_to_size(),
         max_area: window.max_area_rectangle(),
-        dof_at_5pct: window.dof_at_el(5.0),
+        dof_at_5pct,
+        dof_at_5pct_reaches_scan_edge,
         el_vs_dof: window.el_vs_dof(41),
         rayleigh_dof_nm: rdof,
         warnings,
@@ -1289,6 +1333,35 @@ mod tests {
         );
     }
 
+    /// At 75 nm pixels (four periods of 300 nm on 16) the grid cannot hold
+    /// the engine's image (its band asks for a pixel under
+    /// `1/(2·intensity_cutoff_per_nm)`): the contrast is the pixels' own,
+    /// and a warning says why.
+    #[test]
+    fn a_pixel_too_coarse_for_the_image_gives_the_pixels_contrast_and_says_so() {
+        let cache = EngineCache::default();
+        let mut scene = small_scene();
+        scene.grid.size = 16;
+        scene.grid.periods = 4;
+        let req = AerialRequest {
+            scene,
+            focus_nm: 0.0,
+            threshold: 0.3,
+        };
+        let r = run_aerial(&cache, &req).unwrap();
+        assert_eq!(r.image.dim(), (16, 16));
+        assert!(!r.contrast_between_pixels);
+        assert_eq!(r.contrast, r.contrast_of_pixels);
+        assert!(
+            r.warnings.iter().any(
+                |w| w.starts_with("the pixel is not under 1/(2\u{b7}band) = ")
+                    && w.contains("so the image between pixels is not known")
+            ),
+            "{:?}",
+            r.warnings
+        );
+    }
+
     #[test]
     fn aerial_image_of_a_resolved_pitch_has_contrast_and_a_cd() {
         let cache = EngineCache::default();
@@ -1300,6 +1373,23 @@ mod tests {
         let r = run_aerial(&cache, &req).unwrap();
         assert_eq!(r.image.dim(), (64, 64));
         assert!(r.contrast > 0.5, "contrast {}", r.contrast);
+        // Between the pixels: the contrast of the extremes shown beside it,
+        // above the pixels' own (the line and space centres fall between
+        // pixel centres on this even grid).
+        assert!(r.contrast_between_pixels);
+        let between = (r.i_max - r.i_min) / (r.i_max + r.i_min);
+        assert!(
+            (r.contrast - between).abs() < 1e-12,
+            "{} vs {between}",
+            r.contrast
+        );
+        assert!(
+            r.contrast > r.contrast_of_pixels + 1e-6,
+            "{} vs {}",
+            r.contrast,
+            r.contrast_of_pixels
+        );
+        assert!(!r.warnings.iter().any(|w| w.contains("between pixels")));
         // Clear-field normalized: the bright space approaches 1.
         assert!(r.i_max > 0.8 && r.i_max < 1.3, "I_max {}", r.i_max);
         let cd = r.cd_nm.expect("the line prints at 0.3");
@@ -1481,9 +1571,40 @@ mod tests {
         assert!((r.rayleigh_dof_nm - rdof).abs() < 1e-9);
         assert!((r.window.focuses[6] - 2.0 * rdof).abs() < 1e-9);
         assert!(r.dof_nm > 0.0, "DOF {}", r.dof_nm);
+        // ±2 Rayleigh DOF sees both ends of the in-spec interval.
+        assert!(!r.dof_reaches_scan_edge, "DOF {}", r.dof_nm);
         assert!(r.el_pct > 0.0, "EL {}", r.el_pct);
         assert!(r.max_area.is_some());
         assert!(!r.el_vs_dof.is_empty());
+    }
+
+    /// A focus span inside the in-spec interval: the depth of focus is the
+    /// sweep's, and the result says so.
+    #[test]
+    fn a_depth_of_focus_cut_by_the_focus_sweep_is_marked() {
+        let cache = EngineCache::default();
+        let req = PwRequest {
+            scene: small_scene(),
+            pw: PwParams {
+                n_doses: 5,
+                n_focus: 3,
+                focus_auto: false,
+                focus_span_nm: 5.0,
+                ..PwParams::default()
+            },
+        };
+        let r = run_process_window(&cache, &req).unwrap();
+        assert!((r.dof_nm - 10.0).abs() < 1e-9, "DOF {}", r.dof_nm);
+        assert!(r.dof_reaches_scan_edge);
+        // The DOF@5 %EL rectangle runs into the span's ends too.
+        assert!(r.dof_at_5pct_reaches_scan_edge, "{:?}", r.dof_at_5pct);
+        assert!(
+            r.warnings
+                .iter()
+                .any(|w| w.contains("widen the focus span")),
+            "{:?}",
+            r.warnings
+        );
     }
 
     #[test]

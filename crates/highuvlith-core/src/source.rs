@@ -297,7 +297,9 @@ pub struct VuvSource {
     /// Spectral bandwidth FWHM in pm (~1.1 pm for the F2 laser, ~3 nm =
     /// 3000 pm for a filtered Hg lamp line).
     pub bandwidth_pm: f64,
-    /// Number of spectral sampling points for polychromatic simulation.
+    /// Number of spectral sampling points for polychromatic simulation:
+    /// the nodes of a Gaussian quadrature of the line shape over ±2.5 FWHM
+    /// (one point: the centre wavelength).
     pub spectral_samples: usize,
     /// Spectral line shape.
     pub spectral_shape: SpectralShape,
@@ -745,7 +747,9 @@ pub struct LpaFelSource {
     /// Transverse coherence fraction in [0, 1]. FEL is high-coherence
     /// relative to excimer; values >0.8 are typical for seeded modes.
     pub transverse_coherence_fraction: f64,
-    /// Number of spectral sampling points for polychromatic simulation.
+    /// Number of spectral sampling points for polychromatic simulation:
+    /// the nodes of a Gaussian quadrature of the line shape over ±2.5 FWHM
+    /// (one point: the centre wavelength).
     pub spectral_samples: usize,
     /// Spectral line shape (Gaussian is a good default for seeded FEL).
     pub spectral_shape: SpectralShape,
@@ -1325,10 +1329,258 @@ pub struct SpectralLine {
     pub relative_intensity: f64,
 }
 
-/// Sample one spectral line without normalization: (wavelength_nm, weight)
-/// pairs over ±2.5×FWHM around the line center. `bandwidth_pm` is the FWHM
-/// for every shape: Lorentzian γ = FWHM/2, Gaussian σ = FWHM/(2√(2 ln 2)),
-/// sinc² first zero at FWHM/0.8859.
+/// The line shape at wavelength `wl` of a line centred at `center_nm` with
+/// FWHM `bw_nm` (relative units: the peak of the analytic shapes is 1).
+/// `bw_nm` is the FWHM for every shape: Lorentzian γ = FWHM/2, Gaussian
+/// σ = FWHM/(2√(2 ln 2)), sinc² first zero at FWHM/0.8859; a `Tabulated`
+/// spectrum is read by linear interpolation, flat beyond its ends.
+fn line_density(shape: &SpectralShape, center_nm: f64, bw_nm: f64, wl: f64) -> f64 {
+    let dw = wl - center_nm;
+    match shape {
+        SpectralShape::Lorentzian => {
+            let gamma = bw_nm / 2.0;
+            gamma * gamma / (dw * dw + gamma * gamma)
+        }
+        SpectralShape::Gaussian => {
+            // FWHM = 2 sqrt(2 ln 2) sigma, so sigma = FWHM / 2.3548.
+            // (Before 2026-10-10 this read FWHM / (2 sqrt(ln 2)), which
+            // sampled every Gaussian line sqrt(2) wider than stated.)
+            let sigma = bw_nm / (2.0 * (2.0 * 2.0_f64.ln()).sqrt());
+            (-dw * dw / (2.0 * sigma * sigma)).exp()
+        }
+        SpectralShape::Tabulated {
+            wavelengths_nm,
+            intensities,
+        } => interpolate_linear(wavelengths_nm, intensities, wl),
+        SpectralShape::SincSquared => {
+            if bw_nm > 0.0 {
+                sinc_squared(std::f64::consts::PI * SINC2_FWHM_X * dw / bw_nm)
+            } else {
+                1.0
+            }
+        }
+    }
+}
+
+/// `n` evenly spaced point samples of a line over ±2.5×FWHM, each weighted
+/// by the line shape there: the rule every line was sampled with before
+/// the Tentzhen audit of fork main 32aaf58 (finding C3; at 5 samples a
+/// Gaussian line's rms width came out 53 % narrow). Kept for a FWHM that
+/// is zero, negative or not finite (not refused yet: finding C5) and for a
+/// shape no quadrature can be built for.
+fn point_samples(
+    wavelength_nm: f64,
+    bandwidth_pm: f64,
+    spectral_samples: usize,
+    spectral_shape: &SpectralShape,
+) -> Vec<(f64, f64)> {
+    if spectral_samples <= 1 {
+        return vec![(wavelength_nm, 1.0)];
+    }
+    let bw_nm = bandwidth_pm * 1e-3;
+    let half_range = 2.5 * bw_nm;
+    let step = 2.0 * half_range / (spectral_samples - 1) as f64;
+    (0..spectral_samples)
+        .map(|i| {
+            let wl = wavelength_nm - half_range + i as f64 * step;
+            (wl, line_density(spectral_shape, wavelength_nm, bw_nm, wl))
+        })
+        .collect()
+}
+
+/// The line shape over its window `λ0 ± half` as a discrete measure: points
+/// `t ∈ [−1, 1]` (λ = λ0 + half·t) and weights, for a quadrature of `n`
+/// nodes. A `Tabulated` shape, linear between table points and flat
+/// beyond, is split at the table's points inside the window and each piece
+/// gets Gauss–Legendre of order n + 2, which integrates a polynomial of
+/// degree 2n + 1 times a linear function exactly. The analytic shapes get
+/// 8·max(n, 16) panels of 8-point Gauss–Legendre in s, with t = sin(πs/2)
+/// packing points toward the window's ends, where the nodes crowd as n
+/// grows. The floor of 16 is for a Lorentzian, whose half width γ is a
+/// fifth of the half window: with 8·n panels its moments at n = 2 miss
+/// `every_moment_to_degree_2n_minus_1_is_the_line_s`'s 1e-12.
+fn line_measure(
+    shape: &SpectralShape,
+    center_nm: f64,
+    half: f64,
+    bw_nm: f64,
+    n: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    use crate::incoherent::GaussLegendre;
+    let density = |t: f64| line_density(shape, center_nm, bw_nm, center_nm + half * t);
+    let (mut ts, mut vs) = (Vec::new(), Vec::new());
+    match shape {
+        SpectralShape::Tabulated { wavelengths_nm, .. } => {
+            let mut cuts: Vec<f64> = wavelengths_nm
+                .iter()
+                .map(|&w| (w - center_nm) / half)
+                .filter(|t| t.is_finite() && t.abs() < 1.0)
+                .collect();
+            cuts.push(-1.0);
+            cuts.push(1.0);
+            cuts.sort_by(f64::total_cmp);
+            cuts.dedup();
+            let gl = GaussLegendre::new(n + 2);
+            for piece in cuts.windows(2) {
+                let (a, b) = (piece[0], piece[1]);
+                for (&x, &w) in gl.x.iter().zip(&gl.w) {
+                    let t = 0.5 * (b - a) * x + 0.5 * (a + b);
+                    ts.push(t);
+                    vs.push(0.5 * (b - a) * w * density(t));
+                }
+            }
+        }
+        _ => {
+            use std::f64::consts::FRAC_PI_2;
+            let gl = GaussLegendre::new(8);
+            let panels = 8 * n.max(16);
+            let h = 2.0 / panels as f64;
+            for p in 0..panels {
+                let mid = -1.0 + (p as f64 + 0.5) * h;
+                for (&x, &w) in gl.x.iter().zip(&gl.w) {
+                    let s = mid + 0.5 * h * x;
+                    let t = (FRAC_PI_2 * s).sin();
+                    ts.push(t);
+                    vs.push(0.5 * h * w * FRAC_PI_2 * (FRAC_PI_2 * s).cos() * density(t));
+                }
+            }
+        }
+    }
+    (ts, vs)
+}
+
+/// The `n`-node Gaussian quadrature of a discrete measure `(t, v)` (every
+/// weight finite and ≥ 0, their sum > 0): recurrence coefficients by the
+/// discretized Stieltjes procedure on orthonormal polynomials, then the
+/// nodes and weights from the Jacobi matrix's eigenvalues and the first
+/// components of its eigenvectors (the Golub–Welsch method). Nodes
+/// ascending; the weights
+/// sum to the measure's total. `None` where a weight is negative or not
+/// finite, or the measure has fewer than `n` points of positive weight.
+fn gauss_rule(t: &[f64], v: &[f64], n: usize) -> Option<Vec<(f64, f64)>> {
+    let total: f64 = v.iter().sum();
+    if n == 0 || !(total > 0.0 && total.is_finite()) || v.iter().any(|&x| x.is_nan() || x < 0.0) {
+        return None;
+    }
+    let vn: Vec<f64> = v.iter().map(|x| x / total).collect();
+    let m = t.len();
+    let (mut a, mut b) = (vec![0.0; n], vec![0.0; n - 1]);
+    let (mut q_prev, mut q) = (vec![0.0; m], vec![1.0; m]);
+    let mut r = vec![0.0; m];
+    for k in 0..n {
+        a[k] = (0..m).map(|j| vn[j] * t[j] * q[j] * q[j]).sum();
+        if k + 1 < n {
+            let back = if k > 0 { b[k - 1] } else { 0.0 };
+            for j in 0..m {
+                r[j] = (t[j] - a[k]) * q[j] - back * q_prev[j];
+            }
+            b[k] = (0..m).map(|j| vn[j] * r[j] * r[j]).sum::<f64>().sqrt();
+            if !(b[k] > 0.0 && b[k].is_finite()) {
+                return None;
+            }
+            std::mem::swap(&mut q_prev, &mut q);
+            for j in 0..m {
+                q[j] = r[j] / b[k];
+            }
+        }
+    }
+    let (nodes, first) = tridiagonal_eigen_first_row(a, b)?;
+    let mut rule: Vec<(f64, f64)> = nodes
+        .into_iter()
+        .zip(first)
+        .map(|(x, c)| (x, total * c * c))
+        .collect();
+    if rule.iter().any(|(x, w)| !(x.is_finite() && w.is_finite())) {
+        return None;
+    }
+    rule.sort_by(|p, q| p.0.total_cmp(&q.0));
+    Some(rule)
+}
+
+/// Eigenvalues of the symmetric tridiagonal matrix with diagonal `d` and
+/// off-diagonal `e` (`e[i]` couples `i` and `i + 1`), and the first
+/// component of each unit eigenvector, by the implicit QL method with
+/// shifts (the algorithm Numerical Recipes calls `tqli`), the rotations
+/// applied to the first row of the eigenvector matrix only, so O(n²).
+/// `None` if an eigenvalue takes more than 60 iterations.
+fn tridiagonal_eigen_first_row(mut d: Vec<f64>, e: Vec<f64>) -> Option<(Vec<f64>, Vec<f64>)> {
+    let n = d.len();
+    let mut e: Vec<f64> = e.into_iter().chain(std::iter::once(0.0)).take(n).collect();
+    let mut z = vec![0.0; n];
+    if n > 0 {
+        z[0] = 1.0;
+    }
+    for l in 0..n {
+        let mut iter = 0;
+        loop {
+            let mut m = l;
+            while m + 1 < n {
+                let dd = d[m].abs() + d[m + 1].abs();
+                if e[m].abs() <= f64::EPSILON * dd {
+                    break;
+                }
+                m += 1;
+            }
+            if m == l {
+                break;
+            }
+            iter += 1;
+            if iter > 60 {
+                return None;
+            }
+            let mut g = (d[l + 1] - d[l]) / (2.0 * e[l]);
+            let mut r = g.hypot(1.0);
+            g = d[m] - d[l] + e[l] / (g + if g >= 0.0 { r } else { -r });
+            let (mut s, mut c, mut p) = (1.0, 1.0, 0.0);
+            let mut deflated = false;
+            for i in (l..m).rev() {
+                let f = s * e[i];
+                let bb = c * e[i];
+                r = f.hypot(g);
+                e[i + 1] = r;
+                if r == 0.0 {
+                    d[i + 1] -= p;
+                    e[m] = 0.0;
+                    deflated = true;
+                    break;
+                }
+                s = f / r;
+                c = g / r;
+                g = d[i + 1] - p;
+                r = (d[i] - g) * s + 2.0 * c * bb;
+                p = s * r;
+                d[i + 1] = g + p;
+                g = c * r - bb;
+                let fz = z[i + 1];
+                z[i + 1] = s * z[i] + c * fz;
+                z[i] = c * z[i] - s * fz;
+            }
+            if deflated {
+                continue;
+            }
+            d[l] -= p;
+            e[l] = g;
+            e[m] = 0.0;
+        }
+    }
+    Some((d, z))
+}
+
+/// One spectral line as `n` (wavelength_nm, weight) pairs, not normalized:
+/// the `n`-node Gaussian quadrature of the line shape over its window
+/// λ0 ± 2.5×FWHM, so that every polynomial in λ of degree up to 2n − 1 has
+/// the line's own integral over that window, its mean, rms width and
+/// higher moments included (`tests/spectral_quadrature.rs`: the moments of
+/// (λ − λ0)/2.5 FWHM to 1e-12 for a 200 pm line at 13.5 nm, at n = 2 to
+/// 12, and every seventh Chebyshev moment and the last to the same at
+/// n = 51, 101 and 201 for the analytic shapes. Each node's λ is rounded
+/// to an f64: half an ulp of 193.368 nm is 2.8e-11 of a 0.2 pm line's half
+/// window). One sample is the centre wavelength. `bandwidth_pm` is the
+/// FWHM for every shape (see [`line_density`]). A FWHM that is zero,
+/// negative or not finite, a centre wavelength that is not finite, or a
+/// shape whose measure has a negative or non-finite weight or fewer than
+/// `n` points of positive weight in the window, falls back to
+/// [`point_samples`].
 fn sample_line_unnormalized(
     wavelength_nm: f64,
     bandwidth_pm: f64,
@@ -1338,42 +1590,29 @@ fn sample_line_unnormalized(
     if spectral_samples <= 1 {
         return vec![(wavelength_nm, 1.0)];
     }
-
     let bw_nm = bandwidth_pm * 1e-3;
-    let half_range = 2.5 * bw_nm;
-    let step = 2.0 * half_range / (spectral_samples - 1) as f64;
-
-    let mut weights: Vec<(f64, f64)> = Vec::with_capacity(spectral_samples);
-    for i in 0..spectral_samples {
-        let wl = wavelength_nm - half_range + i as f64 * step;
-        let dw = wl - wavelength_nm;
-        let w = match spectral_shape {
-            SpectralShape::Lorentzian => {
-                let gamma = bw_nm / 2.0;
-                gamma * gamma / (dw * dw + gamma * gamma)
-            }
-            SpectralShape::Gaussian => {
-                // FWHM = 2 sqrt(2 ln 2) sigma, so sigma = FWHM / 2.3548.
-                // (Before 2026-10-10 this read FWHM / (2 sqrt(ln 2)), which
-                // sampled every Gaussian line sqrt(2) wider than stated.)
-                let sigma = bw_nm / (2.0 * (2.0 * 2.0_f64.ln()).sqrt());
-                (-dw * dw / (2.0 * sigma * sigma)).exp()
-            }
-            SpectralShape::Tabulated {
-                wavelengths_nm,
-                intensities,
-            } => interpolate_linear(wavelengths_nm, intensities, wl),
-            SpectralShape::SincSquared => {
-                if bw_nm > 0.0 {
-                    sinc_squared(std::f64::consts::PI * SINC2_FWHM_X * dw / bw_nm)
-                } else {
-                    1.0
-                }
-            }
-        };
-        weights.push((wl, w));
+    let half = 2.5 * bw_nm;
+    if !(half.is_finite() && half > 0.0 && wavelength_nm.is_finite()) {
+        return point_samples(
+            wavelength_nm,
+            bandwidth_pm,
+            spectral_samples,
+            spectral_shape,
+        );
     }
-    weights
+    let (t, v) = line_measure(spectral_shape, wavelength_nm, half, bw_nm, spectral_samples);
+    match gauss_rule(&t, &v, spectral_samples) {
+        Some(rule) => rule
+            .into_iter()
+            .map(|(x, w)| (wavelength_nm + half * x, w))
+            .collect(),
+        None => point_samples(
+            wavelength_nm,
+            bandwidth_pm,
+            spectral_samples,
+            spectral_shape,
+        ),
+    }
 }
 
 /// `(sin u / u)^2` with the removable singularity at 0.
@@ -1397,8 +1636,8 @@ fn normalize_weights(mut weights: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     weights
 }
 
-/// Evaluate spectral sampling weights for a single-line source.
-/// Shared by all source implementations.
+/// Evaluate spectral sampling weights for a single-line source. Several
+/// source implementations call it; others build their own weights.
 pub(crate) fn evaluate_spectral_weights(
     wavelength_nm: f64,
     bandwidth_pm: f64,
@@ -1414,8 +1653,9 @@ pub(crate) fn evaluate_spectral_weights(
 }
 
 /// Evaluate spectral sampling weights for a multi-line spectrum
-/// (e.g. an HHG harmonic comb): each line is sampled with the given
-/// shape, scaled by its relative intensity, then all samples are
+/// (e.g. an HHG harmonic comb): each line gets the n-node Gaussian
+/// quadrature of the given shape, scaled by its relative intensity, then
+/// all samples are
 /// normalized globally to sum to 1.
 ///
 /// Caveat for imaging use: `AerialImageEngine::compute_polychromatic`
@@ -1876,10 +2116,20 @@ mod tests {
             expected,
             max_relative = 1e-12
         );
-        // The spectral samples span the derived line: +-2.5 FWHM.
+        // The spectral samples follow the derived line: their rms width is
+        // its sigma, FWHM / (2 sqrt(2 ln 2)) (the +-2.5 FWHM window, +-5.89
+        // sigma, trims it by 7.0e-8).
+        let sigma_pm = |fwhm: f64| fwhm / (2.0 * (2.0 * 2f64.ln()).sqrt());
+        let rms_pm = |w: &[(f64, f64)]| {
+            let mean: f64 = w.iter().map(|(l, p)| l * p).sum();
+            w.iter()
+                .map(|(l, p)| p * (l - mean) * (l - mean))
+                .sum::<f64>()
+                .sqrt()
+                * 1e3
+        };
         let w = fel.spectral_weights();
-        let span_pm = (w.last().unwrap().0 - w[0].0) * 1e3;
-        assert_relative_eq!(span_pm, 5.0 * expected, max_relative = 1e-9);
+        assert_relative_eq!(rms_pm(&w), sigma_pm(expected), max_relative = 1e-6);
         // Changing the beam changes the bandwidth.
         let mut dense = fel.clone();
         dense.electron_beam = Some(physics::ElectronBeamParams {
@@ -1901,11 +2151,7 @@ mod tests {
         seeded.bandwidth_override_pm = Some(5.0);
         assert_relative_eq!(seeded.bandwidth_pm(), 5.0);
         let w = seeded.spectral_weights();
-        assert_relative_eq!(
-            (w.last().unwrap().0 - w[0].0) * 1e3,
-            25.0,
-            max_relative = 1e-9
-        );
+        assert_relative_eq!(rms_pm(&w), sigma_pm(5.0), max_relative = 1e-6);
         // Undulator without beam parameters: no FEL estimate, stored value.
         let und_only = LpaFelSource::new(25.0, 0.7)
             .unwrap()
@@ -2139,11 +2385,81 @@ mod tests {
         assert_eq!(e95_bandwidth_pm(&empty, 1.0), 0.0);
     }
 
+    /// The QL eigen-solver against nalgebra's dense one on tridiagonal
+    /// matrices: eigenvalues, and each eigenvector's first component up to
+    /// sign.
+    #[test]
+    fn tridiagonal_ql_matches_a_dense_eigensolver() {
+        let mut seed: u64 = 7;
+        let mut rnd = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for n in [1usize, 2, 3, 7, 30, 64] {
+            let d: Vec<f64> = (0..n).map(|_| rnd()).collect();
+            let e: Vec<f64> = (1..n).map(|_| rnd()).collect();
+            let (vals, first) = tridiagonal_eigen_first_row(d.clone(), e.clone()).unwrap();
+            let dense = nalgebra::DMatrix::from_fn(n, n, |i, j| {
+                if i == j {
+                    d[i]
+                } else if i + 1 == j {
+                    e[i]
+                } else if j + 1 == i {
+                    e[j]
+                } else {
+                    0.0
+                }
+            });
+            let eig = nalgebra::SymmetricEigen::new(dense);
+            for (v, f) in vals.iter().zip(&first) {
+                let k = (0..n)
+                    .min_by(|&a, &b| {
+                        (eig.eigenvalues[a] - v)
+                            .abs()
+                            .total_cmp(&(eig.eigenvalues[b] - v).abs())
+                    })
+                    .unwrap();
+                assert!((eig.eigenvalues[k] - v).abs() < 1e-13, "n {n}: {v}");
+                assert!(
+                    (eig.eigenvectors[(0, k)].abs() - f.abs()).abs() < 1e-12,
+                    "n {n}: {f}"
+                );
+            }
+            let sum: f64 = first.iter().map(|c| c * c).sum();
+            assert!((sum - 1.0).abs() < 1e-13, "n {n}: {sum}");
+        }
+    }
+
+    /// A measure the quadrature cannot be built for falls back, never NaN:
+    /// a negative weight, too few points of positive weight, no weight.
+    #[test]
+    fn gauss_rule_refuses_what_it_cannot_build() {
+        let t = [-0.5, 0.0, 0.5];
+        assert!(gauss_rule(&t, &[1.0, -0.1, 1.0], 2).is_none());
+        assert!(gauss_rule(&t, &[1.0, 0.0, 1.0], 3).is_none());
+        assert!(gauss_rule(&t, &[0.0, 0.0, 0.0], 2).is_none());
+        assert!(gauss_rule(&t, &[1.0, f64::NAN, 1.0], 2).is_none());
+        let two = gauss_rule(&t, &[1.0, 0.0, 1.0], 2).unwrap();
+        assert!((two[0].0 + 0.5).abs() < 1e-15 && (two[1].0 - 0.5).abs() < 1e-15);
+        assert!((two[0].1 - 1.0).abs() < 1e-15 && (two[1].1 - 1.0).abs() < 1e-15);
+        // A table of zeros has no line to integrate: the old point samples.
+        let zeros = SpectralShape::Tabulated {
+            wavelengths_nm: vec![399.0, 401.0],
+            intensities: vec![0.0, 0.0],
+        };
+        assert_eq!(
+            sample_line_unnormalized(400.0, 1000.0, 3, &zeros),
+            point_samples(400.0, 1000.0, 3, &zeros)
+        );
+    }
+
     #[test]
     fn test_sinc_squared_line_shape() {
         // FWHM convention: half maximum at +-FWHM/2, first zero at FWHM / 0.8859.
         let fwhm_pm = 100.0;
-        let w_half = sample_line_unnormalized(13.5, fwhm_pm, 5, &SpectralShape::SincSquared);
+        let w_half = point_samples(13.5, fwhm_pm, 5, &SpectralShape::SincSquared);
         // Samples at -2.5, -1.25, 0, +1.25, +2.5 FWHM; centre = 1.
         assert_relative_eq!(w_half[2].1, 1.0, epsilon = 1e-15);
         // sinc^2(pi * 0.88589 * 1.25) = sinc^2(3.4790) = 0.009022
@@ -2191,7 +2507,7 @@ mod tests {
         // sigma = FWHM / (2 sqrt(ln 2)) and so sampled every Gaussian line
         // sqrt(2) wider than stated (an ArF 0.2 pm line as 0.283 pm).
         let fwhm_pm = 0.2;
-        let g = sample_line_unnormalized(193.368, fwhm_pm, 2001, &SpectralShape::Gaussian);
+        let g = point_samples(193.368, fwhm_pm, 2001, &SpectralShape::Gaussian);
         let measured = measured_fwhm_pm(&g);
         assert_relative_eq!(measured, fwhm_pm, max_relative = 1e-2);
         assert!(
@@ -2200,14 +2516,14 @@ mod tests {
         );
         // Exactly at +-FWHM/2 the Gaussian weight is 1/2 (5 samples: -2.5,
         // -1.25, 0, 1.25, 2.5 FWHM; the 1.25 FWHM sample is 2^(-6.25)).
-        let w5 = sample_line_unnormalized(193.368, fwhm_pm, 5, &SpectralShape::Gaussian);
+        let w5 = point_samples(193.368, fwhm_pm, 5, &SpectralShape::Gaussian);
         assert_relative_eq!(w5[2].1, 1.0, epsilon = 1e-15);
         // (1e-8: the sample grid is built at 193 nm, where one ulp is 3e-14 nm.)
         assert_relative_eq!(w5[3].1, 2f64.powf(-1.25 * 1.25 * 4.0), max_relative = 1e-8);
         // The Lorentzian sampler was always exact and is unchanged.
-        let l = sample_line_unnormalized(157.63, 1.1, 2001, &SpectralShape::Lorentzian);
+        let l = point_samples(157.63, 1.1, 2001, &SpectralShape::Lorentzian);
         assert_relative_eq!(measured_fwhm_pm(&l), 1.1, max_relative = 1e-2);
-        let l5 = sample_line_unnormalized(157.63, 1.1, 5, &SpectralShape::Lorentzian);
+        let l5 = point_samples(157.63, 1.1, 5, &SpectralShape::Lorentzian);
         // At 1.25 FWHM = 2.5 gamma: 1 / (1 + 2.5^2) = 4/29.
         assert_relative_eq!(l5[3].1, 4.0 / 29.0, max_relative = 1e-8);
     }

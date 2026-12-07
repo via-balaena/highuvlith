@@ -18,6 +18,10 @@ pub struct PyAerialImageResult {
     pub x_max_nm: f64,
     pub y_min_nm: f64,
     pub y_max_nm: f64,
+    /// The intensity band (1/nm) of the engine that computed the image
+    /// (its `intensity_cutoff_per_nm`), or `None` for an image from
+    /// elsewhere.
+    pub intensity_cutoff_per_nm: Option<f64>,
 }
 
 /// Parse a feature tone name: `"dark"` (feature below threshold, e.g. an
@@ -49,7 +53,32 @@ impl PyAerialImageResult {
             x_max_nm: grid.x_max_nm,
             y_min_nm: grid.y_min_nm,
             y_max_nm: grid.y_max_nm,
+            intensity_cutoff_per_nm: None,
         }
+    }
+
+    /// An image from an engine whose intensity band is `cutoff_per_nm`.
+    pub fn from_engine(grid: Grid2D<f64>, cutoff_per_nm: f64) -> Self {
+        Self {
+            intensity_cutoff_per_nm: Some(cutoff_per_nm),
+            ..Self::from_grid2d(grid)
+        }
+    }
+
+    /// The image's extremes and contrast as `metrics::image_extremes` gives
+    /// them for the engine's band: between the pixels where the band is
+    /// known, the pixel is under half its shortest period and the image
+    /// holds nothing beyond it, else the pixels'.
+    fn extremes(&self) -> metrics::ImageExtremes {
+        let grid = Grid2D {
+            data: self.intensity.clone(),
+            x_min_nm: self.x_min_nm,
+            x_max_nm: self.x_max_nm,
+            y_min_nm: self.y_min_nm,
+            y_max_nm: self.y_max_nm,
+        };
+        // NaN makes `image_extremes` fall back to the pixels.
+        metrics::image_extremes(&grid, self.intensity_cutoff_per_nm.unwrap_or(f64::NAN))
     }
 
     /// Pixel-centre x coordinates and the y = 0 intensity cross-section.
@@ -136,9 +165,50 @@ impl PyAerialImageResult {
         (x.into_pyarray(py), vals.into_pyarray(py))
     }
 
-    /// Compute image contrast: (Imax - Imin) / (Imax + Imin).
+    /// Image contrast (I_max − I_min)/(I_max + I_min): of the image between
+    /// its pixels where the result knows its engine's band
+    /// (`intensity_cutoff_per_nm`), the pixel is under half the band's
+    /// shortest period and the image holds nothing beyond the band
+    /// (`contrast_between_pixels`), else of the pixels' values
+    /// (`contrast_of_pixels()`; `contrast_pixels_only_reason` says why).
+    /// Pixel centres sit half a pixel either side of the field centre, so
+    /// the pixels alone miss a peak there: a cosine with an even number N of
+    /// pixels per period reads cos(π/N) times its contrast.
     fn image_contrast(&self) -> f64 {
+        self.extremes().contrast
+    }
+
+    /// Whether `image_contrast()` and `extremes()` are between the pixels.
+    #[getter]
+    fn contrast_between_pixels(&self) -> bool {
+        self.extremes().band_limited
+    }
+
+    /// Why `image_contrast()` and `extremes()` are the pixels' own, or None
+    /// where they are between the pixels.
+    #[getter]
+    fn contrast_pixels_only_reason(&self) -> Option<String> {
+        let cutoff = self.intensity_cutoff_per_nm.unwrap_or(f64::NAN);
+        self.extremes().pixels_only.map(|why| why.reason(cutoff))
+    }
+
+    /// `(I_min, I_max)`, between the pixels as `image_contrast()`.
+    #[pyo3(name = "extremes")]
+    fn py_extremes(&self) -> (f64, f64) {
+        let e = self.extremes();
+        (e.i_min, e.i_max)
+    }
+
+    /// Contrast of the pixels' values alone.
+    fn contrast_of_pixels(&self) -> f64 {
         metrics::image_contrast(&self.intensity)
+    }
+
+    /// The intensity band (1/nm) of the engine that computed the image, or
+    /// None for an image from elsewhere.
+    #[getter]
+    fn intensity_cutoff_per_nm(&self) -> Option<f64> {
+        self.intensity_cutoff_per_nm
     }
 
     /// Compute NILS at the y = 0 cross-section (legacy: the feature straddling
@@ -152,8 +222,10 @@ impl PyAerialImageResult {
 
     /// Printed CD (nm) at intensity `threshold`: width of the `tone` feature
     /// ("dark" = below threshold, e.g. a line; "bright" = above, e.g. a
-    /// space/hole) nearest the field centre on the y = 0 cross-section,
-    /// wrap-aware across the periodic field edge. None if nothing prints.
+    /// space/hole) at the field centre on the y = 0 cross-section (the one
+    /// holding the bottom of the centre's intensity basin), wrap-aware
+    /// across the periodic field edge. None if that feature does not print;
+    /// no other feature is measured in its place.
     #[pyo3(signature = (threshold=0.3, tone="dark"))]
     fn cd(&self, threshold: f64, tone: &str) -> PyResult<Option<f64>> {
         let tone = parse_tone(tone)?;
@@ -163,8 +235,9 @@ impl PyAerialImageResult {
         ))
     }
 
-    /// NILS = w·|dI/dx|/I_threshold of the `tone` feature nearest the field
-    /// centre (slopes exactly at its two threshold crossings, averaged);
+    /// NILS = w·|dI/dx|/I_threshold of the `tone` feature at the field
+    /// centre, as `cd` picks it (slopes exactly at its two threshold
+    /// crossings, averaged);
     /// `w` is the measured CD unless `width_nm` (e.g. the target CD) is given.
     #[pyo3(signature = (threshold=0.3, tone="dark", width_nm=None))]
     fn nils_periodic(
@@ -181,7 +254,7 @@ impl PyAerialImageResult {
     }
 
     /// Image log-slope |d ln I/dx| (1/nm) at the edges of the `tone` feature
-    /// nearest the field centre.
+    /// at the field centre, as `cd` picks it.
     #[pyo3(signature = (threshold=0.3, tone="dark"))]
     fn image_log_slope(&self, threshold: f64, tone: &str) -> PyResult<Option<f64>> {
         let tone = parse_tone(tone)?;
@@ -211,6 +284,11 @@ impl PyAerialImageResult {
             return false;
         }
         if self.intensity.shape() != other.intensity.shape() {
+            return false;
+        }
+        // The band decides `image_contrast()`: equal images of different
+        // bands are not equal results.
+        if self.intensity_cutoff_per_nm != other.intensity_cutoff_per_nm {
             return false;
         }
         self.intensity

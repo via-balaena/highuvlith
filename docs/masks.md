@@ -96,8 +96,8 @@ flowchart TD
 
 <figure markdown="span">
 
-![Two columns for 65 nm lines on a 180 nm pitch: on a 256 nm field at 1 nm the FFT cuts the grating at 1.42 periods, the spectrum leaks into every bin and the image has the wrong period and contrast; on the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.454.](assets/images/sim/masks-commensurate-light.png#gh-light-mode-only)
-![Two columns for 65 nm lines on a 180 nm pitch: on a 256 nm field at 1 nm the FFT cuts the grating at 1.42 periods, the spectrum leaks into every bin and the image has the wrong period and contrast; on the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.454.](assets/images/sim/masks-commensurate-dark.png#gh-dark-mode-only)
+![Two columns for 65 nm lines on a 180 nm pitch: on a 256 nm field at 1 nm the FFT cuts the grating at 1.42 periods, the spectrum leaks into every bin and the image has the wrong period and contrast; on the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.455.](assets/images/sim/masks-commensurate-light.png#gh-light-mode-only)
+![Two columns for 65 nm lines on a 180 nm pitch: on a 256 nm field at 1 nm the FFT cuts the grating at 1.42 periods, the spectrum leaks into every bin and the image has the wrong period and contrast; on the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.455.](assets/images/sim/masks-commensurate-dark.png#gh-dark-mode-only)
 
 <figcaption><strong>Commensurate versus incommensurate.</strong> Left, the canonical grating on the old 256 nm default field (1.42 periods): the FFT's periodic copy inserts a defect at the field edge, the spectrum leaks into every bin and the aerial image has the wrong period and contrast; right, the field <code>commensurate_grid(256, 1.0)</code> picks (0.703 nm pixel, one period) gives the harmonics only and the canonical run's contrast. The engine warns on the left-hand case and the CLI auto-adjusts, so it occurs only when a user opts out. <em>Model: commensurate grids ✅ · exact thin-mask spectra ✅ · Hopkins imaging ✅.</em></figcaption>
 </figure>

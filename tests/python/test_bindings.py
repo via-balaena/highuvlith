@@ -220,6 +220,42 @@ class TestAerialImageResult:
         c = result.image_contrast()
         assert 0 <= c <= 1.0
 
+    def test_image_contrast_is_between_the_pixels_where_the_grid_holds_it(self):
+        # F2 at NA 0.75: the engine's band asks for a pixel under
+        # 1/(2·intensity_cutoff_per_nm). At 4 nm the contrast is between the
+        # pixels, and above theirs (the line's centre falls between two
+        # pixel centres on this even grid).
+        source = huv.SourceConfig.f2_laser()
+        optics = huv.OpticsConfig()
+        mask = huv.MaskConfig.line_space(65.0, 180.0)
+        grid = mask.commensurate_grid(size=64, target_pixel_nm=4.0)
+        engine = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=10)
+        result = engine.compute_aerial_image(focus_nm=0.0)
+        assert result.intensity_cutoff_per_nm > 0
+        assert result.contrast_between_pixels is True
+        assert result.contrast_pixels_only_reason is None
+        assert 4.0 < 0.5 / result.intensity_cutoff_per_nm
+        c = result.image_contrast()
+        assert c > result.contrast_of_pixels() + 1e-6
+        lo, hi = result.extremes()
+        img = np.asarray(result.intensity)
+        assert lo <= img.min() + 1e-12 and hi >= img.max() - 1e-12
+        assert c == pytest.approx((hi - lo) / (hi + lo), abs=1e-15)
+        assert engine.image_contrast(focus_nm=0.0) == pytest.approx(c, abs=1e-12)
+        for each in engine.compute_through_focus([0.0, 50.0]):
+            assert each.contrast_between_pixels is True
+        # At about 75 nm the grid cannot hold the image: the pixels' own.
+        coarse = mask.commensurate_grid(size=16, target_pixel_nm=75.0)
+        assert coarse.pixel_nm > 0.5 / result.intensity_cutoff_per_nm
+        engine = huv.SimulationEngine(source, optics, mask, grid=coarse, max_kernels=10)
+        result = engine.compute_aerial_image(focus_nm=0.0)
+        assert result.contrast_between_pixels is False
+        assert result.contrast_pixels_only_reason.startswith(
+            "the pixel is not under 1/(2·band) = "
+        )
+        assert result.image_contrast() == result.contrast_of_pixels()
+        assert engine.image_contrast(focus_nm=0.0) == result.contrast_of_pixels()
+
     def test_coord_arrays(self):
         source = huv.SourceConfig.f2_laser()
         optics = huv.OpticsConfig()

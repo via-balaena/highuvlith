@@ -1383,9 +1383,17 @@ def first_image_compute(fast: bool):
     left, right, width, centre = min(feats, key=lambda f: abs(f[3]))
     if r.cd_nm is None or abs(width - r.cd_nm) > 1e-9:
         raise AssertionError(f"printed CD {r.cd_nm} does not match the feature width {width}")
-    c_direct = (inten.max() - inten.min()) / (inten.max() + inten.min())
-    if abs(c_direct - r.contrast) > 1e-12:
-        raise AssertionError(f"contrast {r.contrast} is not (Imax−Imin)/(Imax+Imin) = {c_direct}")
+    # The reported contrast is the image's between its pixels (the grid holds the engine's band):
+    # (Imax−Imin)/(Imax+Imin) of extremes() that reach at least the pixels' own.
+    c_pixels = (inten.max() - inten.min()) / (inten.max() + inten.min())
+    if abs(c_pixels - aerial.contrast_of_pixels()) > 1e-12:
+        raise AssertionError(f"contrast_of_pixels {aerial.contrast_of_pixels()} is not the pixels' {c_pixels}")
+    i_min, i_max = aerial.extremes()
+    c_between = (i_max - i_min) / (i_max + i_min)
+    if not aerial.contrast_between_pixels or abs(c_between - r.contrast) > 1e-12:
+        raise AssertionError(f"contrast {r.contrast} is not (Imax−Imin)/(Imax+Imin) between the pixels = {c_between}")
+    if not (i_max >= inten.max() - 1e-12 and i_min <= inten.min() + 1e-12):
+        raise AssertionError(f"extremes ({i_min}, {i_max}) inside the pixels' ({inten.min()}, {inten.max()})")
     return {
         "x": x, "y": np.asarray(aerial.y_nm), "intensity": inten, "cut_x": cut_x, "cut": cut,
         "contrast": float(r.contrast), "nils": float(r.nils), "cd_nm": float(r.cd_nm), "edges": (float(left), float(right)),
@@ -1446,7 +1454,7 @@ register(FigureSpec(
     compute=first_image_compute,
     draw=first_image_draw,
     alt="The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, "
-        "and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65.",
+        "and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65.",
     caption="<strong>Your first image: the numbers printed above, drawn.</strong> 65 nm lines at 180 nm pitch, "
             "F<sub>2</sub> 157.63 nm, NA 0.75, σ 0.7 — the same run as <code>examples/sim.toml</code>; contrast, NILS and "
             "the printed CD at the 0.3 threshold are computed at figure time by the same call. <em>Model: Hopkins imaging "

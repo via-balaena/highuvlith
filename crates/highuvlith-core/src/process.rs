@@ -163,6 +163,42 @@ impl ProcessRectangle {
     }
 }
 
+/// A contiguous focus interval over which the CD at one dose is in spec,
+/// and whether it runs into either end of the focus scan.
+///
+/// An end that is a spec crossing is interpolated linearly between the two
+/// focus samples around it; an end beside a focus sample where the feature
+/// does not print is the last in-spec sample itself. An end at the scan's
+/// first or last focus sample is neither: the CD is still in spec there,
+/// the interval may go on beyond the scan, and the depth of focus is then
+/// at least [`Self::dof_nm`], not that length.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FocusInterval {
+    /// Lower end (nm).
+    pub focus_min_nm: f64,
+    /// Upper end (nm).
+    pub focus_max_nm: f64,
+    /// The CD is in spec at the scan's lowest focus sample, which is
+    /// `focus_min_nm`.
+    pub at_scan_start: bool,
+    /// The CD is in spec at the scan's highest focus sample, which is
+    /// `focus_max_nm`.
+    pub at_scan_end: bool,
+}
+
+impl FocusInterval {
+    /// Length of the interval (nm).
+    pub fn dof_nm(&self) -> f64 {
+        (self.focus_max_nm - self.focus_min_nm).max(0.0)
+    }
+
+    /// Either end is an end of the focus scan rather than a spec crossing,
+    /// so the in-spec focus range may be longer than [`Self::dof_nm`].
+    pub fn reaches_scan_edge(&self) -> bool {
+        self.at_scan_start || self.at_scan_end
+    }
+}
+
 /// Exposure latitude (%) of a dose interval relative to its centre.
 fn el_pct(lo: f64, hi: f64) -> f64 {
     if hi > lo && hi + lo > 0.0 {
@@ -203,9 +239,11 @@ pub struct ProcessWindow {
     /// y = 0 intensity cross-section at each focus (same order as
     /// `focuses`; empty for tabulated data).
     pub profiles: Vec<Vec<f64>>,
-    /// Per focus: the reference point (extreme-intensity sample) that
-    /// identifies the measured feature at every dose.
-    feature_ref_nm: Vec<Option<f64>>,
+    /// The reference point (nm) that identifies the measured feature at
+    /// every dose and focus: the bottom of the field centre's intensity
+    /// basin ([`metrics::centre_feature`]) on the profile at the focus
+    /// nearest 0. `None` for tabulated data.
+    feature_ref_nm: Option<f64>,
 }
 
 fn invalid(name: &'static str, value: f64, reason: &'static str) -> LithographyError {
@@ -502,10 +540,15 @@ impl ProcessWindow {
     ///
     /// `profiles[j]` is one full period of the (periodic) image at
     /// `focuses[j]`, sampled at the uniform pixel centres `x_nm`, normalized
-    /// to clear-field intensity. The measured feature at each focus is the
-    /// `tone` feature nearest the field centre at the nominal-dose threshold
-    /// (nominal dose = median of `doses`), tracked through its
-    /// extreme-intensity point at every other dose.
+    /// to clear-field intensity. The measured feature is the `tone` feature
+    /// at the field centre ([`metrics::centre_feature`]) on the profile at
+    /// the focus nearest 0 (the first such focus on a tie): its reference
+    /// point, the bottom of the centre's intensity basin there, is held
+    /// fixed, and at every dose and focus the CD is the width of the feature
+    /// that contains that point there — NaN where none does, never a
+    /// feature elsewhere in the field. So a feature that moves sideways
+    /// through focus until it no longer covers the point reads NaN at that
+    /// focus (or the width of whatever feature covers the point then).
     #[allow(clippy::too_many_arguments)]
     pub fn from_profiles(
         x_nm: Vec<f64>,
@@ -535,12 +578,31 @@ impl ProcessWindow {
                 });
             }
         }
-        let t_nom = resist.intensity_threshold(median(doses));
-        let feature_ref_nm: Vec<Option<f64>> = profiles
+        if let Some(j) = profiles
             .iter()
-            .map(|p| metrics::feature_reference_point(p, &x_nm, t_nom, tone))
-            .collect();
-        if feature_ref_nm.iter().any(|r| r.is_none()) {
+            .position(|p| !p.iter().any(|v| v.is_finite()))
+        {
+            return Err(invalid(
+                "profiles",
+                j as f64,
+                "every profile must hold a finite sample (the value is the first that holds none)",
+            ));
+        }
+        let nearest_zero = (0..focuses.len())
+            .min_by(|&a, &b| focuses[a].abs().total_cmp(&focuses[b].abs()))
+            .expect("validate_focuses refuses an empty list");
+        let Some(x_ref) = metrics::centre_reference_point(&profiles[nearest_zero], &x_nm, tone)
+        else {
+            return Err(invalid(
+                "x_nm",
+                x_nm.len() as f64,
+                "must be a uniform grid of at least 3 pixel centres spanning one period",
+            ));
+        };
+        if profiles
+            .iter()
+            .any(|p| metrics::centre_reference_point(p, &x_nm, tone).is_none())
+        {
             return Err(invalid(
                 "x_nm",
                 x_nm.len() as f64,
@@ -552,9 +614,7 @@ impl ProcessWindow {
         for (j, profile) in profiles.iter().enumerate() {
             for (i, &d) in doses.iter().enumerate() {
                 let t = resist.intensity_threshold(d);
-                if let Some(cd) =
-                    Self::printed_cd(profile, &x_nm, t, tone, feature_ref_nm[j].unwrap_or(0.0))
-                {
+                if let Some(cd) = Self::printed_cd(profile, &x_nm, t, tone, x_ref) {
                     cd_matrix[[i, j]] = cd;
                 }
             }
@@ -562,8 +622,7 @@ impl ProcessWindow {
         let (lo, hi) = spec_band(cd_target_nm, cd_tolerance_pct);
         let dose_limits = profiles
             .iter()
-            .zip(&feature_ref_nm)
-            .map(|(p, r)| model_dose_limits(p, &x_nm, r.unwrap_or(0.0), tone, &resist, lo, hi))
+            .map(|p| model_dose_limits(p, &x_nm, x_ref, tone, &resist, lo, hi))
             .collect();
         Ok(Self {
             doses: doses.to_vec(),
@@ -576,7 +635,7 @@ impl ProcessWindow {
             dose_limits,
             x_nm,
             profiles,
-            feature_ref_nm,
+            feature_ref_nm: Some(x_ref),
         })
     }
 
@@ -618,7 +677,7 @@ impl ProcessWindow {
             dose_limits,
             x_nm: Vec::new(),
             profiles: Vec::new(),
-            feature_ref_nm: vec![None; focuses.len()],
+            feature_ref_nm: None,
         })
     }
 
@@ -658,11 +717,7 @@ impl ProcessWindow {
         if !(dose.is_finite() && dose > 0.0) {
             return None;
         }
-        match (
-            self.resist,
-            self.tone,
-            self.feature_ref_nm.get(j).copied().flatten(),
-        ) {
+        match (self.resist, self.tone, self.feature_ref_nm) {
             (Some(resist), Some(tone), Some(x_ref)) if !self.profiles.is_empty() => {
                 let t = resist.intensity_threshold(dose);
                 Self::printed_cd(&self.profiles[j], &self.x_nm, t, tone, x_ref)
@@ -745,7 +800,7 @@ impl ProcessWindow {
 
     /// Contiguous focus intervals over which the CD at `dose` is in spec,
     /// with the spec crossings interpolated linearly between focus samples.
-    fn in_spec_focus_intervals(&self, dose: f64) -> Vec<(f64, f64)> {
+    fn in_spec_focus_intervals(&self, dose: f64) -> Vec<FocusInterval> {
         let (lo, hi) = self.spec_limits_nm();
         let pts = self.bossung_at(dose);
         let ok = |c: Option<f64>| c.is_some_and(|c| c >= lo && c <= hi);
@@ -782,7 +837,12 @@ impl ProcessWindow {
                     z1 = crossing((pts[end + 1].0, ca), (pts[end].0, cb));
                 }
             }
-            out.push((z0, z1));
+            out.push(FocusInterval {
+                focus_min_nm: z0,
+                focus_max_nm: z1,
+                at_scan_start: start == 0,
+                at_scan_end: end + 1 == pts.len(),
+            });
             k += 1;
         }
         out
@@ -794,12 +854,12 @@ impl ProcessWindow {
         if let Some(z) = self.bossung_extremum(dose) {
             return z;
         }
-        if let Some((a, b)) = self
+        if let Some(i) = self
             .in_spec_focus_intervals(dose)
             .into_iter()
-            .max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
+            .max_by(|x, y| x.dof_nm().total_cmp(&y.dof_nm()))
         {
-            return 0.5 * (a + b);
+            return 0.5 * (i.focus_min_nm + i.focus_max_nm);
         }
         self.focuses
             .iter()
@@ -824,11 +884,7 @@ impl ProcessWindow {
     /// Dose (mJ/cm²) that prints the target CD at focus sample `j`.
     fn dose_to_size_index(&self, j: usize) -> Option<f64> {
         let target = self.cd_target_nm;
-        match (
-            self.resist,
-            self.tone,
-            self.feature_ref_nm.get(j).copied().flatten(),
-        ) {
+        match (self.resist, self.tone, self.feature_ref_nm) {
             (Some(resist), Some(tone), Some(x_ref)) if !self.profiles.is_empty() => {
                 let p = &self.profiles[j];
                 let cd = |t: f64| {
@@ -911,23 +967,55 @@ impl ProcessWindow {
     /// focus interval around [`Self::best_focus`] over which the CD stays in
     /// spec, with the spec crossings interpolated between focus samples (the
     /// longest in-spec interval if none contains best focus; 0 if none).
-    /// For the DOF of a process-window rectangle with a required exposure
-    /// latitude use [`Self::dof_at_el`].
+    /// Where that interval reaches an end of the focus scan, that end is the
+    /// scan's, not a spec crossing, and the depth of focus may be longer:
+    /// [`Self::depth_of_focus_interval`] says so. For the DOF of a
+    /// process-window rectangle with a required exposure latitude use
+    /// [`Self::dof_at_el`].
     pub fn depth_of_focus(&self) -> f64 {
+        self.depth_of_focus_interval().map_or(0.0, |i| i.dof_nm())
+    }
+
+    /// The in-spec focus interval [`Self::depth_of_focus`] measures, with
+    /// whether it reaches either end of the focus scan; `None` where the CD
+    /// is in spec at no focus sample.
+    pub fn depth_of_focus_interval(&self) -> Option<FocusInterval> {
         let zb = self.best_focus();
         let dose = self.dose_to_size_at(zb).unwrap_or(self.nominal_dose());
         let intervals = self.in_spec_focus_intervals(dose);
-        let chosen = intervals
+        intervals
             .iter()
             .copied()
-            .find(|&(a, b)| zb >= a && zb <= b)
+            .find(|i| zb >= i.focus_min_nm && zb <= i.focus_max_nm)
             .or_else(|| {
                 intervals
                     .iter()
                     .copied()
-                    .max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
-            });
-        chosen.map_or(0.0, |(a, b)| (b - a).max(0.0))
+                    .max_by(|x, y| x.dof_nm().total_cmp(&y.dof_nm()))
+            })
+    }
+
+    /// The focus scan's lowest and highest samples (nm).
+    pub fn focus_scan_nm(&self) -> (f64, f64) {
+        self.focuses
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &z| {
+                (lo.min(z), hi.max(z))
+            })
+    }
+
+    /// Whether a process-window rectangle reaches either end of the focus
+    /// scan: the window is in spec at that focus sample and may go on
+    /// beyond it, so a wider scan may hold a longer rectangle at the same
+    /// latitude ([`Self::dof_at_el`]'s focus extent is then a lower bound)
+    /// or a wider latitude at the same focus extent. "Reaches" is to within
+    /// a millionth of the scan's width: the search in [`Self::dof_at_el`]
+    /// stops up to a billionth of the window's longest focus extent short of
+    /// the longest rectangle.
+    pub fn reaches_scan_edge(&self, r: &ProcessRectangle) -> bool {
+        let (lo, hi) = self.focus_scan_nm();
+        let tol = 1e-6 * (hi - lo) + 1e-12 * (1.0 + lo.abs().max(hi.abs()));
+        r.focus_min_nm <= lo + tol || r.focus_max_nm >= hi - tol
     }
 
     /// Exposure latitude (%) at [`Self::best_focus`]: the in-spec dose range

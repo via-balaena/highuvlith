@@ -107,8 +107,8 @@ for pitch in (36.0, 28.0):
 ???+ success "Output"
 
     ```text
-    36 nm pitch  k1 = 0.44  contrast = 0.64
-    28 nm pitch  k1 = 0.34  contrast = 0.32
+    36 nm pitch  k1 = 0.44  contrast = 0.65
+    28 nm pitch  k1 = 0.34  contrast = 0.33
     ```
 
 Thin mask, no resist, isotropic pupil: the EUV projection optics are a 🔶 Simplified model

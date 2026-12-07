@@ -94,14 +94,14 @@ One run threads the README, [getting started](../getting-started.md), the [Pytho
 <!-- huv-table: stack -->
 | Front end | The same run | Where the numbers appear | Contrast | Printed CD | NILS |
 |---|---|---|---|---|---|
-| Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.454 | — | 0.65 |
+| Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.455 | — | 0.65 |
 | CLI | `highuvlith simulate --config examples/sim.toml` | [the `simulate` transcript](../cli.md) | 0.4545 | 41.20 nm | 0.654 |
 | TOML | `[mask] cd_nm = 65.0`, `pitch_nm = 180.0` · `[optics] na = 0.75` · `[source] sigma = 0.7` | [`examples/sim.toml`](../../examples/sim.toml), the file the CLI line reads | same run | same run | same run |
 | GUI | `cargo run --release -p highuvlith-gui -- --preset f2 --cd 65 --pitch 180` | the status bar of the [Aerial view](../gui.md) | same engine | same engine | same engine |
 | Notebook | `examples/notebooks/01_quickstart_aerial.ipynb` | executed headlessly in CI | same call as Python | — | same call as Python |
 <!-- rosetta:end -->
 
-The Python wrapper and the CLI both snap the 1 nm pixel to 0.703125 nm so the 180 nm field holds one whole period (the CLI prints a note); the printed CD is the width of the dark feature at I = 0.3 on the y = 0 cut. The Python example prints its contrast to three decimals, which is why 0.454 and 0.4545 are the same number.
+The Python wrapper and the CLI both snap the 1 nm pixel to 0.703125 nm so the 180 nm field holds one whole period (the CLI prints a note); the printed CD is the width of the dark feature at I = 0.3 on the y = 0 cut. The Python example prints its contrast to three decimals, which is why 0.455 and 0.4545 are the same number (0.45453, the image's contrast between its pixels).
 
 ## Defaults by front end
 

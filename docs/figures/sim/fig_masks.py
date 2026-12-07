@@ -674,7 +674,7 @@ register(FigureSpec(
     draw=commensurate_draw,
     alt="Two columns for 65 nm lines on a 180 nm pitch: on a 256 nm field at 1 nm the FFT cuts the grating at "
         "1.42 periods, the spectrum leaks into every bin and the image has the wrong period and contrast; on "
-        "the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.454."
+        "the commensurate 0.703 nm pixel only the harmonics remain and the contrast is 0.455."
     ,
     caption="<strong>Commensurate versus incommensurate.</strong> Left, the canonical grating on the old 256 nm "
             "default field (1.42 periods): the FFT's periodic copy inserts a defect at the field edge, the spectrum "

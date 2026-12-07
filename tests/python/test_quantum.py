@@ -119,6 +119,19 @@ def test_noon_ideal_image_resolves_below_the_classical_cutoff():
     assert res.classical.image_contrast() == pytest.approx(0.0, abs=1e-9)
     assert res.n_photon_absorption.image_contrast() == pytest.approx(0.0, abs=1e-9)
     assert res.noon_limit.image_contrast() > 0.6
+    # These results carry no band, so their contrast is the pixels'.
+    for img in (res.classical, res.n_photon_absorption, res.noon_limit, res.exposure):
+        assert img.intensity_cutoff_per_nm is None
+        assert img.contrast_between_pixels is False
+        assert img.contrast_pixels_only_reason == "no band is known for this image"
+        assert img.image_contrast() == img.contrast_of_pixels()
+    # The classical image is the engine's own, pixel for pixel, but the two
+    # results carry different bands, which decide image_contrast(): not equal.
+    own = _noon_engine().compute_aerial_image(focus_nm=0.0)
+    np.testing.assert_array_equal(np.asarray(own.intensity), np.asarray(res.classical.intensity))
+    assert own.intensity_cutoff_per_nm is not None
+    assert own != res.classical
+    assert own == _noon_engine().compute_aerial_image(focus_nm=0.0)
     np.testing.assert_allclose(res.exposure.intensity, res.noon_limit.intensity, rtol=0, atol=1e-12)
     assert res.effective_wavelength_nm == pytest.approx(157.63 / 2)
     assert res.classical_resolution_nm == pytest.approx(0.61 * 157.63 / 0.75)

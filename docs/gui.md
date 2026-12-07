@@ -169,7 +169,7 @@ The **Source** tab repeats the badges and derived quantities at full width and p
 
 ## Views
 
-**Aerial image** — heatmap (Inferno, Blues or grayscale colormap) with colour bar and value readout on hover; contrast, I_min/I_max, printed CD and NILS at the threshold, and k₁ with the pitch cutoff λ/(NA(1+σ)) ([Simulation pipeline](pipeline.md)).
+**Aerial image** — heatmap (Inferno, Blues or grayscale colormap) with colour bar and value readout on hover; contrast (between the pixels, with the pixels' own beside it; where the pixel is too coarse to hold the image's band, the pixels' only, marked so and with a warning), I_min/I_max, printed CD and NILS at the threshold, and k₁ with the pitch cutoff λ/(NA(1+σ)) ([Simulation pipeline](pipeline.md)).
 
 <!-- gui-aerial-euv -> gui.md -->
 <figure markdown="span">
@@ -181,7 +181,7 @@ The **Source** tab repeats the badges and derived quantities at full width and p
 
 **Cross-section** (uncaptured) — intensity along the y = 0 row with the threshold line and marked printed edges; a data table. No capture of this view exists on this page; it shows the row the aerial view's printed CD is measured on.
 
-**Process window** — a dose × focus sweep through the core's dose-aware `ProcessWindow::compute` with a constant-threshold resist (🔶 Simplified): Bossung curves (printed CD vs focus per dose) with the CD spec band, the exposure–defocus window (in-spec region, largest DOF×EL rectangle, DOF at 5 % EL), and EL vs DOF. Best focus, dose-to-size, DOF and EL are tabulated ([Metrics and process window](metrics-and-process-window.md)).
+**Process window** — a dose × focus sweep through the core's dose-aware `ProcessWindow::compute` with a constant-threshold resist (🔶 Simplified): Bossung curves (printed CD vs focus per dose) with the CD spec band, the exposure–defocus window (in-spec region, largest DOF×EL rectangle, DOF at 5 % EL), and EL vs DOF. Best focus, dose-to-size, DOF and EL are tabulated ([Metrics and process window](metrics-and-process-window.md)); a DOF that reaches an end of the focus span is shown as ≥, with a warning to widen the span.
 
 <!-- gui-process-window -> gui.md -->
 <figure markdown="span">

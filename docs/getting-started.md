@@ -16,8 +16,8 @@ compute.
 
 <figure markdown="span">
 
-![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65.](assets/images/sim/start-first-image-light.png#gh-light-mode-only)
-![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.454 and NILS 0.65.](assets/images/sim/start-first-image-dark.png#gh-dark-mode-only)
+![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65.](assets/images/sim/start-first-image-light.png#gh-light-mode-only)
+![The canonical first run drawn: a two-period aerial image of 65 nm lines on a 180 nm pitch at 157.63 nm, NA 0.75, and its cross-section with the 0.3 threshold, a 41.2 nm printed line, contrast 0.455 and NILS 0.65.](assets/images/sim/start-first-image-dark.png#gh-dark-mode-only)
 
 <figcaption><strong>Your first image: the numbers printed above, drawn.</strong> 65 nm lines at 180 nm pitch, F<sub>2</sub> 157.63 nm, NA 0.75, σ 0.7 — the same run as <code>examples/sim.toml</code>; contrast, NILS and the printed CD at the 0.3 threshold are computed at figure time by the same call. <em>Model: Hopkins imaging (factorized TCC/SOCS) ✅; thin mask, 2 % uniform flare, no resist.</em></figcaption>
 </figure>
@@ -74,7 +74,7 @@ CI checks against the recorded output.
 ### 1. Your first image
 
 The one-liner simulates a line/space pattern with the default 157 nm F₂ source and
-returns image metrics — contrast 0.454 and NILS 0.65 for 65 nm lines on a 180 nm pitch,
+returns image metrics — contrast 0.455 and NILS 0.65 for 65 nm lines on a 180 nm pitch,
 the figure at the top of this page:
 
 <!-- verify-example -->
@@ -88,7 +88,7 @@ print(f"Contrast: {result.contrast:.3f}, NILS: {result.nils:.2f}")
 ???+ success "Output"
 
     ```text
-    Contrast: 0.454, NILS: 0.65
+    Contrast: 0.455, NILS: 0.65
     ```
 
 This is the canonical run of the whole site: the same case as [`examples/sim.toml`](../examples/sim.toml)
@@ -125,7 +125,7 @@ print(f"Contrast: {aerial.image_contrast():.4f}")
 ???+ success "Output"
 
     ```text
-    Contrast: 0.0896
+    Contrast: 0.0897
     ```
 
 ### 3. Schwarzschild EUV
@@ -150,7 +150,7 @@ print(f"Contrast: {engine.compute_aerial_image(focus_nm=0.0).image_contrast():.4
 ???+ success "Output"
 
     ```text
-    Contrast: 0.7045
+    Contrast: 0.7052
     ```
 
 ### 4. Through focus
@@ -182,7 +182,7 @@ for name, source in sources.items():
 
     ```text
     conventional σ 0.7 0.01 0.59 0.01
-    x-dipole 0.69 0.90 0.69
+    x-dipole 0.69 0.91 0.69
     ```
 
 <figure markdown="span">
@@ -220,7 +220,7 @@ CLI's 256-pixel grid:
 
 ```text
 Results:
-  Contrast:  0.4545
+  Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
   I_max:     0.6631
   I_min:     0.2487
   Printed CD (dark feature at I = 0.3000): 41.20 nm

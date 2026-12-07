@@ -28,9 +28,9 @@
 #            lithography," Adv. Opt. Technol. 6, 173 (2017).
 #
 # Result (highuvlith simulate): 250 W at IF, 86 drive W per IF W; image
-# contrast 0.767, NILS 4.07, printed CD 30.6 nm (σ 0.7 with the Schwarzschild's
-# 0.25 central obscuration — a large incoherent fill is what an obscured
-# objective needs).
+# contrast 0.765 between the pixels (0.764 at them), NILS 3.98, printed CD
+# 30.5 nm (σ 0.7 with the Schwarzschild's 0.25 central obscuration — a large
+# incoherent fill is what an obscured objective needs).
 #
 # Run with:  highuvlith simulate --config examples/sim_lpp_sn.toml
 # -----------------------------------------------------------------------------

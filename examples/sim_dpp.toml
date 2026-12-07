@@ -26,8 +26,8 @@
 # étendue are ASSUMPTIONS (override below). The plasma is incoherent.
 #
 # Result (highuvlith simulate): 34.4 W at IF (hvm_power_gap 7.3x); with the
-# σ 0.9 fill the obscured Schwarzschild images in bright field: contrast 0.750,
-# NILS 3.25, printed CD 30.3 nm.
+# σ 0.9 fill the obscured Schwarzschild images in bright field: contrast 0.752
+# between the pixels (0.750 at them), NILS 3.25, printed CD 30.3 nm.
 #
 # Run with:  highuvlith simulate --config examples/sim_dpp.toml
 # -----------------------------------------------------------------------------
