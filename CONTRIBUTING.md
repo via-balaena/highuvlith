@@ -110,7 +110,7 @@ the figure checks import the figure modules, so they run with the project venv a
 | docs-content · Status lines | `for f in $(find docs -name '*.md' ...); do grep -q '^\*\*Status:\*\*' "$f"; done` (the loop is in `ci.yml`) | every technical page outside the index, narrative, playground and infrastructure trees opens with a `**Status:**` line |
 | docs-content · GitHub-safe math | `python scripts/check_docs_math.py docs/ README.md CONTRIBUTING.md` | display math in ```` ```math ```` fences, no backslash-punctuation inside `$…$`, no bare dollar signs |
 | docs-content · badges and forms | `python scripts/check_docs_badges.py docs/ README.md` (`--strict --pages <your pages>` while you work) | grade glyphs only where the matrix says, Status-line form and matrix link, no `=== "tab"` syntax, mermaid fences only on allow-listed pages (`scripts/mermaid_allowlist.txt`), `<details markdown="1">` form under `docs/`, no silently unchecked example output |
-| docs-content · linter tests | `python -m pytest scripts -q` | the math and badge linters' own fixtures |
+| docs-content · linter tests | `python -m pytest scripts -q` | the math and badge linters' own fixtures, and (Tentzhen's fork) `scripts/check_skips.py`'s tests |
 | docs-content · links | `lychee --offline --include-fragments README.md CONTRIBUTING.md docs/` | every relative link and `#fragment` resolves (lychee 0.24) |
 | docs-site · hooks | `python -m pytest docs/hooks -q` | the MkDocs hooks (status badges, page kit, repo links, pending nav) and `test_tokens.py` (the CSS token block equals `docs/figures/tokens.py --css`) |
 | docs-site · JavaScript | `node --test docs/javascripts/tests/*.test.mjs` | the playground physics and the layout helpers |
