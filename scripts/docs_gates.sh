@@ -92,8 +92,10 @@ done
 if [ "$missing" = 0 ]; then echo "   ok"; else echo "   FAIL"; gate_fail; fi
 
 echo "== 3 lychee --offline (README, CONTRIBUTING, docs)"
-ly=$("$LYCHEE" --offline --no-progress --include-fragments README.md CONTRIBUTING.md docs 2>&1)
-if echo "$ly" | grep -qE "0 Errors"; then echo "   ok ($(echo "$ly" | grep -oE '[0-9]+ Total'))"; else echo "   FAIL"; echo "$ly" | grep -E "✗|ERROR|Errors|\[" | head -40; gate_fail; fi
+# Tentzhen's fork: lychee's exit status too, and "0 Errors" as a whole number, since "10 Errors" matched it;
+# and no [WARN] lines among the 40 printed, which came first and hid the broken links.
+ly=$("$LYCHEE" --offline --no-progress --include-fragments README.md CONTRIBUTING.md docs 2>&1); ly_rc=$?
+if [ "$ly_rc" = 0 ] && echo "$ly" | grep -qE "(^|[^0-9])0 Errors"; then echo "   ok ($(echo "$ly" | grep -oE '[0-9]+ Total'))"; else echo "   FAIL"; echo "$ly" | grep -E "✗|ERROR|Errors|\[" | grep -vF '[WARN]' | head -40; gate_fail; fi
 
 echo "== 4 hook, lint and JS tests"
 g4=0
