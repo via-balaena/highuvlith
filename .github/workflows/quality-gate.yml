@@ -110,15 +110,16 @@ jobs:
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
         run: .venv/bin/maturin develop --release --uv
-      # The guide's pytest, ruff and mypy lines. -rs lists each skipped test with its reason; none
-      # may skip here, since a test that skips for a missing package or binary would pass unseen.
+      # The guide's pytest, ruff and mypy lines. pytest passes a run in which tests skipped, so a
+      # test that skips for a missing package or binary would pass unseen: -rs lists each skip, and
+      # scripts/check_skips.py fails the step if there is any.
       - name: pytest tests/python
         env:
           MPLBACKEND: Agg
         run: |
           set -euo pipefail
           .venv/bin/python -m pytest tests/python/ -v --timeout=120 -rs | tee "$RUNNER_TEMP/pytest-python.log"
-          ! grep -E '^SKIPPED' "$RUNNER_TEMP/pytest-python.log"
+          .venv/bin/python scripts/check_skips.py --pytest "$RUNNER_TEMP/pytest-python.log"
       - run: .venv/bin/ruff check python/
       - run: .venv/bin/mypy python/highuvlith/ --ignore-missing-imports
       - name: The example notebooks, executed headlessly
@@ -131,8 +132,9 @@ jobs:
             .venv/bin/jupyter nbconvert --to notebook --execute --stdout "$nb" > /dev/null
           done
       # Gate 6's tests run the CLI (test_rosetta.py) where HUV_CLI points; cargo test built it above.
-      # One test skips by design, a figure registry check that leaves captures to the docs pages;
-      # any other skip fails this step.
+      # scripts/check_skips.py then reads the script's output and the logs of its test runs: no gate
+      # may skip, and no test but one, test_registry_paths.py's case of a capture in README.md
+      # ("captures are docs-page assets").
       - name: Every docs check of scripts/docs_gates.sh that runs here, strict
         env:
           DOCSVENV: ${{ github.workspace }}/.venv
@@ -144,5 +146,9 @@ jobs:
         run: |
           set -euo pipefail
           cargo build -p highuvlith-cli --locked
-          bash scripts/docs_gates.sh . --examples --strict
-          ! grep -E '^SKIPPED' "$SITE_DIR/ex.log" | grep -v 'captures are docs-page assets'
+          bash scripts/docs_gates.sh . --examples --strict | tee "$RUNNER_TEMP/docs-gates.log"
+          .venv/bin/python scripts/check_skips.py --gates "$RUNNER_TEMP/docs-gates.log" \
+            --pytest "$SITE_DIR/hooks.log" --pytest "$SITE_DIR/scripts.log" \
+            --pytest "$SITE_DIR/ex.log" \
+            --node "$SITE_DIR/js.log" --node "$SITE_DIR/qa-js.log" \
+            --allow 'captures are docs-page assets'

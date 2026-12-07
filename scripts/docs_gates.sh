@@ -97,9 +97,9 @@ if echo "$ly" | grep -qE "0 Errors"; then echo "   ok ($(echo "$ly" | grep -oE '
 
 echo "== 4 hook, lint and JS tests"
 g4=0
-if "$DOCSPY" -m pytest -q docs/hooks -p no:cacheprovider >"$SITE/hooks.log" 2>&1; then echo "   hooks ok ($(tail -1 "$SITE/hooks.log"))"; else echo "   hooks FAIL"; tail -20 "$SITE/hooks.log"; g4=1; fi
+if "$DOCSPY" -m pytest -q -rs docs/hooks -p no:cacheprovider >"$SITE/hooks.log" 2>&1; then echo "   hooks ok ($(tail -1 "$SITE/hooks.log"))"; else echo "   hooks FAIL"; tail -20 "$SITE/hooks.log"; g4=1; fi
 if ls scripts/test_*.py >/dev/null 2>&1; then
-  if "$DOCSPY" -m pytest -q scripts -p no:cacheprovider >"$SITE/scripts.log" 2>&1; then echo "   lint tests ok ($(tail -1 "$SITE/scripts.log"))"; else echo "   lint tests FAIL"; tail -20 "$SITE/scripts.log"; g4=1; fi
+  if "$DOCSPY" -m pytest -q -rs scripts -p no:cacheprovider >"$SITE/scripts.log" 2>&1; then echo "   lint tests ok ($(tail -1 "$SITE/scripts.log"))"; else echo "   lint tests FAIL"; tail -20 "$SITE/scripts.log"; g4=1; fi
 fi
 if ls docs/javascripts/tests/*.test.mjs >/dev/null 2>&1; then
   if "$NODE" --test docs/javascripts/tests/*.test.mjs >"$SITE/js.log" 2>&1; then echo "   js ok ($(grep -E '^ℹ (pass|fail)' "$SITE/js.log" | tr '\n' ' '))"; else echo "   js FAIL"; tail -20 "$SITE/js.log"; g4=1; fi
