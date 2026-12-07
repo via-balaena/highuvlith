@@ -86,8 +86,8 @@ fn a_centre_feature_that_does_not_print_is_not_replaced_by_a_neighbour() {
 fn a_process_window_column_where_the_centre_feature_does_not_print_is_nan() {
     let x = engine_x(400, 10.0);
     // In focus the centre feature peaks at 0.9; at +1000 nm it peaks at
-    // 0.45 and does not print at the nominal threshold 0.5.
-    let run = |focuses: [f64; 2], amps: [f64; 2]| {
+    // 0.45 and does not print at the threshold 0.5 of dose 100.
+    let run = |focuses: [f64; 2], amps: [f64; 2], doses: &[f64]| {
         ProcessWindow::from_profiles(
             x.clone(),
             &focuses,
@@ -95,7 +95,7 @@ fn a_process_window_column_where_the_centre_feature_does_not_print_is_nan() {
                 weak_centre_strong_side(&x, amps[0]),
                 weak_centre_strong_side(&x, amps[1]),
             ],
-            &[100.0, 200.0],
+            doses,
             ThresholdResist::new(50.0).unwrap(), // t = 0.5 at 100, 0.25 at 200
             FeatureTone::Bright,
             140.0,
@@ -105,17 +105,31 @@ fn a_process_window_column_where_the_centre_feature_does_not_print_is_nan() {
     };
     let centre_in_focus = gauss_width(0.1, 0.8, 60.0, 0.5);
     let centre_at_low_t = gauss_width(0.1, 0.35, 60.0, 0.25);
-    // The reference comes from the focus nearest 0, whichever order the
+    let side = gauss_width(0.1, 0.8, 150.0, 0.5);
+    // The audit's case: dose 100 alone. The old rule chose the feature at
+    // the threshold of the median dose, 0.5, where the centre feature at
+    // +1000 nm does not print, and so took the side feature: at 88b5a45
+    // this cell held its width, 353.22 nm (closed form below). The
+    // reference comes from the focus nearest 0, whichever order the
     // focuses are listed in.
+    assert!((side - 353.22).abs() < 0.01, "{side}");
     for (pw, j0, j1) in [
-        (run([0.0, 1000.0], [0.8, 0.35]), 0, 1),
-        (run([1000.0, 0.0], [0.35, 0.8]), 1, 0),
+        (run([0.0, 1000.0], [0.8, 0.35], &[100.0]), 0, 1),
+        (run([1000.0, 0.0], [0.35, 0.8], &[100.0]), 1, 0),
     ] {
         assert!((pw.cd_matrix[[0, j0]] - centre_in_focus).abs() < 0.5);
-        // At 32aaf58 this cell held the side feature's width (353.22 nm).
         assert!(pw.cd_matrix[[0, j1]].is_nan(), "{}", pw.cd_matrix[[0, j1]]);
         assert_eq!(pw.cd_at(100.0, 1000.0), None);
-        // At the higher dose the same, centre, feature prints there.
+    }
+    // With dose 200 too (the old rule's median threshold 0.333 already
+    // chose the centre feature, NaN at dose 100 in both): at the higher
+    // dose the same, centre, feature prints there.
+    for (pw, j0, j1) in [
+        (run([0.0, 1000.0], [0.8, 0.35], &[100.0, 200.0]), 0, 1),
+        (run([1000.0, 0.0], [0.35, 0.8], &[100.0, 200.0]), 1, 0),
+    ] {
+        assert!((pw.cd_matrix[[0, j0]] - centre_in_focus).abs() < 0.5);
+        assert!(pw.cd_matrix[[0, j1]].is_nan(), "{}", pw.cd_matrix[[0, j1]]);
         let c = pw.cd_matrix[[1, j1]];
         assert!(
             (c - centre_at_low_t).abs() < 0.5,
@@ -123,6 +137,97 @@ fn a_process_window_column_where_the_centre_feature_does_not_print_is_nan() {
         );
         assert!((pw.cd_at(200.0, 1000.0).unwrap() - c).abs() < 1e-9);
     }
+}
+
+#[test]
+fn a_profile_with_no_finite_sample_is_refused_by_name() {
+    let x = engine_x(64, 5.0);
+    let good: Vec<f64> = x
+        .iter()
+        .map(|&x| 0.5 - 0.4 * (2.0 * PI * x / 320.0).cos())
+        .collect();
+    let run = |second: Vec<f64>| {
+        ProcessWindow::from_profiles(
+            x.clone(),
+            &[0.0, 100.0],
+            vec![good.clone(), second],
+            &[100.0],
+            ThresholdResist::new(30.0).unwrap(),
+            FeatureTone::Dark,
+            100.0,
+            10.0,
+        )
+    };
+    let err = run(vec![f64::NAN; 64]).unwrap_err().to_string();
+    assert!(
+        err.contains("profiles") && err.contains("finite sample"),
+        "{err}"
+    );
+    // One finite sample is enough to pass this check.
+    let mut one = vec![f64::NAN; 64];
+    one[10] = 0.5;
+    assert!(run(one).is_ok());
+}
+
+#[test]
+fn a_dip_in_the_space_at_the_centre_holds_the_walk() {
+    // Dark lines at ±300 nm print at 0.5; the bright space between them
+    // holds a shallow dip at the centre (to 0.9) that does not. The walk
+    // goes down into the dip, a basin whose bottom does not print: None,
+    // not a line beside it. Without the dip the slope is level and the
+    // left line is taken.
+    let x = engine_x(200, 10.0);
+    let profile = |dip: f64| -> Vec<f64> {
+        x.iter()
+            .map(|&x| {
+                1.0 - (0.8 * gauss(x, -300.0, 60.0)
+                    + 0.8 * gauss(x, 300.0, 60.0)
+                    + dip * gauss(x, 0.0, 40.0))
+            })
+            .collect()
+    };
+    let lines = metrics::periodic_features(&profile(0.1), &x, 0.5, FeatureTone::Dark);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(
+        metrics::centre_feature(&profile(0.1), &x, 0.5, FeatureTone::Dark),
+        None
+    );
+    let level = metrics::centre_feature(&profile(0.0), &x, 0.5, FeatureTone::Dark).unwrap();
+    assert!((level.centre_nm + 300.0).abs() < 0.5, "{level:?}");
+}
+
+#[test]
+fn a_line_that_moves_sideways_through_focus_off_the_reference_reads_nan() {
+    // A dark line of the closed-form width (120 nm) at the centre in focus,
+    // and the same line 80 nm to the right at 1000 nm, past half its width
+    // and a pixel: the reference point from focus 0 is no longer in it, so
+    // that column is NaN (the rule of `from_profiles`), not the moved
+    // line's width.
+    let (a, b, p, t) = (0.5_f64, 0.4_f64, 360.0_f64, 0.3_f64);
+    let x = engine_x(128, p / 128.0);
+    let line = |shift: f64| -> Vec<f64> {
+        x.iter()
+            .map(|&x| a - b * (2.0 * PI * (x - shift) / p).cos())
+            .collect()
+    };
+    let width = (p / PI) * ((a - t) / b).acos();
+    assert!((width - 120.0).abs() < 1e-9 && 80.0 > width / 2.0 + p / 128.0);
+    let pw = ProcessWindow::from_profiles(
+        x.clone(),
+        &[0.0, 1000.0],
+        vec![line(0.0), line(80.0)],
+        &[100.0],
+        ThresholdResist::new(30.0).unwrap(),
+        FeatureTone::Dark,
+        width,
+        10.0,
+    )
+    .unwrap();
+    assert!((pw.cd_matrix[[0, 0]] - width).abs() < 0.05);
+    assert!(pw.cd_matrix[[0, 1]].is_nan(), "{}", pw.cd_matrix[[0, 1]]);
+    // The moved line itself prints at its full width.
+    let moved = metrics::periodic_features(&line(80.0), &x, t, FeatureTone::Dark);
+    assert!((moved[0].width_nm - width).abs() < 0.05, "{moved:?}");
 }
 
 #[test]

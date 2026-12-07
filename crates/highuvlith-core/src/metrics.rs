@@ -479,8 +479,8 @@ fn centre_basin_index(intensity_profile: &[f64], x_nm: &[f64], tone: FeatureTone
 /// Position (nm) of the sample at the bottom of the field centre's
 /// intensity basin for `tone` (see [`centre_feature`]). It does not depend
 /// on the threshold, and the feature containing it can only grow as the
-/// threshold moves further into the tone, which keeps [`cd_containing`]
-/// monotone in the threshold.
+/// threshold rises for a dark feature (falls for a bright one), which keeps
+/// [`cd_containing`] monotone in the threshold.
 pub(crate) fn centre_reference_point(
     intensity_profile: &[f64],
     x_nm: &[f64],
@@ -492,14 +492,17 @@ pub(crate) fn centre_reference_point(
 /// The `tone` feature at the field centre (x = 0 on the engine's centred
 /// grid): the feature, at `threshold`, that contains the bottom of the
 /// field centre's intensity basin. The basin is found by walking from the
-/// sample nearest the centre to a local extreme of the samples, downhill
-/// for a dark feature and uphill for a bright one; where the centre lies in
-/// the other tone the walk follows the slope there to a neighbouring
-/// feature (on a tie between two, the left one). `None` when that feature
-/// does not print at `threshold` (its extreme sample does not cross it),
-/// when the whole period is of the tone (no edges), when a non-finite
-/// sample beside one of its edges hides that edge, or when the grid is not
-/// uniform. No other feature of the field is reported in its place.
+/// sample nearest the centre to the nearest local extreme of the samples,
+/// downhill for a dark feature and uphill for a bright one; where the
+/// centre lies in the other tone the walk follows the slope there to a
+/// neighbouring feature (on a level slope between two, the left one),
+/// unless a local extreme that does not print holds it first (for a dark
+/// feature, a shallow dip in the bright space around the centre). `None`
+/// when that basin's feature does not print at `threshold` (its extreme
+/// sample does not cross it), when the whole period is of the tone (no
+/// edges), when a non-finite sample beside one of its edges hides that
+/// edge, or when the grid is not uniform. No other feature of the field is
+/// reported in its place.
 ///
 /// Crossings are wrap-aware, so a feature straddling the field edge is
 /// measured whole. See [`periodic_features`] for the input contract.

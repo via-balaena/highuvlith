@@ -3,9 +3,11 @@
 //!
 //! Before: where the CD was still in spec at the first or last focus
 //! sample, `depth_of_focus` and the process-window rectangles ended there
-//! and reported the scan's width as the depth of focus, with nothing to
-//! tell the two apart. The CLI's default scan is ±200 nm; a stepper of
-//! NA 0.25 at 400 nm has a Rayleigh depth of focus λ/(2NA²) = 3.2 µm.
+//! and reported the length up to that end as the depth of focus (the
+//! scan's whole width where both ends were in spec), with nothing to tell
+//! a scan's end from a spec crossing. The CLI's default scan is ±200 nm; a
+//! stepper of NA 0.25 at 400 nm has a Rayleigh depth of focus
+//! λ/(2NA²) = 3.2 µm.
 //! Now [`ProcessWindow::depth_of_focus_interval`] and
 //! [`ProcessWindow::reaches_scan_edge`] say when an end is the scan's.
 //!
@@ -199,7 +201,7 @@ fn a_rectangle_ending_a_sample_short_of_the_scan_s_end_is_not_cut() {
     let short = end - rc.focus_max_nm;
     let width = end + 160.0;
     assert!(
-        short > 1e-6 * width && short < 1e-2 * width,
+        short > 1e-6 * width && short < 1.0 && 1.0 < 1e-2 * width,
         "{short} of {width}"
     );
     assert!(!cut.reaches_scan_edge(&rc), "{rc:?}");

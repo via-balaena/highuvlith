@@ -545,8 +545,10 @@ impl ProcessWindow {
     /// the focus nearest 0 (the first such focus on a tie): its reference
     /// point, the bottom of the centre's intensity basin there, is held
     /// fixed, and at every dose and focus the CD is the width of the feature
-    /// containing it — NaN where that feature does not print, never another
-    /// feature of the field.
+    /// that contains that point there — NaN where none does, never a
+    /// feature elsewhere in the field. So a feature that moves sideways
+    /// through focus until it no longer covers the point reads NaN at that
+    /// focus (or the width of whatever feature covers the point then).
     #[allow(clippy::too_many_arguments)]
     pub fn from_profiles(
         x_nm: Vec<f64>,
@@ -575,6 +577,16 @@ impl ProcessWindow {
                     got: format!("a profile of length {}", p.len()),
                 });
             }
+        }
+        if let Some(j) = profiles
+            .iter()
+            .position(|p| !p.iter().any(|v| v.is_finite()))
+        {
+            return Err(invalid(
+                "profiles",
+                j as f64,
+                "every profile must hold a finite sample (the value is the first that holds none)",
+            ));
         }
         let nearest_zero = (0..focuses.len())
             .min_by(|&a, &b| focuses[a].abs().total_cmp(&focuses[b].abs()))
@@ -955,9 +967,9 @@ impl ProcessWindow {
     /// focus interval around [`Self::best_focus`] over which the CD stays in
     /// spec, with the spec crossings interpolated between focus samples (the
     /// longest in-spec interval if none contains best focus; 0 if none).
-    /// Where that interval reaches an end of the focus scan the length is
-    /// the scan's, not the depth of focus: see
-    /// [`Self::depth_of_focus_interval`], which says so. For the DOF of a
+    /// Where that interval reaches an end of the focus scan, that end is the
+    /// scan's, not a spec crossing, and the depth of focus may be longer:
+    /// [`Self::depth_of_focus_interval`] says so. For the DOF of a
     /// process-window rectangle with a required exposure latitude use
     /// [`Self::dof_at_el`].
     pub fn depth_of_focus(&self) -> f64 {
@@ -994,10 +1006,12 @@ impl ProcessWindow {
 
     /// Whether a process-window rectangle reaches either end of the focus
     /// scan: the window is in spec at that focus sample and may go on
-    /// beyond it, so the rectangle's focus extent is then a lower bound.
-    /// "Reaches" is to within a millionth of the scan's width: the search
-    /// in [`Self::dof_at_el`] stops a billionth of the window's width short
-    /// of the longest rectangle.
+    /// beyond it, so a wider scan may hold a longer rectangle at the same
+    /// latitude ([`Self::dof_at_el`]'s focus extent is then a lower bound)
+    /// or a wider latitude at the same focus extent. "Reaches" is to within
+    /// a millionth of the scan's width: the search in [`Self::dof_at_el`]
+    /// stops up to a billionth of the window's longest focus extent short of
+    /// the longest rectangle.
     pub fn reaches_scan_edge(&self, r: &ProcessRectangle) -> bool {
         let (lo, hi) = self.focus_scan_nm();
         let tol = 1e-6 * (hi - lo) + 1e-12 * (1.0 + lo.abs().max(hi.abs()));
