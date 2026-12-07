@@ -105,7 +105,8 @@ jobs:
           UV_PYTHON: ${{ steps.python.outputs.python-path }}
           UV_PYTHON_DOWNLOADS: never
         run: uv sync --locked --all-extras --all-groups --no-install-project
-      # The guide's `maturin develop`, in release, as the docs' recorded outputs were run.
+      # The guide's `maturin develop`, in release, as its verified-examples line builds it
+      # (CONTRIBUTING.md, "What CI checks and how to run it locally").
       - name: Build the extension into that environment
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
@@ -131,21 +132,21 @@ jobs:
             echo "$nb"
             .venv/bin/jupyter nbconvert --to notebook --execute --stdout "$nb" > /dev/null
           done
-      # Gate 6's tests run the CLI (test_rosetta.py) where HUV_CLI points; cargo test built it above.
-      # scripts/check_skips.py then reads the script's output and the logs of its test runs: no gate
-      # may skip, and no test but one, test_registry_paths.py's case of a capture in README.md
-      # ("captures are docs-page assets").
-      - name: Every docs check of scripts/docs_gates.sh that runs here, strict
+      # Gate 6's tests run the CLI where HUV_CLI points (test_rosetta.py); it is built here in
+      # release, as the guide's verified-examples line builds it. scripts/check_skips.py then reads
+      # the script's output and the logs of its test runs: no gate may skip, and no test but one,
+      # test_registry_paths.py's case of a capture in README.md ("captures are docs-page assets").
+      - name: scripts/docs_gates.sh, strict, with the docs examples
         env:
           DOCSVENV: ${{ github.workspace }}/.venv
           PROJPY: ${{ github.workspace }}/.venv/bin/python
           LYCHEE: lychee
           NODE: node
-          HUV_CLI: ${{ github.workspace }}/target/debug/highuvlith
+          HUV_CLI: ${{ github.workspace }}/target/release/highuvlith
           SITE_DIR: ${{ runner.temp }}/site
         run: |
           set -euo pipefail
-          cargo build -p highuvlith-cli --locked
+          cargo build --release -p highuvlith-cli --locked
           bash scripts/docs_gates.sh . --examples --strict | tee "$RUNNER_TEMP/docs-gates.log"
           .venv/bin/python scripts/check_skips.py --gates "$RUNNER_TEMP/docs-gates.log" \
             --pytest "$SITE_DIR/hooks.log" --pytest "$SITE_DIR/scripts.log" \
