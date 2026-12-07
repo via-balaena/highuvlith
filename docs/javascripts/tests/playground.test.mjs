@@ -4,7 +4,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -233,10 +232,9 @@ test("without HUVPhysics install() declines quietly", () => {
 
 test("size budget: playground.js grows by at most 25 KB over the baseline", () => {
   // The baseline is the file as committed on main at the start of this redesign (38 434 bytes).
-  let baseline = 38434;
-  try {
-    baseline = execFileSync("git", ["show", "main:docs/javascripts/playground.js"], { cwd: here, encoding: "buffer" }).length || baseline;
-  } catch (e) { /* no git history available: use the recorded size */ }
+  // Tentzhen's fork: only that size. The test read main's copy first where a main branch existed;
+  // on main that copy is the file itself, so there the test could not fail.
+  const baseline = 38434;
   const now = statSync(js("playground.js")).size;
   assert.ok(now - baseline <= 25 * 1024, `playground.js grew by ${now - baseline} bytes (baseline ${baseline})`);
 });

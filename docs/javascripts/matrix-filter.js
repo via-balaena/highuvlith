@@ -1,4 +1,4 @@
-/* matrix-filter.js (owner G0b; DESIGN §7.9; contract: docs-refactor/impl/G0b.md). Grade filter for
+/* matrix-filter.js (owner G0b; DESIGN §7.9). Grade filter for
  * docs/capability-matrix.md; runs only where table.huv-grid exists (page_kit.py).
  * Before the first table's wrapper: div.huv-matrix-filter[role=group] > 4 × button.huv-matrix-filter__chip
  * .huv-chip.huv-chip--<grade>[aria-pressed][data-huv-grade] (+ span.huv-matrix-filter__count) + button

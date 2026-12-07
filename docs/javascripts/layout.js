@@ -1,4 +1,4 @@
-/* layout.js (owner G0b; DESIGN §4.9, §4.12, §4.5; contract + markup: docs-refactor/impl/G0b.md).
+/* layout.js (owner G0b; DESIGN §4.9, §4.12, §4.5).
  * window.HUVLayout + window.huvMarkOverflow (diagrams.js, mathjax.js); node: api.install(win).
  *  huvMarkOverflow(root?) -> n  OVERFLOW_SELECTOR blocks get data-huv-overflow="true", tabindex="0",
  *    aria-label="<Equation|Diagram|Table|Code> (scrolls sideways)" while scrollWidth > clientWidth + 1
