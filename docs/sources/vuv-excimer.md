@@ -92,7 +92,7 @@ E_\gamma = \frac{hc}{\lambda} = \frac{1239.84\ \text{eV·nm}}{157.63\ \text{nm}}
 \frac{1239.84}{126.0} = 9.84\ \text{eV}
 ```
 
-Spectral weights come from the shared `evaluate_spectral_weights` helper: the N-node Gaussian quadrature of the line shape over λ₀ ± 2.5 Δλ_FWHM, whose weights sum to 1 and whose mean and rms width are the line's in that window to 1e-12 (tested at N = 2 to 12; N = 1 is the centre wavelength). The Lorentzian default matches excimer line profiles, and its heavy tails are why the vendor E95 of the 1.1 pm preset is 13.98 pm (12.7 × FWHM; a Gaussian would give 1.66 ×, the convention the [heritage presets](duv-heritage.md#key-equations) use):
+Spectral weights come from the shared `evaluate_spectral_weights` helper: the N-node Gaussian quadrature of the line shape over λ₀ ± 2.5 Δλ_FWHM, whose weights sum to 1 and whose moments to degree 2N − 1, the mean and rms width among them, are the line's in that window (N = 1 is the centre wavelength). `tests/spectral_quadrature.rs` holds the moments of (λ − λ₀)/(2.5 Δλ_FWHM) to 1e-12 for a 200 pm line at 13.5 nm at N = 2 to 12, and a Gaussian line's rms width to 1e-11 of itself at N = 3, 5, 7 and 9. The Lorentzian default matches excimer line profiles, and its heavy tails are why the vendor E95 of the 1.1 pm preset is 13.98 pm (12.7 × FWHM; a Gaussian would give 1.66 ×, the convention the [heritage presets](duv-heritage.md#key-equations) use):
 
 ```math
 w(\lambda) \;\propto\; \frac{\gamma^2}{(\lambda-\lambda_0)^2 + \gamma^2},

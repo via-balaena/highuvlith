@@ -191,10 +191,10 @@ print(d["num_kernels"], round(d["captured_energy_fraction"], 4), round(engine.cl
 ???+ success "Output"
 
     ```text
-    contrast 0.8490, CD 98.20 nm
+    contrast 0.8491, CD 98.20 nm
     read-only view: True (128, 128)
-    contrast vs focus: [0.849, 0.7356, 0.4678]
-    multiwavelength contrast 0.8468
+    contrast vs focus: [0.8491, 0.7357, 0.4679]
+    multiwavelength contrast 0.8469
     20 0.9983 1.0
     ```
 
@@ -419,7 +419,7 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | `compute_noon_ideal_image(…)` | `NoonImageResult` | 🧪 Theoretical ideal N00N limit; see [quantum](python-api-modules.md#quantum-n-photon-research-module). |
 | `clear_field_intensity(focus_nm=0.0)` | float | Absolute TCC(0,0); multiply a normalized image by it to recover absolute intensity. |
 | `measure_cd(…)` | float (nm) | With `dose_to_clear_mj_cm2`, the threshold is E_th / dose. |
-| `image_contrast(focus_nm=0, mask=None)` | float | (I_max − I_min)/(I_max + I_min), as `AerialImageResult.image_contrast()` gives it: between the pixels where the pixel is under λ/(4·NA), else of the pixels. |
+| `image_contrast(focus_nm=0, mask=None)` | float | (I_max − I_min)/(I_max + I_min), as `AerialImageResult.image_contrast()` gives it: between the pixels where the grid holds the engine's band, else of the pixels. |
 | `compute_resist_profile(…)` | `ResistProfileResult` | 🔶 Simplified 2D resist. |
 | `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
 | `source_points()`, `spectral_samples()` | arrays / list | `(sx, sy, weight)` source sampling; `(λ, weight)` samples. |
@@ -441,8 +441,8 @@ compute_resist_profile(dose_mj_cm2=30, focus_nm=0, dev_time_s=60)
 | `intensity` | (ny, nx) ndarray, read-only zero-copy view, clear-field normalized by default. |
 | `x_nm`, `y_nm`, `pixel_nm`, `extent_nm`, `shape` | Pixel-centre coordinates (nm); `extent_nm` = `(x_min, x_max, y_min, y_max)` for `imshow(origin="lower")`. |
 | `cross_section(y_nm=0.0)` | `(x_nm, intensity)` along x. |
-| `image_contrast()` | (I_max − I_min)/(I_max + I_min) of the image between its pixels where `contrast_between_pixels` (the result knows its engine's band 2·NA/λ and the pixel is under λ/(4·NA)), else of the pixels' values. Pixel centres sit half a pixel either side of the field centre, so the pixels alone miss a peak there. |
-| `contrast_between_pixels`, `extremes()`, `contrast_of_pixels()`, `intensity_cutoff_per_nm` | Whether `image_contrast()` is between the pixels; `(I_min, I_max)` on the same terms; the contrast of the pixels' values alone; the band (1/nm) of the engine that computed the image, or None. |
+| `image_contrast()` | (I_max − I_min)/(I_max + I_min) of the image between its pixels where `contrast_between_pixels` (the result knows its engine's band `intensity_cutoff_per_nm`, the pixel is under half the band's shortest period, and the image holds nothing beyond the band), else of the pixels' values. Pixel centres sit half a pixel either side of the field centre, so the pixels alone miss a peak there. |
+| `contrast_between_pixels`, `contrast_pixels_only_reason`, `extremes()`, `contrast_of_pixels()`, `intensity_cutoff_per_nm` | Whether `image_contrast()` is between the pixels, and why not (None where it is); `(I_min, I_max)` on the same terms; the contrast of the pixels' values alone; the intensity band (1/nm) of the engine that computed the image, or None. |
 | `cd(threshold=0.3, tone="dark")` | Printed width (nm) of the feature at the field centre, the one holding the bottom of the centre's intensity basin; None where it does not print, and no other feature is measured in its place. `"dark"` = below threshold (opaque line), `"bright"` = above (space or hole). Sub-pixel, periodic-aware (✅ Implemented). |
 | `nils_periodic(…)`, `image_log_slope(…)`, `features(…)` | NILS = w·\|dI/dx\|/I_th; ILS (1/nm); every feature as `(left, right, width, centre)` in nm. `nils(threshold)` is the legacy variant. |
 
@@ -464,12 +464,12 @@ CLI: [`simulate`](cli.md#simulate) · TOML: `[imaging]`, `[grid]` in [configurat
 
 | Member | Units / meaning |
 |---|---|
-| `cd_matrix`, `doses`, `focuses`, `dose_limits`, `tone`, `dose_to_clear_mj_cm2`, `cd_target_nm`, `cd_tolerance_pct` | CD (nm) per (dose, focus), NaN where nothing prints; per-focus in-spec `(dose_min, dose_max)`. |
+| `cd_matrix`, `doses`, `focuses`, `dose_limits`, `tone`, `dose_to_clear_mj_cm2`, `cd_target_nm`, `cd_tolerance_pct` | CD (nm) per (dose, focus), NaN where the measured feature (the one holding the reference point) does not print; per-focus in-spec `(dose_min, dose_max)`. |
 | `depth_of_focus()`, `exposure_latitude()`, `best_focus()`, `nominal_dose()` | nm, %, nm, mJ/cm². |
 | `depth_of_focus_interval()` | The in-spec focus interval `depth_of_focus()` measures, a dict: `focus_min_nm`, `focus_max_nm`, `dof_nm`, `at_scan_start`, `at_scan_end`, `reaches_scan_edge`; None where nothing is in spec. An end at the scan's first or last focus is not a spec crossing, so the depth of focus is then at least `dof_nm`. |
 | `dose_to_size()`, `dose_to_size_at(focus_nm)`, `dose_limits_at(focus_nm)`, `iso_focal_dose()` | mJ/cm² (or None). |
 | `cd_at(dose_mj_cm2, focus_nm)`, `spec_limits_nm()`, `bossung_curves()` | Interpolated CD; spec band; `[(dose, [(focus, cd), …]), …]`. |
-| `el_vs_dof(n_points=51)`, `dof_at_el(el_pct=5)`, `el_at_dof(dof_nm)`, `max_area_rectangle()` | ED-window analysis; rectangles are dicts with `focus_min_nm`, `focus_max_nm`, `dose_min_mj_cm2`, `dose_max_mj_cm2`, `dof_nm`, `exposure_latitude_pct`, `focus_centre_nm`, `dose_centre_mj_cm2`, and `reaches_scan_edge` (True where the rectangle runs into an end of the focus scan, so its `dof_nm` is a lower bound). |
+| `el_vs_dof(n_points=51)`, `dof_at_el(el_pct=5)`, `el_at_dof(dof_nm)`, `max_area_rectangle()` | ED-window analysis; rectangles are dicts with `focus_min_nm`, `focus_max_nm`, `dose_min_mj_cm2`, `dose_max_mj_cm2`, `dof_nm`, `exposure_latitude_pct`, `focus_centre_nm`, `dose_centre_mj_cm2`, and `reaches_scan_edge` (True where the rectangle runs into an end of the focus scan: a wider scan may hold a longer rectangle at the same latitude, or a wider latitude at the same `dof_nm`). |
 | `summary()`, `status`, `notes` | |
 
 <!-- verify-example -->
@@ -519,7 +519,7 @@ Defined in `highuvlith.api` and re-exported at top level. The line/space helpers
 |---|---|---|---|
 | `simulate_line_space(cd_nm, pitch_nm, **kw)` | one line/space image with its metrics; `cd_nm`/`nils` at a 0.3 threshold | ✅ Implemented (🔶 with `with_resist=True`) | `FullResult` |
 | `simulate_contact_hole(diameter_nm, pitch_x_nm, pitch_y_nm=None, **kw)` | the same for a contact array; `cd_nm` is the hole width along x | ✅ Implemented | `FullResult` |
-| `sweep_focus(cd_nm=65, pitch_nm=180, **kw)` | contrast through focus | ✅ Implemented | dict: `focuses`, `contrasts`, `best_focus_nm`, `best_contrast` + grid info |
+| `sweep_focus(cd_nm=65, pitch_nm=180, **kw)` | contrast through focus | ✅ Implemented | dict: `focuses`, `contrasts`, `best_focus_nm`, `best_contrast`, `contrast_between_pixels`, `contrasts_of_pixels` + grid info |
 | `compare_illumination(cd_nm, pitch_nm, illuminations=None, **kw)` | conventional, annular, x-dipole and x/y quadrupole side by side | ✅ Implemented | list of `IlluminationComparison` (`name`, `illumination`, `contrast`, `cd_nm`, `nils`, `focuses_nm`, `contrast_through_focus`, `status`) |
 | `process_window(cd_nm, pitch_nm, **kw)` | the dose × focus window; without E_th it is set so the line prints at `cd_nm` in focus at 30 mJ/cm² | 🔶 Simplified | `ProcessWindowResult` |
 | `source_landscape()`, `wafer_throughput(source, **kw)` | every preset; dose-limited wafers per hour | see [below](python-api-modules.md#sources-landscape-and-throughput) | |

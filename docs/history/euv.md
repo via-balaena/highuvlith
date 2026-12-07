@@ -350,7 +350,7 @@ for label, optics in (("NXE, NA 0.33", huv.OpticsConfig.euv_nxe()),
 
     ```text
     NXE, NA 0.33: contrast of a 16 nm pitch = 0.000
-    High-NA, NA 0.55: contrast of a 16 nm pitch = 0.273
+    High-NA, NA 0.55: contrast of a 16 nm pitch = 0.274
     ```
 
 ## Key takeaways

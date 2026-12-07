@@ -1383,7 +1383,7 @@ def first_image_compute(fast: bool):
     left, right, width, centre = min(feats, key=lambda f: abs(f[3]))
     if r.cd_nm is None or abs(width - r.cd_nm) > 1e-9:
         raise AssertionError(f"printed CD {r.cd_nm} does not match the feature width {width}")
-    # The reported contrast is the image's between its pixels (the pixel is under λ/(4·NA)):
+    # The reported contrast is the image's between its pixels (the grid holds the engine's band):
     # (Imax−Imin)/(Imax+Imin) of extremes() that reach at least the pixels' own.
     c_pixels = (inten.max() - inten.min()) / (inten.max() + inten.min())
     if abs(c_pixels - aerial.contrast_of_pixels()) > 1e-12:

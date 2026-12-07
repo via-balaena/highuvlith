@@ -9,8 +9,9 @@
 # The 256 x 1 nm grid is not commensurate with the 180 nm pitch, so the CLI
 # rescales the pixel to 0.703 nm (180 nm field = one period; it prints a note).
 #
-# Result (highuvlith simulate): contrast 0.454, NILS 0.65, printed CD 41.2 nm at
-# the I = 0.3 threshold — the 65 nm drawn line prints narrow at this dose.
+# Result (highuvlith simulate): contrast 0.455 between the pixels (0.454 at
+# them), NILS 0.65, printed CD 41.2 nm at the I = 0.3 threshold — the 65 nm
+# drawn line prints narrow at this dose.
 #
 # Run with:  highuvlith simulate --config examples/sim.toml
 # -----------------------------------------------------------------------------

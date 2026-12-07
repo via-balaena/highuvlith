@@ -26,8 +26,8 @@
 #            free-electron laser driven by a laser-plasma accelerator,"
 #            Phys. Rev. Accel. Beams 29, 041301 (2026), doi:10.1103/z2d3-bhyt.
 #
-# Result: contrast 0.783, NILS 2.99, printed CD 28.7 nm (30 nm lines, 100 nm
-# pitch, Schwarzschild NA 0.55, σ 0.7).
+# Result: contrast 0.783 (between the pixels and at them), NILS 2.99, printed
+# CD 28.7 nm (30 nm lines, 100 nm pitch, Schwarzschild NA 0.55, σ 0.7).
 #
 # Run with:  highuvlith simulate --config examples/sim_lpa_fel.toml
 # -----------------------------------------------------------------------------

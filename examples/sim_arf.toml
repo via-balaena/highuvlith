@@ -16,8 +16,8 @@
 # ArF system; for water immersion (NA 1.35, n = 1.437) use
 # `[optics] preset = "immersion_193i"` instead of `na` below.
 #
-# Result (highuvlith simulate): contrast 0.412, NILS 1.32, printed CD 85.7 nm
-# at the I = 0.3 threshold (dose 30 / 30).
+# Result (highuvlith simulate): contrast 0.412 between the pixels (0.411 at
+# them), NILS 1.32, printed CD 85.7 nm at the I = 0.3 threshold (dose 30 / 30).
 #
 # Run with:  highuvlith simulate --config examples/sim_arf.toml
 # -----------------------------------------------------------------------------

@@ -211,7 +211,7 @@ for optics in (huv.OpticsConfig.euv_nxe(), huv.OpticsConfig.euv_high_na()):
 
 ```text
 euv_projection NA 0.33: contrast 0.000
-euv_projection NA 0.55: contrast 0.448
+euv_projection NA 0.55: contrast 0.447
 ```
 
 <picture>
@@ -352,7 +352,7 @@ The CLI reports the numbers of example 1 on its 256-pixel grid, and [`examples/s
 
 ```text
 Results:
-  Contrast:  0.4545
+  Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
   Printed CD (dark feature at I = 0.3000): 41.20 nm
   NILS:      0.654
 ```

@@ -146,8 +146,8 @@ Results:
 | `focus_nm`, `dose_mj_cm2`, `nominal_dose_mj_cm2`, `threshold` | the condition; `threshold` is the printing intensity after the dose scaling |
 | `spectrum`, `num_kernels`, `captured_energy_fraction`, `captured_clear_field`, `num_source_points` | engine diagnostics; `captured_clear_field` is what the kept kernels image a clear mask to at this focus (1 with every kernel kept, below 1 when the set is truncated) |
 | `clear_field_intensity`, `normalized`, `dark_field_imaging` | the normalisation the intensities use |
-| `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null if nothing prints), `nils`, `ils_per_nm` | the results; `contrast`, `i_max` and `i_min` are the image's between its pixels where the pixel is under λ/(4·NA), so the pixels resolve the image's band 2·NA/λ, else the pixels' own |
-| `contrast_between_pixels`, `contrast_of_pixels` | whether `contrast` is between the pixels (a bool), and the contrast of the pixels' values alone |
+| `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null where the feature at the field centre does not print), `nils`, `ils_per_nm` | the results; `contrast`, `i_max` and `i_min` are the image's between its pixels where the grid holds the engine's band, else the pixels' own |
+| `contrast_between_pixels`, `contrast_of_pixels`, `contrast_pixels_only_reason` | whether `contrast` is between the pixels (a bool), the contrast of the pixels' values alone, and why `contrast` is the pixels' own (null where it is between them) |
 | `derived_quantities` | the source's machine-derived physics, `{name, value, unit, note}` records |
 | `compute_ms` | wall time of the image |
 
@@ -244,8 +244,8 @@ A depth of focus can be no longer than the swept focus range. Where the CD is st
 |---|---|
 | `config` | wavelength, NA, mask, grid, spectrum |
 | `focuses`, `doses` | the swept axes |
-| `results` | one record per point: `focus_nm`, `dose_mj_cm2`, `intensity_threshold`, `cd_nm` (null where nothing prints), `contrast` |
-| `contrast_between_pixels` | whether every `contrast` is the image's between its pixels (the pixel is under λ/(4·NA)) rather than the pixels' own |
+| `results` | one record per point: `focus_nm`, `dose_mj_cm2`, `intensity_threshold`, `cd_nm` (null where the measured feature does not print), `contrast`, `contrast_of_pixels`, `contrast_pixels_only_reason` (null where `contrast` is between the pixels) |
+| `contrast_between_pixels` | whether every `contrast` is the image's between its pixels rather than the pixels' own |
 | `process_window` | `best_focus_nm`, `dose_to_size_mj_cm2`, `depth_of_focus_nm`, `exposure_latitude_pct`, `iso_focal_dose_mj_cm2`, `dose_to_clear_mj_cm2`, `nominal_dose_mj_cm2`, `intensity_threshold_at_nominal`, `dose_limits`, `el_vs_dof`, `dof_at_5pct_el`, `cd_target_nm`, `cd_tolerance_pct`, `tone`, `resist_model`, and `depth_of_focus_reaches_scan_edge`: true where the CD is in spec at an end of the focus scan, so `depth_of_focus_nm` is a lower bound (the `dof_at_5pct_el` rectangle carries its own `reaches_scan_edge`) |
 
 Recorded sample, the first `results` record of `highuvlith sweep --config examples/sim.toml` (the default ±200 nm focus range at the `[process]` dose; −200 nm is outside the window, so no line prints):
