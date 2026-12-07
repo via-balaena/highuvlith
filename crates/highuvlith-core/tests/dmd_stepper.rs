@@ -426,7 +426,8 @@ fn a_square_of_one_mirror_stays_below_half_brightness() {
             assert!((peak - expect).abs() < 1e-4, "{peak}");
         }
     }
-    // Four times the period: the neighbours' share of the 3-mirror peak.
+    // Four times the period: the field's periodic copies 8.64 µm apart add
+    // 5e-4 to 1e-3 to the 3-mirror peak over copies 34.56 µm apart.
     let wide = GridConfig::new(1024, 33.75).unwrap();
     let square = |g: &GridConfig| Mask {
         mask_type: MaskType::Binary,

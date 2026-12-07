@@ -10,9 +10,9 @@
 //!
 //! The reference moments are integrated here by composite Gauss–Legendre
 //! (`common::gauss_legendre`, sharing no code with the crate). Lines sit
-//! at 13.5 nm with a 200 pm FWHM, so `(λ − λ0)/half-window` is known to
-//! about 1e-14; near 400 nm the wavelength's last bit would cap it near
-//! 1e-10.
+//! at 13.5 nm with a 200 pm FWHM, where half an ulp of λ is 1.8e-15 of the
+//! 0.5 nm half window, so `(λ − λ0)/half-window` is known well within the
+//! tests' 1e-12.
 
 mod common;
 

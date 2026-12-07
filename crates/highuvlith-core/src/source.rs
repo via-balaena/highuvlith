@@ -1396,8 +1396,9 @@ fn point_samples(
 /// degree 2n + 1 times a linear function exactly. The analytic shapes get
 /// 8·max(n, 16) panels of 8-point Gauss–Legendre in s, with t = sin(πs/2)
 /// packing points toward the window's ends, where the nodes crowd as n
-/// grows (the floor of 16 is for a Lorentzian, whose width is a fifth of
-/// the half window).
+/// grows. The floor of 16 is for a Lorentzian, whose half width γ is a
+/// fifth of the half window: with 8·n panels its moments at n = 2 miss
+/// `every_moment_to_degree_2n_minus_1_is_the_line_s`'s 1e-12.
 fn line_measure(
     shape: &SpectralShape,
     center_nm: f64,
@@ -1569,11 +1570,17 @@ fn tridiagonal_eigen_first_row(mut d: Vec<f64>, e: Vec<f64>) -> Option<(Vec<f64>
 /// the `n`-node Gaussian quadrature of the line shape over its window
 /// λ0 ± 2.5×FWHM, so that every polynomial in λ of degree up to 2n − 1 has
 /// the line's own integral over that window, its mean, rms width and
-/// higher moments included, at any `n`. One sample is the centre
-/// wavelength. `bandwidth_pm` is the FWHM for every shape (see
-/// [`line_density`]). A FWHM that is zero, negative or not finite, or a
-/// shape whose measure has a negative weight or fewer than `n` points of
-/// positive weight in the window, falls back to [`point_samples`].
+/// higher moments included (`tests/spectral_quadrature.rs`: the moments of
+/// (λ − λ0)/2.5 FWHM to 1e-12 for a 200 pm line at 13.5 nm, at n = 2 to
+/// 12, and every seventh Chebyshev moment and the last to the same at
+/// n = 51, 101 and 201 for the analytic shapes. Each node's λ is rounded
+/// to an f64: half an ulp of 193.368 nm is 2.8e-11 of a 0.2 pm line's half
+/// window). One sample is the centre wavelength. `bandwidth_pm` is the
+/// FWHM for every shape (see [`line_density`]). A FWHM that is zero,
+/// negative or not finite, a centre wavelength that is not finite, or a
+/// shape whose measure has a negative or non-finite weight or fewer than
+/// `n` points of positive weight in the window, falls back to
+/// [`point_samples`].
 fn sample_line_unnormalized(
     wavelength_nm: f64,
     bandwidth_pm: f64,
@@ -1629,8 +1636,8 @@ fn normalize_weights(mut weights: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
     weights
 }
 
-/// Evaluate spectral sampling weights for a single-line source.
-/// Shared by all source implementations.
+/// Evaluate spectral sampling weights for a single-line source. Several
+/// source implementations call it; others build their own weights.
 pub(crate) fn evaluate_spectral_weights(
     wavelength_nm: f64,
     bandwidth_pm: f64,
@@ -1646,8 +1653,9 @@ pub(crate) fn evaluate_spectral_weights(
 }
 
 /// Evaluate spectral sampling weights for a multi-line spectrum
-/// (e.g. an HHG harmonic comb): each line is sampled with the given
-/// shape, scaled by its relative intensity, then all samples are
+/// (e.g. an HHG harmonic comb): each line gets the n-node Gaussian
+/// quadrature of the given shape, scaled by its relative intensity, then
+/// all samples are
 /// normalized globally to sum to 1.
 ///
 /// Caveat for imaging use: `AerialImageEngine::compute_polychromatic`
@@ -2109,8 +2117,8 @@ mod tests {
             max_relative = 1e-12
         );
         // The spectral samples follow the derived line: their rms width is
-        // its sigma, FWHM / (2 sqrt(2 ln 2)) (the +-2.5 FWHM window trims
-        // it by 2e-7).
+        // its sigma, FWHM / (2 sqrt(2 ln 2)) (the +-2.5 FWHM window, +-5.89
+        // sigma, trims it by 7.0e-8).
         let sigma_pm = |fwhm: f64| fwhm / (2.0 * (2.0 * 2f64.ln()).sqrt());
         let rms_pm = |w: &[(f64, f64)]| {
             let mean: f64 = w.iter().map(|(l, p)| l * p).sum();
