@@ -2071,17 +2071,28 @@ impl AerialImageEngine {
         self.na
     }
 
-    /// `2·NA/λ` (1/nm) at the shortest of the centre wavelength and the
-    /// spectral samples: the band an aerial image's intensity lies within,
-    /// its frequencies being differences of two in the pupil. For
-    /// [`crate::metrics::band_limited_contrast`].
+    /// The band (1/nm) every image this engine computes lies within: twice
+    /// the largest mask frequency its kernels hold, `(1 + σ_max)·f_c`, with
+    /// `f_c = optics.cutoff_frequency(λ)` at the centre wavelength or
+    /// spectral sample where it is largest and `σ_max` the source point
+    /// farthest from the axis (the kernel builder's own support radius).
+    /// The full kernel set's image lies within `2·f_c`; a truncated set's
+    /// reaches past it, up to this band. For
+    /// [`crate::metrics::image_extremes`].
     pub fn intensity_cutoff_per_nm(&self) -> f64 {
-        let lambda = self
+        let sigma_max = self
+            .source_points
+            .iter()
+            .map(|p| p.sx.hypot(p.sy))
+            .fold(0.0, f64::max);
+        let f_c = self
             .spectral
             .iter()
             .map(|&(w, _)| w)
-            .fold(self.wavelength_nm, f64::min);
-        2.0 * self.na / lambda
+            .chain(std::iter::once(self.wavelength_nm))
+            .map(|w| self.optics.cutoff_frequency(w))
+            .fold(0.0, f64::max);
+        2.0 * (1.0 + sigma_max) * f_c
     }
 
     /// The engine's copy of the optics.

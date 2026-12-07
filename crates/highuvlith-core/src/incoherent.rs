@@ -661,17 +661,18 @@ impl IncoherentImager {
         &self.spectral
     }
 
-    /// `2·NA/λ` (1/nm) at the shortest of the centre wavelength and the
-    /// spectral samples: the OTF's support, outside which every image this
-    /// imager computes has no Fourier terms. For
-    /// [`crate::metrics::band_limited_contrast`].
+    /// `2·f_c` (1/nm), `f_c = optics.cutoff_frequency(λ)` at the centre
+    /// wavelength or spectral sample where it is largest (`2·NA/λ` at the
+    /// shortest, for a projection lens): the OTF's support, outside which
+    /// every image this imager computes has no Fourier terms. For
+    /// [`crate::metrics::image_extremes`].
     pub fn intensity_cutoff_per_nm(&self) -> f64 {
-        let lambda = self
-            .spectral
+        self.spectral
             .iter()
             .map(|&(w, _)| w)
-            .fold(self.wavelength_nm, f64::min);
-        2.0 * self.optics.cutoff_frequency(lambda)
+            .chain(std::iter::once(self.wavelength_nm))
+            .map(|w| 2.0 * self.optics.cutoff_frequency(w))
+            .fold(0.0, f64::max)
     }
 }
 
