@@ -92,14 +92,16 @@ done
 if [ "$missing" = 0 ]; then echo "   ok"; else echo "   FAIL"; gate_fail; fi
 
 echo "== 3 lychee --offline (README, CONTRIBUTING, docs)"
-ly=$("$LYCHEE" --offline --no-progress --include-fragments README.md CONTRIBUTING.md docs 2>&1)
-if echo "$ly" | grep -qE "0 Errors"; then echo "   ok ($(echo "$ly" | grep -oE '[0-9]+ Total'))"; else echo "   FAIL"; echo "$ly" | grep -E "✗|ERROR|Errors|\[" | head -40; gate_fail; fi
+# Tentzhen's fork: lychee's exit status too, and "0 Errors" as a whole number, since "10 Errors" matched it;
+# and no [WARN] lines among the 40 printed, which came first and hid the broken links.
+ly=$("$LYCHEE" --offline --no-progress --include-fragments README.md CONTRIBUTING.md docs 2>&1); ly_rc=$?
+if [ "$ly_rc" = 0 ] && echo "$ly" | grep -qE "(^|[^0-9])0 Errors"; then echo "   ok ($(echo "$ly" | grep -oE '[0-9]+ Total'))"; else echo "   FAIL"; echo "$ly" | grep -E "✗|ERROR|Errors|\[" | grep -vF '[WARN]' | head -40; gate_fail; fi
 
 echo "== 4 hook, lint and JS tests"
 g4=0
-if "$DOCSPY" -m pytest -q docs/hooks -p no:cacheprovider >"$SITE/hooks.log" 2>&1; then echo "   hooks ok ($(tail -1 "$SITE/hooks.log"))"; else echo "   hooks FAIL"; tail -20 "$SITE/hooks.log"; g4=1; fi
+if "$DOCSPY" -m pytest -q -rs docs/hooks -p no:cacheprovider >"$SITE/hooks.log" 2>&1; then echo "   hooks ok ($(tail -1 "$SITE/hooks.log"))"; else echo "   hooks FAIL"; tail -20 "$SITE/hooks.log"; g4=1; fi
 if ls scripts/test_*.py >/dev/null 2>&1; then
-  if "$DOCSPY" -m pytest -q scripts -p no:cacheprovider >"$SITE/scripts.log" 2>&1; then echo "   lint tests ok ($(tail -1 "$SITE/scripts.log"))"; else echo "   lint tests FAIL"; tail -20 "$SITE/scripts.log"; g4=1; fi
+  if "$DOCSPY" -m pytest -q -rs scripts -p no:cacheprovider >"$SITE/scripts.log" 2>&1; then echo "   lint tests ok ($(tail -1 "$SITE/scripts.log"))"; else echo "   lint tests FAIL"; tail -20 "$SITE/scripts.log"; g4=1; fi
 fi
 if ls docs/javascripts/tests/*.test.mjs >/dev/null 2>&1; then
   if "$NODE" --test docs/javascripts/tests/*.test.mjs >"$SITE/js.log" 2>&1; then echo "   js ok ($(grep -E '^ℹ (pass|fail)' "$SITE/js.log" | tr '\n' ' '))"; else echo "   js FAIL"; tail -20 "$SITE/js.log"; g4=1; fi
@@ -133,7 +135,7 @@ if [ "$RUN_EXAMPLES" = 1 ]; then
   if ! ls python/highuvlith/_native*.so >/dev/null 2>&1; then
     if cp "$SP"/mirror/python/highuvlith/_native*.so python/highuvlith/ 2>/dev/null; then echo "   (copied the compiled extension from the mirror)"; else echo "   (no compiled extension found: build it with maturin develop --release)"; fi
   fi
-  if PYTHONPATH="$WT/python" MPLBACKEND=Agg "$PROJPY" -m pytest -q tests/docs -p no:cacheprovider >"$SITE/ex.log" 2>&1; then echo "   ok ($(tail -1 "$SITE/ex.log"))"; else echo "   FAIL"; grep -E "FAILED|Error|assert|drift|Timeout" "$SITE/ex.log" | head -30; tail -3 "$SITE/ex.log"; gate_fail; fi
+  if PYTHONPATH="$WT/python" MPLBACKEND=Agg "$PROJPY" -m pytest -q -rs tests/docs -p no:cacheprovider >"$SITE/ex.log" 2>&1; then echo "   ok ($(tail -1 "$SITE/ex.log"))"; else echo "   FAIL"; grep -E "FAILED|Error|assert|drift|Timeout" "$SITE/ex.log" | head -30; tail -3 "$SITE/ex.log"; gate_fail; fi
 fi
 
 if [ "$RUN_QA" = 1 ]; then

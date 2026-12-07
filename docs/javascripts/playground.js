@@ -1,4 +1,4 @@
-/* playground.js (owner G0b; DESIGN §3.8, §5.6 R4, §7.10; contract + markup: docs-refactor/impl/G0b.md).
+/* playground.js (owner G0b; DESIGN §3.8, §5.6 R4, §7.10).
  * <div class="huv-calc" data-huv-calc="rayleigh|shotnoise|aerial"> placeholders become widgets
  * (data-huv-mounted="true"); physics = huv-physics.js. Site: window.HUVPlayground; node: api.install(win).
  * Exports: install(win), mountAll(), WIDGETS, parseLink(search) -> {calc, params}, formatLink(calc, params),

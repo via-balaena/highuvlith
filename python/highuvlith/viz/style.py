@@ -32,7 +32,10 @@ from __future__ import annotations
 import contextlib
 import pathlib
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from matplotlib.typing import RcKeyType
 
 __all__ = [
     "THEMES",
@@ -205,7 +208,7 @@ def diverging_cmap(theme: str | None = None) -> Any:
     return _register(f"highuvlith-diverging-{name}", colors)
 
 
-def _rc(theme: str) -> dict[str, Any]:
+def _rc(theme: str) -> dict[RcKeyType, Any]:
     from cycler import cycler
 
     t = THEMES[theme]

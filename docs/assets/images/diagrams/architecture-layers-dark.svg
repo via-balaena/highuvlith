@@ -25,10 +25,11 @@
 <rect x="36" y="204" width="168" height="169" rx="5" fill="#201e29" stroke="#4d4b54" stroke-width="1"/>
 <text x="44" y="224" font-size="13.5" text-anchor="start" fill="#f4f3f8" font-weight="600">Imaging</text>
 <text x="44" y="244" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">aerial.rs</text>
-<text x="44" y="259" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">mask.rs</text>
-<text x="44" y="274" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">metrics.rs</text>
-<text x="44" y="289" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">math</text>
-<text x="44" y="304" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">compute</text>
+<text x="44" y="259" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">incoherent.rs</text>
+<text x="44" y="274" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">mask.rs</text>
+<text x="44" y="289" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">metrics.rs</text>
+<text x="44" y="304" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">math</text>
+<text x="44" y="319" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">compute</text>
 <rect x="216" y="204" width="168" height="169" rx="5" fill="#201e29" stroke="#4d4b54" stroke-width="1"/>
 <text x="224" y="224" font-size="13.5" text-anchor="start" fill="#f4f3f8" font-weight="600">Optics &amp; materials</text>
 <text x="224" y="244" font-size="12.5" text-anchor="start" fill="#c3c2b7" font-weight="400" font-family="'Roboto Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">optics</text>
