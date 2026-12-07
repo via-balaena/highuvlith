@@ -24,8 +24,34 @@ hdf5 = ["h5py>=3.9"]
 dev = ["pytest>=7.0", "pytest-cov>=4.0", "pytest-timeout>=2.0", "ruff>=0.4", "mypy>=1.10"]
 all = ["highuvlith[viz,interactive,notebook,hdf5]"]
 
+# Tentzhen's fork: what its Quality Gate installs besides the extras above, each with every
+# package it pulls in pinned in uv.lock. docs is docs/requirements-docs.txt's list, which
+# tests/docs/test_docs_requirements.py holds equal to it.
+[dependency-groups]
+build = ["maturin>=1.7,<2.0"]
+docs = [
+    "mkdocs==1.6.1",
+    "mkdocs-material==9.7.7",
+    "pymdown-extensions==12.1",
+    "Markdown==3.11",
+    "Pygments==2.21.0",
+    "mkdocs-glightbox==0.5.2",
+    "mkdocs-redirects==1.2.2",
+]
+notebooks = ["nbconvert>=7.0", "ipykernel>=6.0"]
+
+# Markdown 3.11 needs Python 3.11; the package itself still supports 3.10.
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.11" }
+
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
+
+# Ruff 0.16.0 raised the rules it checks by default from 59 to 413 (its changelog). Tentzhen's
+# fork names the earlier default here, so the rules `ruff check python/` checks don't change
+# with ruff's version: python/ passes these, and has 790 findings under 0.17.6's default.
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.maturin]
 manifest-path = "crates/highuvlith-py/Cargo.toml"
