@@ -2862,6 +2862,9 @@ mod tests {
         // A zero eigenvalue that rounding made negative is reported as 0.
         assert_eq!(largest_left_out(&values, 3), 0.0);
         assert_eq!(largest_left_out(&values, 4), 0.0);
+        // One counted as zero (under 1e-12 of the largest) but positive is
+        // reported as itself.
+        assert_eq!(largest_left_out(&[3.0, 2.0, 1e-14, 0.0], 2), 1e-14);
     }
 
     #[test]

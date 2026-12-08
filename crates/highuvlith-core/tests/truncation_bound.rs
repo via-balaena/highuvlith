@@ -270,11 +270,21 @@ fn the_bound_is_attained_by_the_first_eigenvector_left_out() {
 }
 
 /// With every kernel kept, the only eigenvalues left out are those counted
-/// as zero (below 1e-12 of the largest).
+/// as zero (below 1e-12 of the largest). A σ 0.1 disk on 64 pixels reaches
+/// 9 frequencies and has fewer kernels than that, so eigenvalues counted as
+/// zero are left out there.
 #[test]
 fn every_kernel_kept_leaves_a_bound_of_rounding() {
     let optics = ProjectionOptics::dmd_stepper();
-    for (n, sigma) in [(64, 0.5), (128, 1.0), (128, 1.9)] {
+    let small = engine(0.1, &optics, 64, all_kernels());
+    let d = small.kernel_diagnostics(0.0, WL).unwrap();
+    assert_eq!(d.num_frequencies, 9);
+    assert!(
+        d.num_kernels < d.num_frequencies,
+        "{} kernels",
+        d.num_kernels
+    );
+    for (n, sigma) in [(64, 0.1), (64, 0.5), (128, 1.0), (128, 1.9)] {
         let e = engine(sigma, &optics, n, all_kernels());
         let d = e.kernel_diagnostics(0.0, WL).unwrap();
         let largest = e.kernels(0.0).eigenvalues[0];
@@ -316,23 +326,40 @@ fn the_bound_is_in_the_image_units() {
     assert!(err <= b_abs * (1.0 + 1e-9));
 }
 
-/// Flare averages the image and scales it by 1 − φ, so it does not widen
-/// the bound: 5 % flare, σ 1.9, 24 kernels.
+/// Flare averages the image and scales it by 1 − φ, so for φ in [0, 1] it
+/// widens neither the bound nor the difference itself: with 5 % flare
+/// (σ 1.9, 24 kernels) the bound is the one without flare, and each mask's
+/// largest difference from the every-kernel image is at most its largest
+/// difference without flare.
 #[test]
 fn flare_does_not_widen_the_bound() {
-    let mut optics = ProjectionOptics::dmd_stepper();
+    let plain = ProjectionOptics::dmd_stepper();
+    let mut optics = plain.clone();
     optics.flare_fraction = 0.05;
     let n = 128;
     let cut = engine(1.9, &optics, n, count(24));
     let all = engine(1.9, &optics, n, all_kernels());
-    let bound = cut
-        .kernel_diagnostics(0.0, WL)
-        .unwrap()
-        .truncation_error_bound
-        .unwrap();
+    let cut_plain = engine(1.9, &plain, n, count(24));
+    let all_plain = engine(1.9, &plain, n, all_kernels());
+    let bound_of = |e: &AerialImageEngine| {
+        e.kernel_diagnostics(0.0, WL)
+            .unwrap()
+            .truncation_error_bound
+            .unwrap()
+    };
+    let bound = bound_of(&cut);
+    assert_eq!(bound, bound_of(&cut_plain));
     for (name, mask) in masks(n) {
         let err = max_diff(&cut.compute(&mask, 0.0).data, &all.compute(&mask, 0.0).data);
+        let err_plain = max_diff(
+            &cut_plain.compute(&mask, 0.0).data,
+            &all_plain.compute(&mask, 0.0).data,
+        );
         assert!(err <= bound * (1.0 + 1e-9), "{name}: {err:e} > {bound:e}");
+        assert!(
+            err <= err_plain * (1.0 + 1e-9) + 1e-15,
+            "{name}: {err:e} with flare > {err_plain:e} without"
+        );
     }
 }
 

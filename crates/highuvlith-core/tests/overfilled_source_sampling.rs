@@ -478,9 +478,8 @@ fn incoherent_imager_is_the_large_sigma_limit() {
 /// disk with 48 kernels on an 8.64 µm field (the case its documentation
 /// quotes, where the kernels keep 0.912 of the trace), within 1e-3 of
 /// 1 with the default (757 kernels there, which stop at a truncation bound
-/// of 1e-3), and 1
-/// with every kernel (on a 2.16 µm field, to keep the full decomposition
-/// affordable).
+/// of 1e-3), and within 1e-9 of 1 with every kernel (on a 2.16 µm field, to
+/// keep the full decomposition affordable).
 #[test]
 fn captured_clear_field_is_the_clear_mask_image() {
     let clear = Mask {
@@ -529,7 +528,9 @@ fn captured_clear_field_is_the_clear_mask_image() {
             settings.max_kernels, d.num_kernels, d.captured_clear_field, d.captured_energy_fraction
         );
         assert!(spread < 1e-12);
-        if settings.max_kernels > 1000 {
+        // Every kernel: a large count and no target (the default has no
+        // count, usize::MAX, and a target).
+        if settings.max_kernels > 1000 && settings.max_truncation_error.is_none() {
             assert!((d.captured_clear_field - 1.0).abs() < 1e-9);
         }
         if settings.max_truncation_error.is_some() {

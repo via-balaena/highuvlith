@@ -173,7 +173,8 @@ fn the_dmd_stepper_s_lines_at_default_sampling_against_the_exact_disk_image() {
         max_truncation_error: None,
         ..ImagingSettings::default()
     };
-    let (mut worst_contrast, mut worst_pixel): (f64, f64) = (0.0, 0.0);
+    // (error, σ, mirrors per line) of the worst case in each.
+    let (mut worst_contrast, mut worst_pixel) = ((0.0, 0.0, 0), (0.0, 0.0, 0));
     for sigma in [0.5, 1.0, 1.9] {
         for k in 1..=4 {
             let (w, p) = (540.0 * k as f64, 1080.0 * k as f64);
@@ -199,14 +200,23 @@ fn the_dmd_stepper_s_lines_at_default_sampling_against_the_exact_disk_image() {
                 engine.source_points().len(),
                 dc
             );
-            worst_contrast = worst_contrast.max(dc.abs());
-            worst_pixel = worst_pixel.max(pixel);
+            if dc.abs() > worst_contrast.0 {
+                worst_contrast = (dc.abs(), sigma, k);
+            }
+            if pixel > worst_pixel.0 {
+                worst_pixel = (pixel, sigma, k);
+            }
         }
     }
-    println!("worst contrast error {worst_contrast:.5}, worst pixel {worst_pixel:.2e}");
+    println!("worst contrast error {worst_contrast:?}, worst pixel {worst_pixel:?}");
     assert!(
-        (0.0036..=0.0037).contains(&worst_contrast),
-        "{worst_contrast}"
+        (0.0036..=0.0037).contains(&worst_contrast.0),
+        "{worst_contrast:?}"
     );
-    assert!((6.15e-3..6.25e-3).contains(&worst_pixel), "{worst_pixel}");
+    assert_eq!((worst_contrast.1, worst_contrast.2), (1.9, 1));
+    assert!(
+        (6.15e-3..6.25e-3).contains(&worst_pixel.0),
+        "{worst_pixel:?}"
+    );
+    assert_eq!((worst_pixel.1, worst_pixel.2), (1.9, 3));
 }

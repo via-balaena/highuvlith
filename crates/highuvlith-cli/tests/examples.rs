@@ -336,6 +336,56 @@ fn simulate_says_why_its_contrast_is_the_pixels() {
 }
 
 #[test]
+fn simulate_says_when_a_set_has_no_bound() {
+    // No example reaches the randomized solver, so `run_example` never
+    // checks its line. This runs `simulate` on sim.toml with a fixed count
+    // of 8 on a 3.6 µm field sampled 48 source points across: more points
+    // than the dense limit of 1536 (the run prints how many), and more mask
+    // frequencies, so the randomized solver makes the set and it has no
+    // bound.
+    let dir = scratch_dir();
+    let text = std::fs::read_to_string(examples_dir().join("sim.toml")).unwrap();
+    let mut doc: toml::Table = text.parse().unwrap();
+    let grid = doc["grid"].as_table_mut().unwrap();
+    grid.insert("size".into(), toml::Value::Integer(64));
+    grid.insert("pixel_nm".into(), toml::Value::Float(56.25));
+    let mut imaging = toml::Table::new();
+    imaging.insert("max_kernels".into(), toml::Value::Integer(8));
+    imaging.insert("source_points_per_axis".into(), toml::Value::Integer(48));
+    doc.insert("imaging".into(), toml::Value::Table(imaging));
+    let config = dir.join("no-bound.toml");
+    std::fs::write(&config, toml::to_string(&doc).unwrap()).unwrap();
+    let out = dir.join("no-bound.json");
+    let (_, stderr) = run(&[
+        "simulate",
+        "--config",
+        config.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]);
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert!(json["truncation_error_bound"].is_null(), "{json}");
+    assert_eq!(json["num_kernels"], 8, "{json}");
+    let points: usize = stderr
+        .lines()
+        .find_map(|l| l.strip_prefix("Engine:  8 SOCS kernels ("))
+        .and_then(|l| l.split(", ").nth(1))
+        .and_then(|l| l.strip_suffix(" source points"))
+        .unwrap_or_else(|| panic!("{stderr}"))
+        .parse()
+        .unwrap();
+    assert!(points > 1536, "{points} source points");
+    assert!(
+        stderr.contains(
+            "Kernels: no bound on the truncation error (the randomized eigensolver made this set)"
+        ),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("every pixel is within"), "{stderr}");
+}
+
+#[test]
 fn simulate_and_sweep_note_unread_subcommand_tables() {
     let dir = scratch_dir();
     let text = std::fs::read_to_string(examples_dir().join("sim.toml")).unwrap();
