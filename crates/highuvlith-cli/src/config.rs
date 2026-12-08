@@ -1902,7 +1902,9 @@ impl SimConfig {
             (None, target) => {
                 let t = target.unwrap_or(highuvlith_core::aerial::DEFAULT_MAX_TRUNCATION_ERROR);
                 if !(t.is_finite() && t > 0.0) {
-                    anyhow::bail!("[imaging] max_truncation_error must be positive, got {t}");
+                    anyhow::bail!(
+                        "[imaging] max_truncation_error must be positive and finite, got {t}"
+                    );
                 }
                 (usize::MAX, Some(t))
             }
@@ -3198,27 +3200,46 @@ mod tests {
         }
     }
 
+    /// Each bad value is refused with the message that names it.
     #[test]
     fn test_imaging_table_rejects_bad_values() {
-        for (key, value) in [
-            ("defocus_model", "\"paraxial\""),
-            ("max_kernels", "0"),
-            ("max_truncation_error", "0.0"),
-            ("max_truncation_error", "-1e-3"),
-            ("max_truncation_error", "inf"),
-            ("max_truncation_error", "nan"),
-            ("max_kernels", "12\nmax_truncation_error = 1e-3"),
-            ("max_kernels", "12\nkernel_energy_fraction = 0.99"),
-            ("kernel_energy_fraction", "1.5"),
-            ("source_points_per_axis", "0"),
-            ("spectrum", "\"broadband\""),
-            ("normalization", "\"peak\""),
+        let target = "max_truncation_error must be positive and finite";
+        for (key, value, says) in [
+            ("defocus_model", "\"paraxial\"", "defocus_model must be"),
+            ("max_kernels", "0", "max_kernels must be >= 1"),
+            ("max_truncation_error", "0.0", target),
+            ("max_truncation_error", "-1e-3", target),
+            ("max_truncation_error", "inf", target),
+            ("max_truncation_error", "nan", target),
+            (
+                "max_kernels",
+                "12\nmax_truncation_error = 1e-3",
+                "or max_truncation_error (an accuracy target), not both",
+            ),
+            (
+                "max_kernels",
+                "12\nkernel_energy_fraction = 0.99",
+                "or kernel_energy_fraction below 1",
+            ),
+            (
+                "kernel_energy_fraction",
+                "1.5",
+                "kernel_energy_fraction must be in (0, 1]",
+            ),
+            (
+                "source_points_per_axis",
+                "0",
+                "source_points_per_axis must be >= 1",
+            ),
+            ("spectrum", "\"broadband\"", "spectrum must be"),
+            ("normalization", "\"peak\"", "normalization must be"),
         ] {
             let text = format!(
                 "[source]\nwavelength_nm = 157.63\n[optics]\nna = 0.75\n[mask]\n\
                  cd_nm = 65.0\npitch_nm = 180.0\n[imaging]\n{key} = {value}\n"
             );
-            assert!(parse(&text).is_err(), "{key} = {value} should be rejected");
+            let err = format!("{:#}", parse(&text).unwrap_err());
+            assert!(err.contains(says), "{key} = {value}: {err}");
         }
     }
 

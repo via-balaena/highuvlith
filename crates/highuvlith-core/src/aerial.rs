@@ -181,8 +181,14 @@ pub enum ImageNormalization {
 }
 
 /// Numerical settings of the imaging engine.
+///
+/// Read from a serialized form as the CLI reads its `[imaging]` table: a
+/// field left out takes its default, except that a count given with no
+/// `max_truncation_error` asks for no target (a target there would be
+/// refused). TOML has no null, so it cannot hold every kernel with no
+/// target.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "SerializedSettings")]
 pub struct ImagingSettings {
     /// A fixed number of SOCS kernels per kernel set (≥ 1), or `usize::MAX`
     /// (the default) for none. A count cannot be given with an accuracy
@@ -192,7 +198,9 @@ pub struct ImagingSettings {
     /// [`AerialImageEngine::with_settings`] refuses such settings.
     /// [`AerialImageEngine::new`] sets a count and no target. Past the
     /// dense limit only a count is made: `usize::MAX` with no request, every
-    /// kernel, is refused there as a request is.
+    /// kernel, is refused there as a request is. `usize::MAX` is left out
+    /// when the settings are serialized (TOML has no integer that large).
+    #[serde(skip_serializing_if = "no_count")]
     pub max_kernels: usize,
     /// Stop adding kernels once they capture this fraction of the TCC trace
     /// (in (0, 1]; 1, the default, asks for nothing). The trace fraction is
@@ -224,6 +232,70 @@ pub struct ImagingSettings {
     pub kernel_cache_capacity: usize,
     /// Image scaling: relative (clear field = 1, default) or absolute.
     pub normalization: ImageNormalization,
+}
+
+/// Whether `max_kernels` is the default, no count.
+fn no_count(max_kernels: &usize) -> bool {
+    *max_kernels == usize::MAX
+}
+
+/// [`ImagingSettings`] as read: which of the count and the target were
+/// given, and whether a target given was null.
+#[derive(Deserialize)]
+#[serde(default)]
+struct SerializedSettings {
+    max_kernels: Option<usize>,
+    #[serde(deserialize_with = "given")]
+    max_truncation_error: Option<Option<f64>>,
+    kernel_energy_fraction: f64,
+    source_points_per_axis: Option<usize>,
+    defocus_model: DefocusModel,
+    imaging_model: ImagingModel,
+    kernel_cache_capacity: usize,
+    normalization: ImageNormalization,
+}
+
+/// A field that is present: `Some` of its value, null included.
+fn given<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Option<f64>>, D::Error> {
+    Option::<f64>::deserialize(d).map(Some)
+}
+
+impl Default for SerializedSettings {
+    fn default() -> Self {
+        let d = ImagingSettings::default();
+        Self {
+            max_kernels: None,
+            max_truncation_error: None,
+            kernel_energy_fraction: d.kernel_energy_fraction,
+            source_points_per_axis: d.source_points_per_axis,
+            defocus_model: d.defocus_model,
+            imaging_model: d.imaging_model,
+            kernel_cache_capacity: d.kernel_cache_capacity,
+            normalization: d.normalization,
+        }
+    }
+}
+
+impl From<SerializedSettings> for ImagingSettings {
+    fn from(s: SerializedSettings) -> Self {
+        let max_truncation_error = match (s.max_kernels, s.max_truncation_error) {
+            (_, Some(given)) => given,
+            (Some(_), None) => None,
+            (None, None) => ImagingSettings::default().max_truncation_error,
+        };
+        Self {
+            max_kernels: s.max_kernels.unwrap_or(usize::MAX),
+            max_truncation_error,
+            kernel_energy_fraction: s.kernel_energy_fraction,
+            source_points_per_axis: s.source_points_per_axis,
+            defocus_model: s.defocus_model,
+            imaging_model: s.imaging_model,
+            kernel_cache_capacity: s.kernel_cache_capacity,
+            normalization: s.normalization,
+        }
+    }
 }
 
 impl Default for ImagingSettings {
@@ -1098,9 +1170,9 @@ fn signed_index(k: usize, n: usize) -> f64 {
 ///
 /// With an accuracy request — `target`, the largest eigenvalue that may be
 /// left out (absolute), and/or `fraction` < 1 of the trace — the fewest
-/// leading pairs that meet every request; no cap applies (`with_settings`
-/// refuses one). Without one, a fixed count: every numerically non-zero
-/// pair up to `max_kernels`.
+/// leading pairs that meet every request, and at least the leading
+/// cluster; no cap applies (`with_settings` refuses one). Without one, a
+/// fixed count: every numerically non-zero pair up to `max_kernels`.
 ///
 /// A cut never splits a (near-)degenerate eigenspace — it would break the
 /// symmetry of symmetric sources — so it moves to the cluster boundary:
@@ -1129,7 +1201,7 @@ fn select_kernel_count(
         k
     };
     if target.is_some() || fraction < 1.0 {
-        let mut k = 1;
+        let mut k = to_cluster_end(1);
         if let Some(t) = target {
             let above = values[..n_valid].iter().take_while(|&&v| v > t).count();
             k = k.max(to_cluster_end(above));
@@ -2744,6 +2816,44 @@ mod tests {
         assert!(!dense_solver_takes(1537));
     }
 
+    /// Settings serialize to TOML and read back unchanged: the default,
+    /// whose count `usize::MAX` TOML cannot hold, a fixed count, whose `None`
+    /// target TOML leaves out, and a target. Read as the CLI reads its
+    /// table: a count alone asks no target, nothing asks the default, and a
+    /// count with a target is read as written (and refused by
+    /// `with_settings`).
+    #[test]
+    fn settings_round_trip_through_toml() {
+        let count = ImagingSettings {
+            max_kernels: 48,
+            max_truncation_error: None,
+            ..ImagingSettings::default()
+        };
+        let target = ImagingSettings {
+            max_truncation_error: Some(1e-4),
+            ..ImagingSettings::default()
+        };
+        for s in [ImagingSettings::default(), count.clone(), target] {
+            let text = toml::to_string(&s).unwrap();
+            assert_eq!(
+                toml::from_str::<ImagingSettings>(&text).unwrap(),
+                s,
+                "{text}"
+            );
+        }
+        assert!(!toml::to_string(&ImagingSettings::default())
+            .unwrap()
+            .contains("max_kernels"));
+        let read = |text: &str| toml::from_str::<ImagingSettings>(text).unwrap();
+        assert_eq!(read("max_kernels = 48"), count);
+        assert_eq!(read(""), ImagingSettings::default());
+        let both = read("max_kernels = 48\nmax_truncation_error = 1e-3");
+        assert_eq!(
+            (both.max_kernels, both.max_truncation_error),
+            (48, Some(1e-3))
+        );
+    }
+
     #[test]
     fn largest_left_out_is_the_next_eigenvalue_and_never_negative() {
         let values = [3.0, 2.0, 1.0, -1e-17];
@@ -2779,17 +2889,23 @@ mod tests {
         assert_eq!(select_kernel_count(&vals, trace, none, 0.95, Some(3.0)), 4);
         // Degenerate clusters are never split.
         let pair = [4.0, 2.0, 2.0 * (1.0 + 1e-9), 1.0];
-        assert_eq!(select_kernel_count(&pair, 9.0, 2, 1.0, None), 1); // cap: back off
-        assert_eq!(select_kernel_count(&pair, 9.0, none, 0.6, None), 3); // energy: complete
-                                                                         // A target between the two values of a pair keeps both.
+        // A count backs off a pair it would split; a fraction completes it.
+        assert_eq!(select_kernel_count(&pair, 9.0, 2, 1.0, None), 1);
+        assert_eq!(select_kernel_count(&pair, 9.0, none, 0.6, None), 3);
+        // A target between the two values of a pair keeps both.
         let pair_desc = [4.0, 2.0 * (1.0 + 1e-9), 2.0, 1.0];
         let between = 2.0 * (1.0 + 0.5e-9);
         assert_eq!(
             select_kernel_count(&pair_desc, 9.0, none, 1.0, Some(between)),
             3
         );
-        assert_eq!(select_kernel_count(&[3.0, 3.0, 1.0], 7.0, 1, 1.0, None), 2);
-        // leading
+        // A leading pair is kept whole: under a count of 1, and under a
+        // target at or above it, which keeps at least the leading cluster.
+        let lead = [3.0, 3.0, 1.0];
+        assert_eq!(select_kernel_count(&lead, 7.0, 1, 1.0, None), 2);
+        assert_eq!(select_kernel_count(&lead, 7.0, none, 1.0, Some(5.0)), 2);
+        assert_eq!(select_kernel_count(&lead, 7.0, none, 1.0, Some(3.0)), 2);
+        assert_eq!(select_kernel_count(&lead, 7.0, none, 1.0, Some(2.0)), 2);
     }
 
     /// Build the same kernel set with every eigensolver path.
