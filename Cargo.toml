@@ -1,3 +1,9 @@
 [workspace]
 members = ["crates/highuvlith-core", "crates/highuvlith-py", "crates/highuvlith-cli", "crates/highuvlith-gui"]
 resolver = "2"
+
+# `cargo test` builds at opt-level 1, which made the tests that build full kernel sets tens of
+# times faster than at 0 (measured in the commit that added this). Debug assertions and overflow
+# checks stay on; `cargo build` and `cargo run` keep the dev profile.
+[profile.test]
+opt-level = 1
