@@ -10,10 +10,10 @@ mod common;
 
 use std::f64::consts::PI;
 
-use common::{axis_disks_overlap, hopkins_disk_image};
+use common::{axis_disks_overlap, hopkins_disk_image, one_period};
 use highuvlith_core::aerial::{sample_source, AerialImageEngine, ImagingSettings};
 use highuvlith_core::incoherent::IncoherentImager;
-use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
+use highuvlith_core::mask::{Mask, MaskType};
 use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
 use highuvlith_core::optics::ProjectionOptics;
 use highuvlith_core::source::{
@@ -431,27 +431,6 @@ fn engine_matches_the_exact_disk_image_beyond_sigma_two() {
         engine.source_points().len()
     );
     assert!(fine.abs() < 1e-3);
-}
-
-/// One period of the 1:1 grating on 32 pixels, a line centred on a pixel
-/// centre: (grid, line centre, pixel centres, mask).
-fn one_period(w: f64, p: f64) -> (GridConfig, f64, Vec<f64>, Mask) {
-    let grid = GridConfig::new(32, p / 32.0).unwrap();
-    let x0 = grid.pixel_nm / 2.0;
-    let xs = (0..32)
-        .map(|j| -p / 2.0 + (j as f64 + 0.5) * grid.pixel_nm)
-        .collect();
-    let mask = Mask {
-        mask_type: MaskType::Binary,
-        features: vec![MaskFeature::LineSpace {
-            cd: w,
-            pitch: p,
-            orientation: LineOrientation::Vertical,
-            offset: x0,
-        }],
-        dark_field: true,
-    };
-    (grid, x0, xs, mask)
 }
 
 /// The incoherent imager is the σ → ∞ limit of the Hopkins image of a

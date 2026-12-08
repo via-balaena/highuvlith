@@ -73,9 +73,14 @@
 //!   (`tests/imaging_source_sampling.rs`): ≤ 0.0031 in contrast over a KrF
 //!   σ sweep across the k₁ onset (0.011 with the earlier axis-aligned grid),
 //!   ≤ 0.019 over near-coherent (σ 0.05, Gaussian or disk) pitch sweeps
-//!   through the cutoff (0.11 / 0.056 before). The residual error is a
-//!   discretization error of either sign (e.g. an OPC line-end bias of
-//!   9.9 nm against 10.1 nm converged); `source_points_per_axis` refines it.
+//!   through the cutoff (0.11 / 0.056 before); on the DMD stepper's 1:1
+//!   lines of 1 to 4 mirrors under disks of σ 0.5 to 1.9, ≤ 0.0037 in
+//!   contrast and 6.2e-3 of the clear field at a pixel, against the exact
+//!   disk image — an error the truncation target
+//!   ([`ImagingSettings::max_truncation_error`]) does not cover. The
+//!   residual error is a discretization error of either sign (e.g. an OPC
+//!   line-end bias of 9.9 nm against 10.1 nm converged);
+//!   `source_points_per_axis` refines it.
 //! - **Approximations** (all opt-in or reported): SOCS truncation
 //!   (`captured_energy_fraction` is returned with every kernel set, and
 //!   from the dense solvers [`KernelDiagnostics::truncation_error_bound`],

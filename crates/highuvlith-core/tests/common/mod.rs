@@ -1,13 +1,14 @@
-//! References shared by the overfilled-pupil and stepper tests, written out
-//! here so they share no code with the crate: the exact Hopkins image of a
-//! line grating under a uniform disk of any σ ≥ 1, from the areas where the
-//! disk and two shifted pupils overlap.
+//! References shared by the overfilled-pupil, stepper and source-sampling
+//! tests, written out here so they share no code with the crate: the exact
+//! Hopkins image of a line grating under a uniform disk of any σ, from the
+//! areas where the disk and two shifted pupils overlap.
 
 #![allow(dead_code)]
 
 use std::f64::consts::PI;
 
-use highuvlith_core::types::Complex64;
+use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
+use highuvlith_core::types::{Complex64, GridConfig};
 
 pub fn sinc(u: f64) -> f64 {
     if u == 0.0 {
@@ -101,11 +102,11 @@ pub fn axis_disks_overlap(disks: &[(f64, f64)]) -> f64 {
 }
 
 /// Exact Hopkins image of that grating under a uniform disk of radius
-/// `sigma ≥ 1` (σ units), clear circular pupil, in focus, relative to the
+/// `sigma` (σ units), clear circular pupil, in focus, relative to the
 /// clear field: `Σ_{a,b} c_a c_b* T(a,b) e^{2πi(a−b)x/p}` with
-/// `T(a,b) = area(disk σ ∩ pupil at −a·g ∩ pupil at −b·g) / π`,
-/// `g = λ/(p·NA)` the order spacing in σ units (the clear field is
-/// `area(disk σ ∩ pupil) = π` for σ ≥ 1).
+/// `T(a,b) = area(disk σ ∩ pupil at −a·g ∩ pupil at −b·g) / area(disk σ ∩
+/// pupil)`, `g = λ/(p·NA)` the order spacing in σ units; the clear field
+/// `area(disk σ ∩ pupil)` is `π·min(σ, 1)²`.
 pub fn hopkins_disk_image(
     xs: &[f64],
     w: f64,
@@ -116,6 +117,7 @@ pub fn hopkins_disk_image(
     sigma: f64,
 ) -> Vec<f64> {
     let g = lambda / (p * na);
+    let clear_field = PI * sigma.min(1.0).powi(2);
     let amax = ((sigma + 1.0) / g).floor() as i64;
     let mut terms: Vec<(i64, Complex64)> = Vec::new();
     for a in -amax..=amax {
@@ -125,7 +127,7 @@ pub fn hopkins_disk_image(
             }
             let t =
                 axis_disks_overlap(&[(0.0, sigma), (-(a as f64) * g, 1.0), (-(b as f64) * g, 1.0)])
-                    / PI;
+                    / clear_field;
             if t > 0.0 {
                 terms.push((
                     a - b,
@@ -142,4 +144,26 @@ pub fn hopkins_disk_image(
                 .sum()
         })
         .collect()
+}
+
+/// One period of the 1:1 grating of clear lines `w` wide on pitch `p`, on 32
+/// pixels, a line centred on a pixel centre: (grid, line centre, pixel
+/// centres, mask).
+pub fn one_period(w: f64, p: f64) -> (GridConfig, f64, Vec<f64>, Mask) {
+    let grid = GridConfig::new(32, p / 32.0).unwrap();
+    let x0 = grid.pixel_nm / 2.0;
+    let xs = (0..32)
+        .map(|j| -p / 2.0 + (j as f64 + 0.5) * grid.pixel_nm)
+        .collect();
+    let mask = Mask {
+        mask_type: MaskType::Binary,
+        features: vec![MaskFeature::LineSpace {
+            cd: w,
+            pitch: p,
+            orientation: LineOrientation::Vertical,
+            offset: x0,
+        }],
+        dark_field: true,
+    };
+    (grid, x0, xs, mask)
 }

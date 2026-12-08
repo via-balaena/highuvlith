@@ -3,7 +3,8 @@
 //! coarse point set shows up as artifacts: partially coherent imaging near
 //! the k₁ onset (only a sliver of the source steers the first orders into
 //! the pupil) and near-coherent fills (a diffraction order crossing the
-//! pupil edge sweeps over the whole small source).
+//! pupil edge sweeps over the whole small source); and on the DMD stepper,
+//! against the exact disk image of `tests/common`.
 //!
 //! Reference values: scalar Abbe imaging of the same pixelated 1:1 grating
 //! (two periods, 64 px per period, numpy FFT of the pixel mask), uniform
@@ -17,11 +18,14 @@
 //! sweep (reference 0.0035, then 0 at σ = 0.75–0.76) and errors up to 0.14
 //! with flat stair steps in the near-coherent pitch sweep.
 
+mod common;
+
+use common::{hopkins_disk_image, one_period};
 use highuvlith_core::aerial::{AerialImageEngine, ImagingSettings};
 use highuvlith_core::mask::Mask;
 use highuvlith_core::metrics::image_contrast;
 use highuvlith_core::optics::ProjectionOptics;
-use highuvlith_core::source::{IlluminationShape, VuvSource};
+use highuvlith_core::source::{IlluminationShape, LithographySource, VuvSource};
 use highuvlith_core::types::GridConfig;
 
 /// Contrast of a 1:1 L/S grating of `pitch` on a two-period field
@@ -128,4 +132,81 @@ fn near_coherent_pitch_sweeps_default_sampling_track_reference() {
     // Hard-edged disk σ = 0.05.
     let disk = euv_fill(IlluminationShape::Conventional { sigma: 0.05 });
     check_sweep("disk σ 0.05", &pitches, &sweep(&disk), &DISK_REF, 0.025);
+}
+
+/// A uniform disk of radius σ at 400 nm, one wavelength.
+struct Disk(f64);
+
+impl LithographySource for Disk {
+    fn wavelength_nm(&self) -> f64 {
+        400.0
+    }
+    fn bandwidth_pm(&self) -> f64 {
+        0.0
+    }
+    fn intensity_at(&self, x: f64, y: f64) -> f64 {
+        if x.hypot(y) <= self.0 {
+            1.0
+        } else {
+            0.0
+        }
+    }
+    fn spectral_weights(&self) -> Vec<(f64, f64)> {
+        vec![(400.0, 1.0)]
+    }
+}
+
+/// The DMD stepper (`ProjectionOptics::dmd_stepper`: 400 nm, NA 0.25, no
+/// flare): 1:1 lines of 1 to 4 mirrors (540 nm each, pitch 1.08 to
+/// 4.32 µm) under uniform disks of σ 0.5, 1 and 1.9, at the default
+/// sampling with every kernel kept, against the exact Hopkins image of the
+/// disk (`common::hopkins_disk_image`), one period on 32 pixels. Errors
+/// are of either sign. The worst in contrast, 0.0037 (σ 1.9, 1-mirror
+/// lines), is above the KrF sweep's 0.0031; the worst at a pixel, 6.2e-3 of
+/// the clear field (σ 1.9, 3-mirror lines), is above the default
+/// truncation target of 1e-3, which bounds truncation alone. Both are the
+/// figures the docs quote, held from either side.
+#[test]
+fn the_dmd_stepper_s_lines_at_default_sampling_against_the_exact_disk_image() {
+    let optics = ProjectionOptics::dmd_stepper();
+    let every_kernel = ImagingSettings {
+        max_truncation_error: None,
+        ..ImagingSettings::default()
+    };
+    let (mut worst_contrast, mut worst_pixel): (f64, f64) = (0.0, 0.0);
+    for sigma in [0.5, 1.0, 1.9] {
+        for k in 1..=4 {
+            let (w, p) = (540.0 * k as f64, 1080.0 * k as f64);
+            let (grid, x0, xs, mask) = one_period(w, p);
+            let engine =
+                AerialImageEngine::with_settings(&Disk(sigma), &optics, grid, every_kernel.clone())
+                    .unwrap();
+            let row = engine.compute(&mask, 0.0).data.row(0).to_vec();
+            let exact = hopkins_disk_image(&xs, w, p, x0, 400.0, 0.25, sigma);
+            let pixel = row
+                .iter()
+                .zip(&exact)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f64::max);
+            let contrast = |v: &[f64]| {
+                let max = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                let min = v.iter().cloned().fold(f64::INFINITY, f64::min);
+                (max - min) / (max + min)
+            };
+            let dc = contrast(&row) - contrast(&exact);
+            println!(
+                "σ {sigma}, {k}-mirror lines: {} points, contrast {:+.5}, worst pixel {pixel:.2e}",
+                engine.source_points().len(),
+                dc
+            );
+            worst_contrast = worst_contrast.max(dc.abs());
+            worst_pixel = worst_pixel.max(pixel);
+        }
+    }
+    println!("worst contrast error {worst_contrast:.5}, worst pixel {worst_pixel:.2e}");
+    assert!(
+        (0.0036..=0.0037).contains(&worst_contrast),
+        "{worst_contrast}"
+    );
+    assert!((6.15e-3..6.25e-3).contains(&worst_pixel), "{worst_pixel}");
 }
