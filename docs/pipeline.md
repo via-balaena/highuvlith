@@ -194,6 +194,26 @@ Kernels are kept up to `max_kernels` (the `new(…, max_kernels)` argument; `Ima
 
 **Memory guard.** $A$ holds $n_f \times n_c$ complex entries; above 1 GiB the constructor returns `LithographyError::PupilSamplingTooDense` (its `max` field is the largest support that fits for this source sampling). Coarsen the grid, shrink the field, or reduce `source_points_per_axis`. For a fill much wider than the pupil, [`IncoherentImager`](#incoherent-limit) computes the σ → ∞ limit without a TCC.
 
+### Truncation bound
+
+Every kernel set reports, in `KernelDiagnostics::truncation_error_bound`, the most any pixel of an image can differ from the image with every kernel kept, for any mask whose transmission is at most 1 in magnitude: the largest eigenvalue left out, $\lambda_K$ for a set of $K$ kernels (in the image's units: divided by the clear field when the image is). The image at a pixel is a quadratic form in the mask spectrum,
+
+```math
+I(\mathbf x) = \sum_k \lambda_k \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2 ,
+\qquad a_{\mathbf x}(\mathbf f) = \overline{M(\mathbf f)\, e^{2\pi i \mathbf f\cdot\mathbf x}} / N^2 ,
+```
+
+so leaving out the kernels from $K$ on changes it by
+
+```math
+\sum_{k \ge K} \lambda_k \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2
+\;\le\; \lambda_K \sum_{k \ge K} \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2
+\;\le\; \lambda_K \lVert \mathbf a_{\mathbf x} \rVert^2
+\;\le\; \lambda_K ,
+```
+
+by Bessel's inequality (the $u_k$ are orthonormal) and Parseval's theorem: $\lVert \mathbf a_{\mathbf x}\rVert^2 = \sum_{\mathbf f} |M(\mathbf f)|^2/N^4$ is at most the field's mean $|t|^2 \le 1$, whether the spectrum is the DFT of a pixel map (`compute_from_transmittance`) or the exact Fourier-series coefficients of shapes times $N^2$ ([`Mask::spectrum`](../crates/highuvlith-core/src/mask.rs), whose raster route mixes transmissions of magnitude at most 1). Vector imaging has the same form, summed over field columns; flare scales the image by $1 - \varphi$ and adds its average, which widens no difference. The bound is attained: a spectrum equal to the first eigenvector left out, $M = N^2 \overline{u_K}$, puts exactly $\lambda_K$ into the pixel at the origin, which the truncated set images dark. It needs exact eigenpairs, so the two dense solvers report it to rounding (with every kernel kept, it is the largest eigenvalue counted as zero) and the randomized solver reports none. On the DMD stepper (NA 0.25, 400 nm, σ 0.5, 1 and 1.9) every image checked stayed within it ([`tests/truncation_bound.rs`](../crates/highuvlith-core/tests/truncation_bound.rs)); on the 90 images of a 4.32 µm field of 33.75 nm pixels (random mirror patterns and binary and 6 % attenuated lines, 8, 24 and 48 kernels, in focus and 1.6 µm out) it was 2.4 to 175 times the largest difference seen.
+
 ### Defocus — inside the pupil, per source point
 
 With `DefocusModel::Exact` (default) the focus plane enters $A$ through $P(\mathbf f + \mathbf s; z)$, i.e. the defocus phase depends on $|\mathbf f + \mathbf s|$, as it physically does. Kernel sets are therefore rebuilt per focus plane (and per wavelength) and kept in a bounded, thread-safe LRU cache keyed by (z, λ) (`kernel_cache_capacity`, default 32; builds run outside the lock so nested Rayon use never deadlocks, and results are bit-reproducible). `compute_through_focus(mask, &[z])` images many planes with one mask spectrum, planes in parallel. The animation below shows the kernels themselves changing with focus.

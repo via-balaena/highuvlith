@@ -76,7 +76,9 @@
 //!   discretization error of either sign (e.g. an OPC line-end bias of
 //!   9.9 nm against 10.1 nm converged); `source_points_per_axis` refines it.
 //! - **Approximations** (all opt-in or reported): SOCS truncation
-//!   (`captured_energy_fraction` is returned with every kernel set);
+//!   (`captured_energy_fraction` is returned with every kernel set, and
+//!   from the dense solvers [`KernelDiagnostics::truncation_error_bound`],
+//!   the most any pixel can differ from the image with every kernel kept);
 //!   randomized eigensolver for problems larger than the dense limits;
 //!   [`DefocusModel::KernelPhase`] (legacy on-axis phase per mask frequency —
 //!   wrong for off-axis illumination through focus);
@@ -289,6 +291,18 @@ pub struct KernelDiagnostics {
     /// 400 nm, NA 0.25) captures about 0.93. 1 when the clear field is zero
     /// (a fill wholly outside the pupil), where there is nothing to capture.
     pub captured_clear_field: f64,
+    /// The most any pixel of an image from this kernel set can differ from
+    /// the image with every kernel kept, for any mask whose transmission is
+    /// at most 1 in magnitude: the largest eigenvalue left out, in the
+    /// image's own units (divided by the clear field when `normalized`).
+    /// Flare does not widen it (it is an average and a scale by 1 − φ).
+    /// With every kernel kept it is the largest eigenvalue counted as zero
+    /// (below 1e-12 of the largest), or 0. The proof is in
+    /// `docs/pipeline.md` ("Truncation bound"); it holds for exact
+    /// eigenpairs, so the dense solvers report it to rounding and the
+    /// randomized solver, whose eigenvalues are approximations, reports
+    /// `None` (`tests/truncation_bound.rs`).
+    pub truncation_error_bound: Option<f64>,
     /// Whether images from this kernel set are divided by the clear field
     /// (false in `Absolute` mode and for dark-field configurations, where
     /// the clear field `TCC(0,0)` is below 1 % of the brightest mask order,
@@ -1022,6 +1036,10 @@ struct SparseKernelSet {
     nonzero_rows: Arc<Vec<usize>>,
     /// Raw (absolute) SOCS eigenvalues.
     eigenvalues: Vec<f64>,
+    /// The largest eigenvalue of the TCC left out of `eigenvalues`
+    /// (absolute; 0 when none is left out), from a dense solver; `None`
+    /// from the randomized one.
+    largest_discarded: Option<f64>,
     /// `values[k][t]`: kernel k at `support[t]`.
     values: Vec<Vec<Complex64>>,
     captured_energy_fraction: f64,
@@ -1089,6 +1107,13 @@ fn select_kernel_count(values: &[f64], trace: f64, max_kernels: usize, fraction:
         }
     }
     k
+}
+
+/// The largest of a dense solver's eigenvalues (all of them, decreasing)
+/// that the first `k` leave out; 0 when none is left out. Rounding can make
+/// a zero eigenvalue slightly negative, which is reported as 0.
+fn largest_left_out(values: &[f64], k: usize) -> f64 {
+    values.get(k).map_or(0.0, |&v| v.max(0.0))
 }
 
 struct KernelBuilder<'a> {
@@ -1190,6 +1215,8 @@ impl KernelBuilder<'_> {
             DecompositionMethod::DenseGram
         });
 
+        // Set by the dense solvers, which return every eigenvalue.
+        let mut largest_discarded = None;
         let (support, eigenvalues, values, trace, clear_field, brightest_order, n_cols_used) =
             match method {
                 DecompositionMethod::DenseTcc => {
@@ -1242,6 +1269,7 @@ impl KernelBuilder<'_> {
                     let eig = linalg::HermitianEigen::new(&x.gram());
                     let vals = eig.values();
                     let k = select_kernel_count(vals, trace, max_k, fraction);
+                    largest_discarded = Some(largest_left_out(vals, k));
                     let vecs = eig.vectors(k);
                     let values: Vec<Vec<Complex64>> = (0..k)
                         .map(|c| vecs.column(c).iter().cloned().collect())
@@ -1304,6 +1332,7 @@ impl KernelBuilder<'_> {
                         let eig = linalg::HermitianEigen::new(&a.gram());
                         let vals = eig.values();
                         let k = select_kernel_count(vals, trace, max_k, fraction);
+                        largest_discarded = Some(largest_left_out(vals, k));
                         let v = eig.vectors(k);
                         let b =
                             nalgebra::DMatrix::from_fn(n_eff, k, |r, c| v[(r, c)] / vals[c].sqrt());
@@ -1370,12 +1399,16 @@ impl KernelBuilder<'_> {
             support_exceeds_nyquist,
             clear_field_intensity: clear_field,
             captured_clear_field,
+            // Both set per engine in `kernel_diagnostics` (they depend on
+            // the normalization).
+            truncation_error_bound: None,
             normalized: false,
         };
         Ok(SparseKernelSet {
             support: Arc::new(support),
             nonzero_rows: Arc::new(rows_present),
             eigenvalues,
+            largest_discarded,
             values,
             captured_energy_fraction: captured,
             clear_field,
@@ -1416,6 +1449,7 @@ fn apply_kernel_phase(
         support: Arc::clone(&base.support),
         nonzero_rows: Arc::clone(&base.nonzero_rows),
         eigenvalues: base.eigenvalues.clone(),
+        largest_discarded: base.largest_discarded,
         values,
         captured_energy_fraction: base.captured_energy_fraction,
         clear_field: base.clear_field,
@@ -2019,10 +2053,10 @@ impl AerialImageEngine {
         wavelength_nm: f64,
     ) -> Result<KernelDiagnostics> {
         let set = self.kernel_set(defocus_nm, wavelength_nm)?;
+        let divisor = self.normalization_divisor(set.clear_field, set.brightest_order);
         Ok(KernelDiagnostics {
-            normalized: self
-                .normalization_divisor(set.clear_field, set.brightest_order)
-                .is_some(),
+            normalized: divisor.is_some(),
+            truncation_error_bound: set.largest_discarded.map(|l| l / divisor.unwrap_or(1.0)),
             ..set.diagnostics
         })
     }
@@ -2630,6 +2664,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn largest_left_out_is_the_next_eigenvalue_and_never_negative() {
+        let values = [3.0, 2.0, 1.0, -1e-17];
+        assert_eq!(largest_left_out(&values, 0), 3.0);
+        assert_eq!(largest_left_out(&values, 2), 1.0);
+        // A zero eigenvalue that rounding made negative is reported as 0.
+        assert_eq!(largest_left_out(&values, 3), 0.0);
+        assert_eq!(largest_left_out(&values, 4), 0.0);
     }
 
     #[test]
