@@ -9,8 +9,9 @@
 //! mode). Its leading eigenpairs — the Sum-Of-Coherent-Systems (SOCS)
 //! kernels — are obtained without ever forming a mask-frequency² matrix
 //! when the source is the smaller dimension (Gram trick), with a dense
-//! Hermitian eigensolver for small problems and randomized subspace
-//! iteration for large ones (see [`crate::math::linalg`]).
+//! Hermitian eigensolver up to 1536 rows or columns and, past that for a
+//! fixed kernel count only, randomized subspace iteration (see
+//! [`crate::math::linalg`]).
 //!
 //! Defocus is applied where it physically acts, inside the pupil at every
 //! source point (`P(f + s; z)`), so kernel sets are rebuilt per focus plane
@@ -41,7 +42,7 @@
 //! so a clear mask images to exactly 1 before flare for any pupil
 //! (obscured, apodized, zone-plate efficiency, vector radiometric factor)
 //! when every kernel is kept. A truncated kernel set images it to
-//! [`KernelDiagnostics::captured_clear_field`] instead (about 0.93 for a
+//! [`KernelDiagnostics::captured_clear_field`] instead (0.944 for a
 //! σ = 1.9 disk with 48 kernels on an 8.64 µm field, λ 400 nm, NA 0.25;
 //! within 1e-3 of 1 with the default accuracy target); the limit
 //! of a fill much wider than the pupil is computed directly by
@@ -79,7 +80,7 @@
 //!   (`captured_energy_fraction` is returned with every kernel set, and
 //!   from the dense solvers [`KernelDiagnostics::truncation_error_bound`],
 //!   the most any pixel can differ from the image with every kernel kept);
-//!   randomized eigensolver for problems larger than the dense limits;
+//!   randomized eigensolver past the dense limit, for a fixed count only;
 //!   [`DefocusModel::KernelPhase`] (legacy on-axis phase per mask frequency —
 //!   wrong for off-axis illumination through focus);
 //!   [`AerialImageEngine::compute_polychromatic`] (focus shift only, TCC at
@@ -273,7 +274,8 @@ pub enum DecompositionMethod {
     DenseTcc,
     /// Dense Hermitian eigensolver on the (columns × columns) Gram matrix AᴴA.
     DenseGram,
-    /// Randomized subspace iteration on A (approximate; energy reported).
+    /// Randomized subspace iteration on A, past the dense limit and for a
+    /// fixed count only (approximate: no truncation bound).
     Randomized,
 }
 
@@ -302,7 +304,7 @@ pub struct KernelDiagnostics {
     /// field (`normalized`); 1 to rounding when every kernel is kept, below
     /// 1 when the set is truncated.
     /// A disk of σ = 1.9 imaged with 48 kernels on an 8.64 µm field (λ
-    /// 400 nm, NA 0.25) captures about 0.93. 1 when the clear field is zero
+    /// 400 nm, NA 0.25) captures 0.944. 1 when the clear field is zero
     /// (a fill wholly outside the pupil), where there is nothing to capture.
     pub captured_clear_field: f64,
     /// The most any pixel of an image from this kernel set can differ from
@@ -315,7 +317,7 @@ pub struct KernelDiagnostics {
     /// `docs/pipeline.md` ("Truncation bound"); it holds for exact
     /// eigenpairs, so the dense solvers report it to rounding and the
     /// randomized solver, whose eigenvalues are approximations, reports
-    /// `None` (`tests/truncation_bound.rs`).
+    /// `None` (`tests/truncation_bound.rs`, `tests/kernel_solvers.rs`).
     pub truncation_error_bound: Option<f64>,
     /// Whether images from this kernel set are divided by the clear field
     /// (false in `Absolute` mode and for dark-field configurations, where
@@ -335,13 +337,10 @@ pub const DEFAULT_MAX_TRUNCATION_ERROR: f64 = 1e-3;
 /// Memory budget for the factor `A` (complex f64 entries). Replaces the old
 /// `MAX_PUPIL_SAMPLES` guard on the n_freq² TCC.
 const MAX_FACTOR_BYTES: usize = 1 << 30;
-/// Eigenproblems up to this size always use the dense solver (measured
-/// crossover with the randomized path for 48 kernels: ~300 in release).
-const DENSE_FAST_DIM: usize = 320;
-/// Dense solver upper limit, used above `DENSE_FAST_DIM` when an accuracy
-/// is asked (it needs exact eigenvalues) or the requested kernels are a
-/// large share (≥ 1/3) of the spectrum. An accuracy request past it is
-/// refused.
+/// Dense solver limit on `min(frequencies, columns)`: every problem up to
+/// it uses a dense solver, whose eigenpairs are exact to rounding. Past it
+/// a fixed count uses the randomized solver and an accuracy request is
+/// refused (`tests/kernel_solvers.rs`).
 const DENSE_MAX_DIM: usize = 1536;
 /// Oversampling of the randomized range finder.
 const RANDOMIZED_OVERSAMPLE: usize = 16;
@@ -1177,6 +1176,13 @@ fn largest_left_out(values: &[f64], k: usize) -> f64 {
     values.get(k).map_or(0.0, |&v| v.max(0.0))
 }
 
+/// Whether a dense solver takes a problem of `min(frequencies, columns)`
+/// = `min_dim`: up to `DENSE_MAX_DIM`, whether a count or an accuracy is
+/// asked.
+fn dense_solver_takes(min_dim: usize) -> bool {
+    min_dim <= DENSE_MAX_DIM
+}
+
 struct KernelBuilder<'a> {
     optics: &'a dyn OpticalSystem,
     points: &'a [SourcePoint],
@@ -1269,15 +1275,17 @@ impl KernelBuilder<'_> {
         // refusal past its limit.
         let requested = target.is_some() || fraction < 1.0;
         let min_dim = n_cand.min(n_cols);
-        if requested && min_dim > DENSE_MAX_DIM && self.force_method.is_none() {
+        if requested && !dense_solver_takes(min_dim) && self.force_method.is_none() {
             return Err(LithographyError::AccuracyRequestTooLarge {
                 dimension: min_dim,
                 max: DENSE_MAX_DIM,
             });
         }
         let subspace = max_k.saturating_add(RANDOMIZED_OVERSAMPLE);
-        let dense = min_dim <= DENSE_FAST_DIM
-            || (min_dim <= DENSE_MAX_DIM && (requested || subspace.saturating_mul(3) >= min_dim));
+        // A fixed count too goes to a dense solver wherever one can take
+        // the problem: the randomized solver's kernels are approximations
+        // (`tests/kernel_solvers.rs`).
+        let dense = dense_solver_takes(min_dim);
         // The target in absolute units: the image is divided by the clear
         // field when it is normalized.
         let target_abs = |clear_field: f64, brightest_order: f64| {
@@ -2766,6 +2774,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The limit the docs quote, 1536, is the last size a dense solver
+    /// takes.
+    #[test]
+    fn the_dense_solver_takes_problems_up_to_1536() {
+        assert!(dense_solver_takes(1));
+        assert!(dense_solver_takes(1536));
+        assert!(!dense_solver_takes(1537));
     }
 
     #[test]

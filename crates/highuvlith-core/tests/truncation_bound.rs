@@ -286,16 +286,6 @@ fn every_kernel_kept_leaves_a_bound_of_rounding() {
     }
 }
 
-/// The randomized solver's eigenvalues are approximations, so its sets
-/// report no bound: 48 kernels of a σ 1.9 fill on an 8.64 µm field.
-#[test]
-fn the_randomized_solver_reports_no_bound() {
-    let e = engine(1.9, &ProjectionOptics::dmd_stepper(), 256, count(48));
-    let d = e.kernel_diagnostics(0.0, WL).unwrap();
-    assert_eq!(d.method, DecompositionMethod::Randomized);
-    assert_eq!(d.truncation_error_bound, None);
-}
-
 /// The bound is in the image's units: relative images divide it by the
 /// clear field, absolute ones do not, and it holds in both.
 #[test]
