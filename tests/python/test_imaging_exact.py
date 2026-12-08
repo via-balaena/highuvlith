@@ -57,6 +57,55 @@ def test_diagnostics_report_the_truncation_bound():
     assert np.max(np.abs(a - b)) <= bound * (1.0 + 1e-9)
 
 
+def test_kernels_stop_at_the_accuracy_target_by_default():
+    # No count given: each set keeps the fewest kernels whose truncation
+    # bound is at most 1e-3 (here every kernel, a bound of 0); a target of
+    # 0.05 keeps fewer and still meets it; a count is a count with its bound.
+    source = huv.SourceConfig.f2_laser(sigma=0.6)
+    optics = huv.OpticsConfig(numerical_aperture=0.75)
+    mask = huv.MaskConfig.line_space(cd_nm=80.0, pitch_nm=160.0)
+    grid = huv.GridConfig(size=64, pixel_nm=5.0)
+    default = huv.SimulationEngine(source, optics, mask, grid=grid).imaging_diagnostics()
+    every = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=100_000)
+    n_every = every.imaging_diagnostics()["num_kernels"]
+    assert default["truncation_error_bound"] <= 1e-3
+    assert default["num_kernels"] == n_every
+    loose = huv.SimulationEngine(source, optics, mask, grid=grid, max_truncation_error=0.05)
+    d = loose.imaging_diagnostics()
+    assert 0.0 < d["truncation_error_bound"] <= 0.05
+    assert d["num_kernels"] < n_every
+    four = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=4)
+    assert four.imaging_diagnostics()["num_kernels"] == 4
+    assert four.imaging_diagnostics()["truncation_error_bound"] > 0.05
+    batch = huv.BatchSimulator(source, optics, mask, grid, max_truncation_error=0.05)
+    np.testing.assert_allclose(
+        batch.batch_defocus([0.0])[0][1],
+        np.asarray(loose.compute_aerial_image(0.0).intensity),
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_kernels": 4, "max_truncation_error": 1e-3},
+        {"max_kernels": 4, "kernel_energy_fraction": 0.9},
+        {"max_truncation_error": 0.0},
+        {"max_truncation_error": -1e-3},
+        {"max_truncation_error": float("nan")},
+    ],
+)
+def test_a_count_and_an_accuracy_request_are_not_given_together(kwargs):
+    source = huv.SourceConfig.f2_laser(sigma=0.6)
+    optics = huv.OpticsConfig(numerical_aperture=0.75)
+    mask = huv.MaskConfig.line_space(cd_nm=80.0, pitch_nm=160.0)
+    grid = huv.GridConfig(size=64, pixel_nm=5.0)
+    with pytest.raises(ValueError):
+        huv.SimulationEngine(source, optics, mask, grid=grid, **kwargs)
+    with pytest.raises(ValueError):
+        huv.BatchSimulator(source, optics, mask, grid, **kwargs)
+
+
 def test_defocus_models_agree_in_focus_only():
     exact = _engine()
     legacy = _engine(defocus_model="kernel_phase")

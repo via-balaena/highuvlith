@@ -1648,9 +1648,17 @@ pub struct ImagingConfig {
     /// or `"kernel_phase"` (legacy fast approximation, valid only for
     /// on-axis, near-coherent illumination).
     pub defocus_model: Option<String>,
-    /// Maximum SOCS kernels per kernel set (default 20).
+    /// A fixed number of SOCS kernels per kernel set. Absent (the default),
+    /// each set keeps the fewest kernels that meet `max_truncation_error`.
+    /// Not with `max_truncation_error`, nor with `kernel_energy_fraction`
+    /// below 1: a count can stop a set short of either.
     pub max_kernels: Option<usize>,
-    /// Stop once the kernels capture this fraction of the TCC trace
+    /// The most any pixel may differ from the image with every kernel kept
+    /// (the kernel set's truncation bound), in the image's units: relative
+    /// to the clear field unless `normalization = "absolute"`. Default
+    /// 1e-3 when `max_kernels` is absent.
+    pub max_truncation_error: Option<f64>,
+    /// Also keep kernels until they capture this fraction of the TCC trace
     /// (default 1.0 = no energy cut).
     pub kernel_energy_fraction: Option<f64>,
     /// Source points across the source's bounding box (default: adaptive;
@@ -1883,10 +1891,21 @@ impl SimConfig {
                 "[imaging] defocus_model must be 'exact' or 'kernel_phase', got '{other}'"
             ),
         };
-        let max_kernels = im.max_kernels.unwrap_or(20);
-        if max_kernels == 0 {
-            anyhow::bail!("[imaging] max_kernels must be >= 1");
-        }
+        let (max_kernels, max_truncation_error) = match (im.max_kernels, im.max_truncation_error) {
+            (Some(_), Some(_)) => anyhow::bail!(
+                "[imaging] give max_kernels (a fixed count) or max_truncation_error (an \
+                 accuracy target), not both"
+            ),
+            (Some(0), None) => anyhow::bail!("[imaging] max_kernels must be >= 1"),
+            (Some(n), None) => (n, None),
+            (None, target) => {
+                let t = target.unwrap_or(highuvlith_core::aerial::DEFAULT_MAX_TRUNCATION_ERROR);
+                if !(t.is_finite() && t > 0.0) {
+                    anyhow::bail!("[imaging] max_truncation_error must be positive, got {t}");
+                }
+                (usize::MAX, Some(t))
+            }
+        };
         let normalization = match im.normalization.as_deref().unwrap_or("clear_field") {
             "clear_field" => highuvlith_core::aerial::ImageNormalization::ClearField,
             "absolute" => highuvlith_core::aerial::ImageNormalization::Absolute,
@@ -1900,14 +1919,19 @@ impl SimConfig {
                 "[imaging] kernel_energy_fraction must be in (0, 1], got {kernel_energy_fraction}"
             );
         }
+        if im.max_kernels.is_some() && kernel_energy_fraction < 1.0 {
+            anyhow::bail!(
+                "[imaging] give max_kernels (a fixed count) or kernel_energy_fraction below 1 \
+                 (an accuracy request), not both: a count can stop a set short of the fraction"
+            );
+        }
         if im.source_points_per_axis == Some(0) {
             anyhow::bail!("[imaging] source_points_per_axis must be >= 1");
         }
         Ok(ImagingSettings {
             max_kernels,
             kernel_energy_fraction,
-            // A fixed count, as before the accuracy target.
-            max_truncation_error: None,
+            max_truncation_error,
             source_points_per_axis: im.source_points_per_axis,
             defocus_model,
             normalization,
@@ -2908,7 +2932,13 @@ mod tests {
     #[test]
     fn test_imaging_table_defaults_and_parsing() {
         let settings = valid_config().to_imaging_settings().unwrap();
-        assert_eq!(settings.max_kernels, 20);
+        // The default: no count, the engine's accuracy target.
+        assert_eq!(settings.max_kernels, usize::MAX);
+        assert_eq!(settings.max_truncation_error, Some(1e-3));
+        assert_eq!(
+            settings.max_truncation_error,
+            highuvlith_core::aerial::ImagingSettings::default().max_truncation_error
+        );
         assert_eq!(
             settings.defocus_model,
             highuvlith_core::aerial::DefocusModel::Exact
@@ -2925,7 +2955,6 @@ mod tests {
             [imaging]
             defocus_model = "kernel_phase"
             max_kernels = 12
-            kernel_energy_fraction = 0.99
             source_points_per_axis = 21
             spectrum = "per_wavelength"
         "#,
@@ -2933,8 +2962,27 @@ mod tests {
         .unwrap();
         let s = cfg.to_imaging_settings().unwrap();
         assert_eq!(s.max_kernels, 12);
+        assert_eq!(s.max_truncation_error, None, "a count asks no target");
         assert_eq!(s.source_points_per_axis, Some(21));
         assert_eq!(cfg.imaging.spectrum(), "per_wavelength");
+        // A target, and a trace fraction with the default target.
+        let with = |lines: &str| {
+            parse(&format!(
+                "[source]\nwavelength_nm = 157.63\n[optics]\nna = 0.75\n[mask]\n\
+                 cd_nm = 65.0\npitch_nm = 180.0\n[imaging]\n{lines}\n"
+            ))
+            .unwrap()
+            .to_imaging_settings()
+            .unwrap()
+        };
+        let s = with("max_truncation_error = 1e-4");
+        assert_eq!(
+            (s.max_kernels, s.max_truncation_error),
+            (usize::MAX, Some(1e-4))
+        );
+        let s = with("kernel_energy_fraction = 0.99");
+        assert_eq!(s.max_truncation_error, Some(1e-3));
+        assert_eq!(s.kernel_energy_fraction, 0.99);
     }
 
     #[test]
@@ -3154,6 +3202,12 @@ mod tests {
         for (key, value) in [
             ("defocus_model", "\"paraxial\""),
             ("max_kernels", "0"),
+            ("max_truncation_error", "0.0"),
+            ("max_truncation_error", "-1e-3"),
+            ("max_truncation_error", "inf"),
+            ("max_truncation_error", "nan"),
+            ("max_kernels", "12\nmax_truncation_error = 1e-3"),
+            ("max_kernels", "12\nkernel_energy_fraction = 0.99"),
             ("kernel_energy_fraction", "1.5"),
             ("source_points_per_axis", "0"),
             ("spectrum", "\"broadband\""),

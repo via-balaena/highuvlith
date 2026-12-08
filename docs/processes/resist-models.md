@@ -311,7 +311,7 @@ print(f"{len(profile.x_nm)} columns, remaining height "
 ??? success "Output"
 
     ```text
-    512 columns, remaining height 0.0–13.8 nm of 150
+    512 columns, remaining height 0.0–10.1 nm of 150
     ```
 
 The CAR bake and the anisotropic Gaussian bake are exposed in `highuvlith.api` for volumes (a 2D latent image is a single-slice volume); the example prints the protected fraction left on the exposed line and the neutralized acid:

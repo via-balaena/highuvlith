@@ -1080,12 +1080,22 @@ impl LithApp {
                 );
             }
         }
-        slider_int(
-            ui,
-            &mut self.imaging.max_kernels,
-            1..=96,
-            "max SOCS kernels",
-        );
+        let mut fixed = self.imaging.max_kernels.is_some();
+        ui.checkbox(&mut fixed, "fixed SOCS kernel count");
+        match (fixed, self.imaging.max_kernels) {
+            (true, None) => self.imaging.max_kernels = Some(32),
+            (false, Some(_)) => self.imaging.max_kernels = None,
+            _ => {}
+        }
+        match &mut self.imaging.max_kernels {
+            Some(n) => slider_int(ui, n, 1..=96, "max SOCS kernels"),
+            None => slider_log(
+                ui,
+                &mut self.imaging.max_truncation_error,
+                1e-6..=1e-1,
+                "truncation error at most",
+            ),
+        }
     }
 
     // -----------------------------------------------------------------------

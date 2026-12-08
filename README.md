@@ -213,7 +213,7 @@ for optics in (huv.OpticsConfig.euv_nxe(), huv.OpticsConfig.euv_high_na()):
 
 ```text
 euv_projection NA 0.33: contrast 0.000
-euv_projection NA 0.55: contrast 0.447
+euv_projection NA 0.55: contrast 0.442
 ```
 
 <picture>

@@ -43,10 +43,15 @@ pub(crate) fn parse_normalization(name: &str) -> PyResult<ImageNormalization> {
 }
 
 /// Imaging settings from the keyword arguments shared by `SimulationEngine`
-/// and `BatchSimulator`.
+/// and `BatchSimulator`. `max_kernels` given is a fixed count with no target;
+/// left out, each set keeps the fewest kernels that meet
+/// `max_truncation_error` (default the engine's, 1e-3). A count with a
+/// target or with `kernel_energy_fraction` below 1, or a target that is
+/// not positive and finite, is a `ValueError`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn imaging_settings(
-    max_kernels: usize,
+    max_kernels: Option<usize>,
+    max_truncation_error: Option<f64>,
     defocus_model: &str,
     kernel_energy_fraction: f64,
     source_points_per_axis: Option<usize>,
@@ -54,11 +59,34 @@ pub(crate) fn imaging_settings(
     normalization: &str,
     kernel_cache_capacity: usize,
 ) -> PyResult<ImagingSettings> {
+    let (max_kernels, max_truncation_error) = match (max_kernels, max_truncation_error) {
+        (Some(_), Some(_)) => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "give max_kernels (a fixed count) or max_truncation_error (an accuracy \
+                 target), not both",
+            ))
+        }
+        (Some(_), None) if kernel_energy_fraction < 1.0 => {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "give max_kernels (a fixed count) or kernel_energy_fraction below 1 (an \
+                 accuracy request), not both: a count can stop a set short of the fraction",
+            ))
+        }
+        (Some(n), None) => (n, None),
+        (None, target) => {
+            let t = target.unwrap_or(highuvlith_core::aerial::DEFAULT_MAX_TRUNCATION_ERROR);
+            if !(t.is_finite() && t > 0.0) {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "max_truncation_error must be positive and finite, got {t}"
+                )));
+            }
+            (usize::MAX, Some(t))
+        }
+    };
     Ok(ImagingSettings {
         max_kernels,
         kernel_energy_fraction,
-        // A fixed count, as before the accuracy target.
-        max_truncation_error: None,
+        max_truncation_error,
         source_points_per_axis,
         defocus_model: parse_defocus_model(defocus_model)?,
         imaging_model: match vector {
@@ -116,9 +144,10 @@ impl PySimulationEngine {
 impl PySimulationEngine {
     #[new]
     #[pyo3(signature = (
-        source, optics, mask, resist=None, grid=None, max_kernels=30,
+        source, optics, mask, resist=None, grid=None, max_kernels=None,
         defocus_model="exact", kernel_energy_fraction=1.0, source_points_per_axis=None,
-        vector=None, normalization="clear_field", kernel_cache_capacity=32
+        vector=None, normalization="clear_field", kernel_cache_capacity=32,
+        max_truncation_error=None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -128,16 +157,18 @@ impl PySimulationEngine {
         mask: PyMaskConfig,
         resist: Option<PyResistConfig>,
         grid: Option<PyGridConfig>,
-        max_kernels: usize,
+        max_kernels: Option<usize>,
         defocus_model: &str,
         kernel_energy_fraction: f64,
         source_points_per_axis: Option<usize>,
         vector: Option<PyVectorSettings>,
         normalization: &str,
         kernel_cache_capacity: usize,
+        max_truncation_error: Option<f64>,
     ) -> PyResult<Self> {
         let settings = imaging_settings(
             max_kernels,
+            max_truncation_error,
             defocus_model,
             kernel_energy_fraction,
             source_points_per_axis,

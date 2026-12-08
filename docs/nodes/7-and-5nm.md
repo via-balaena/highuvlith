@@ -217,8 +217,8 @@ for dose in (30.0, 60.0):
 ???+ success "Output"
 
     ```text
-    30 mJ/cm²: 1,894 photons/hole, 3σ = 6.9 %
-    60 mJ/cm²: 3,787 photons/hole, 3σ = 4.9 %
+    30 mJ/cm²: 1,897 photons/hole, 3σ = 6.9 %
+    60 mJ/cm²: 3,794 photons/hole, 3σ = 4.9 %
     ```
 
 <figure markdown="span">

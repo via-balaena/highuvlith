@@ -135,7 +135,7 @@ print(f"contrast: {engine.compute_aerial_image(focus_nm=0.0).image_contrast():.3
 ???+ success "Output"
 
     ```text
-    contrast: 0.751
+    contrast: 0.739
     ```
 
 <figure markdown="span">
@@ -350,7 +350,7 @@ for label, optics in (("NXE, NA 0.33", huv.OpticsConfig.euv_nxe()),
 
     ```text
     NXE, NA 0.33: contrast of a 16 nm pitch = 0.000
-    High-NA, NA 0.55: contrast of a 16 nm pitch = 0.274
+    High-NA, NA 0.55: contrast of a 16 nm pitch = 0.268
     ```
 
 ## Key takeaways

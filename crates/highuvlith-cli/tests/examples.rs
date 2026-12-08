@@ -247,7 +247,7 @@ fn sweep_writes_bossung_and_ed_window() {
 /// The sweep `docs/cli.md` shows: over ±150 nm the line is in spec from end
 /// to end, so the depth of focus at size is printed "≥ 300.0 nm" with a line
 /// saying to widen the scan, while the DOF@5 %EL rectangle ends inside it.
-/// Over ±1000 nm the same interval (at −200 nm no swept dose prints) has
+/// Over ±300 nm the same interval (at −200 nm no swept dose prints) has
 /// no "≥".
 #[test]
 fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
@@ -271,14 +271,14 @@ fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
     let cut = sweep("-150,150,7", "cut.json");
     assert!(cut.contains("  DOF (at size):  ≥ 300.0 nm\n"), "{cut}");
     assert!(
-        cut.contains("  DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm"),
+        cut.contains("  DOF @ 5% EL:    258.4 nm (focus -128.1…130.3 nm"),
         "{cut}"
     );
     assert!(
         cut.contains("  ≥: in spec at an end of the focus scan (-150.0…150.0 nm)"),
         "{cut}"
     );
-    let wide = sweep("-1000,1000,41", "wide.json");
+    let wide = sweep("-300,300,13", "wide.json");
     assert!(wide.contains("  DOF (at size):  300.0 nm\n"), "{wide}");
     assert!(!wide.contains('≥'), "{wide}");
     let json: serde_json::Value =

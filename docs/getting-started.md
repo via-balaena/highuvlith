@@ -150,7 +150,7 @@ print(f"Contrast: {engine.compute_aerial_image(focus_nm=0.0).image_contrast():.4
 ???+ success "Output"
 
     ```text
-    Contrast: 0.7052
+    Contrast: 0.7026
     ```
 
 ### 4. Through focus

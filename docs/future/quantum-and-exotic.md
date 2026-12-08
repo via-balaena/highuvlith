@@ -417,7 +417,7 @@ sources against the production requirement.
 Image 120 nm lines on a 240 nm pitch at 157.63 nm (NA 0.75), then apply classical
 N = 2 photon absorption, I². Contrast rises, but the strongest spatial frequency, and so the
 period, is unchanged. The field is 128 × 3.75 nm = 480 nm, exactly two pitches. (With
-the current engine this prints contrast 0.881 → 0.992 and a 240 nm period for both
+the current engine this prints contrast 0.875 → 0.991 and a 240 nm period for both
 images; exact contrasts can shift slightly between engine versions.)
 
 <!-- verify-example -->
@@ -441,7 +441,7 @@ print(f"period:   classical {period_nm(r.classical):.0f} nm, I^2 model {period_n
 ???+ success "Output"
 
     ```text
-    contrast: classical 0.881, I^2 model 0.992
+    contrast: classical 0.875, I^2 model 0.991
     period:   classical 240 nm, I^2 model 240 nm
     ```
 

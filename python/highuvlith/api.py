@@ -114,7 +114,7 @@ def simulate_line_space(
     grid_size: int = 256,
     pixel_nm: float = 1.0,
     with_resist: bool = False,
-    max_kernels: int = 20,
+    max_kernels: int | None = None,
     immersion: bool | float = False,
     imaging: str = "scalar",
     polarization: str = "unpolarized",
@@ -144,7 +144,9 @@ def simulate_line_space(
         pixel_nm: Target pixel size (nm); adjusted for commensurability.
             Default 1.0.
         with_resist: If True, also compute resist profile.
-        max_kernels: Max SOCS kernels for TCC decomposition. Default 20.
+        max_kernels: A fixed number of SOCS kernels. Default None: each kernel
+            set keeps the fewest kernels that put every pixel within 1e-3 of
+            the image with every kernel kept (``SimulationEngine``).
         immersion: False (dry, NA < 1), True (water, n = 1.437 — the 193i
             index) or an immersion index; NA may then reach 0.95·n and
             defocus is applied in the medium.
@@ -250,7 +252,7 @@ def simulate_contact_hole(
     focus_nm: float = 0.0,
     grid_size: int = 256,
     pixel_nm: float = 1.0,
-    max_kernels: int = 20,
+    max_kernels: int | None = None,
 ) -> FullResult:
     """Simulate a contact hole array pattern.
 
@@ -270,7 +272,7 @@ def simulate_contact_hole(
         focus_nm: Defocus (nm).
         grid_size: Simulation grid size.
         pixel_nm: Target pixel size (nm); adjusted for commensurability.
-        max_kernels: Max SOCS kernels.
+        max_kernels: A fixed kernel count, or None (default) for the engine's accuracy target.
 
     Returns:
         FullResult with aerial image, contrast and the printed hole width
@@ -824,7 +826,7 @@ def simulate_quantum_line_space(
     focus_nm: float = 0.0,
     grid_size: int = 256,
     pixel_nm: float = 1.0,
-    max_kernels: int = 20,
+    max_kernels: int | None = None,
 ) -> QuantumResult:
     """Compare classical and N-photon exposure of a line/space pattern (🧪).
 
@@ -1863,7 +1865,7 @@ def compare_illumination(
     focuses_nm: list[float] | None = None,
     grid_size: int = 128,
     pixel_nm: float = 2.0,
-    max_kernels: int = 20,
+    max_kernels: int | None = None,
 ) -> list[IlluminationComparison]:
     """Image one line/space pattern under several pupil fills.
 
@@ -1937,7 +1939,7 @@ def process_window(
     cd_tolerance_pct: float = 10.0,
     grid_size: int = 128,
     pixel_nm: float = 2.0,
-    max_kernels: int = 20,
+    max_kernels: int | None = None,
 ) -> huv.ProcessWindowResult:
     """Focus–exposure (ED) process window of a line/space pattern (🔶).
 

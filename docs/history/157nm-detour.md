@@ -215,9 +215,9 @@ for bw_pm in (0.5, 1.1, 5.0):
 ???+ success "Output"
 
     ```text
-    0.5 pm FWHM: monochromatic 0.848, polychromatic 0.847
-    1.1 pm FWHM: monochromatic 0.848, polychromatic 0.843
-    5.0 pm FWHM: monochromatic 0.848, polychromatic 0.759
+    0.5 pm FWHM: monochromatic 0.846, polychromatic 0.845
+    1.1 pm FWHM: monochromatic 0.846, polychromatic 0.841
+    5.0 pm FWHM: monochromatic 0.846, polychromatic 0.756
     ```
 
 <figure markdown="span">

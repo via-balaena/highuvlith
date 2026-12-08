@@ -254,7 +254,7 @@ for label, source, na in eras:
     g-line stepper, NA 0.45 (1987): k1 = 0.21, contrast = 0.00
     i-line stepper, NA 0.63 (1994): k1 = 0.35, contrast = 0.04
     KrF scanner,    NA 0.68 (1998): k1 = 0.55, contrast = 0.90
-    ArF scanner,    NA 0.92 (2004): k1 = 0.95, contrast = 0.99
+    ArF scanner,    NA 0.92 (2004): k1 = 0.95, contrast = 0.98
     ```
 
 <figure markdown="span">

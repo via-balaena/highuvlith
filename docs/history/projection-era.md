@@ -220,7 +220,7 @@ for name, source, na in tools:
 
     ```text
     GCA DSW 4800 (1978): 0.61 lambda/NA = 949 nm, contrast at 1.6 um pitch = 0.85
-    Nikon NSR-1505G4D (1987): 0.61 lambda/NA = 591 nm, contrast at 1.6 um pitch = 0.97
+    Nikon NSR-1505G4D (1987): 0.61 lambda/NA = 591 nm, contrast at 1.6 um pitch = 0.96
     Nikon NSR-2205i11D (1994): 0.61 lambda/NA = 353 nm, contrast at 1.6 um pitch = 0.98
     ```
 

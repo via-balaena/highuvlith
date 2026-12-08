@@ -126,6 +126,7 @@ Focus:   0.0 nm
 Dose:    30.00 mJ/cm² (nominal 30.00) → printing threshold I = 0.3000
 Engine:  9 SOCS kernels (1.0000 of the TCC trace), 1176 source points
 Kernels: a clear mask images to 1.0000 of the clear field (1 with every kernel kept)
+Kernels: every pixel is within 0.000e0 of the image with every kernel kept
 Spectrum: monochromatic
 Results:
   Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
@@ -227,13 +228,13 @@ One aerial image is computed per focus (through `compute_through_focus`); every 
 
 ```text
 Sweep: 7 focuses × 5 doses (7 aerial images, spectrum monochromatic; constant-threshold resist, E_th = 9.000 mJ/cm² = 0.3 × 30 mJ/cm²)
-Engine: 20 SOCS kernels
+Engine: 21 SOCS kernels
 Process window (target CD 80.0 nm ± 10%, dark feature):
-  Best focus:     -14.1 nm
-  Dose-to-size:   31.38 mJ/cm²
+  Best focus:     0.0 nm
+  Dose-to-size:   31.23 mJ/cm²
   DOF (at size):  ≥ 300.0 nm
-  EL (best focus): 12.5 %
-  DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm, dose 30.59…32.16 mJ/cm²)
+  EL (best focus): 12.7 %
+  DOF @ 5% EL:    258.4 nm (focus -128.1…130.3 nm, dose 30.48…32.04 mJ/cm²)
   ≥: in spec at an end of the focus scan (-150.0…150.0 nm), so the depth of focus may be longer than this; widen --focus-range
 ```
 

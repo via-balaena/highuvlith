@@ -565,7 +565,13 @@ pub struct ImagingParams {
     pub spectrum: SpectrumMode,
     /// Spectral samples (`None` = the source's own sampling).
     pub spectral_samples: Option<usize>,
-    pub max_kernels: usize,
+    /// A fixed SOCS kernel count, or `None` (the default) for the accuracy
+    /// target `max_truncation_error`.
+    pub max_kernels: Option<usize>,
+    /// The kernel sets' accuracy target
+    /// (`ImagingSettings::max_truncation_error`) when `max_kernels` is
+    /// `None`.
+    pub max_truncation_error: f64,
 }
 
 impl Default for ImagingParams {
@@ -578,7 +584,8 @@ impl Default for ImagingParams {
             normalization: ImageNormalization::ClearField,
             spectrum: SpectrumMode::Monochromatic,
             spectral_samples: None,
-            max_kernels: 32,
+            max_kernels: None,
+            max_truncation_error: highuvlith_core::aerial::DEFAULT_MAX_TRUNCATION_ERROR,
         }
     }
 }
@@ -596,10 +603,13 @@ pub fn build_settings(p: &ImagingParams) -> ImagingSettings {
     } else {
         ImagingModel::Scalar
     };
+    let (max_kernels, max_truncation_error) = match p.max_kernels {
+        Some(n) => (n.max(1), None),
+        None => (usize::MAX, Some(p.max_truncation_error)),
+    };
     ImagingSettings {
-        max_kernels: p.max_kernels.max(1),
-        // A fixed count, as before the accuracy target.
-        max_truncation_error: None,
+        max_kernels,
+        max_truncation_error,
         defocus_model: p.defocus_model,
         imaging_model,
         normalization: p.normalization,
@@ -867,6 +877,27 @@ mod tests {
         }
         assert_eq!(s.defocus_model, DefocusModel::KernelPhase);
         assert_eq!(s.normalization, ImageNormalization::Absolute);
+    }
+
+    /// The panel's kernels: the engine's accuracy target by default, a
+    /// fixed count with no target when one is set.
+    #[test]
+    fn settings_carry_the_kernel_target_or_a_count() {
+        let mut p = ImagingParams::default();
+        let s = build_settings(&p);
+        assert_eq!(s.max_kernels, usize::MAX);
+        assert_eq!(s.max_truncation_error, Some(1e-3));
+        assert_eq!(
+            s.max_truncation_error,
+            ImagingSettings::default().max_truncation_error
+        );
+        p.max_truncation_error = 1e-5;
+        assert_eq!(build_settings(&p).max_truncation_error, Some(1e-5));
+        p.max_kernels = Some(24);
+        let s = build_settings(&p);
+        assert_eq!((s.max_kernels, s.max_truncation_error), (24, None));
+        p.max_kernels = Some(0);
+        assert_eq!(build_settings(&p).max_kernels, 1);
     }
 
     #[test]

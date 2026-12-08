@@ -1296,7 +1296,7 @@ mod tests {
             source: SourceParams::default(),
             optics: OpticsParams::default(),
             imaging: ImagingParams {
-                max_kernels: 16,
+                max_kernels: Some(16),
                 ..ImagingParams::default()
             },
             mask: MaskParams {
@@ -1322,7 +1322,7 @@ mod tests {
             .into_iter()
             .map(|max_kernels| {
                 let mut scene = small_scene();
-                scene.imaging.max_kernels = max_kernels;
+                scene.imaging.max_kernels = Some(max_kernels);
                 let req = AerialRequest {
                     scene,
                     focus_nm: 0.0,
@@ -1353,7 +1353,7 @@ mod tests {
             .into_iter()
             .map(|max_kernels| {
                 let mut scene = small_scene();
-                scene.imaging.max_kernels = max_kernels;
+                scene.imaging.max_kernels = Some(max_kernels);
                 let req = AerialRequest {
                     scene,
                     focus_nm: 0.0,

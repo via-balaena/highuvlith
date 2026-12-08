@@ -408,8 +408,8 @@ for name, (src, opt) in tools.items():
 
     ```text
     193i NA 1.35 [0.04, 0.0, 0.0, 0.0]
-    EUV NA 0.33 [0.93, 0.76, 0.33, 0.0]
-    EUV NA 0.55 [0.96, 0.84, 0.77, 0.58]
+    EUV NA 0.33 [0.93, 0.75, 0.33, 0.0]
+    EUV NA 0.55 [0.93, 0.83, 0.77, 0.58]
     ```
 
 ### Photons per contact, from the source model

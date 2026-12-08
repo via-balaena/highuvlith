@@ -159,7 +159,7 @@ The **Source** tab repeats the badges and derived quantities at full width and p
 - **Imaging model**: scalar, or vector with illumination polarization X, Y, TE (azimuthal), TM (radial) or unpolarized ([Vector imaging](vector-imaging.md)).
 - **Intensity scale**: relative (clear field = 1, the default) or absolute.
 - **Spectrum**: monochromatic (centre wavelength), narrow-band (centre-wavelength kernels with a chromatic focus shift per spectral sample; valid for Δλ/λ ≪ 1) or per-wavelength (a TCC rebuilt at every spectral sample — the honest mode for an HHG comb or other broad spectra); the number of spectral samples can be overridden.
-- **Max SOCS kernels**.
+- **Kernels**: by default each kernel set keeps the fewest kernels that put every pixel within the truncation-error target (1e-3 of the clear field by default; [truncation bound](pipeline.md#truncation-bound)); tick **fixed SOCS kernel count** for a count of 1–96 instead.
 
 ## Mask, grid, focus
 

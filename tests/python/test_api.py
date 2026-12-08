@@ -128,3 +128,39 @@ class TestSweepFocus:
         arr = np.asarray(batch.batch_defocus(focuses=[0.0])[0][1])
         pixels = (arr.max() - arr.min()) / (arr.max() + arr.min())
         assert pixels == pytest.approx(r.aerial.contrast_of_pixels(), abs=1e-12)
+
+
+def test_imaging_wrappers_default_to_the_engine_s_accuracy_target():
+    # No count given: the engine's target (1e-3). For 100 nm lines on a
+    # 400 nm pitch the default image is the every-kernel image to 1e-12,
+    # and 20 kernels (the old default) give another.
+    import inspect
+
+    import highuvlith.api as api
+
+    for f in (api.simulate_line_space, api.simulate_contact_hole,
+              api.simulate_quantum_line_space, api.compare_illumination,
+              api.process_window):
+        assert inspect.signature(f).parameters["max_kernels"].default is None, f.__name__
+    kw = dict(grid_size=128, pixel_nm=4.0)
+    default = np.asarray(simulate_line_space(100.0, 400.0, **kw).aerial.intensity)
+    every = np.asarray(simulate_line_space(100.0, 400.0, max_kernels=100_000, **kw).aerial.intensity)
+    twenty = np.asarray(simulate_line_space(100.0, 400.0, max_kernels=20, **kw).aerial.intensity)
+    np.testing.assert_allclose(default, every, atol=1e-12)
+    assert np.max(np.abs(default - twenty)) > 1e-4
+
+
+def test_dose_to_size_takes_the_engine_s_target():
+    # max_kernels=None is the engine's target, as process_window's images
+    # use it: here every kernel, so the threshold is the every-kernel one,
+    # and 16 kernels (the function's default) give another.
+    import highuvlith as huv
+
+    source = huv.SourceConfig(wavelength_nm=157.63, sigma_outer=0.7)
+    optics = huv.OpticsConfig(numerical_aperture=0.75)
+    mask = huv.MaskConfig.line_space(cd_nm=100.0, pitch_nm=400.0)
+    grid = mask.commensurate_grid(size=128, target_pixel_nm=4.0)
+    t = {k: huv.dose_to_size_threshold(source, optics, mask, grid, 100.0, max_kernels=k)
+         for k in (None, 100_000, 16)}
+    assert t[None] == pytest.approx(t[100_000], abs=1e-12)
+    assert abs(t[16] - t[100_000]) > 1e-6

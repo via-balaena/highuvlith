@@ -19,7 +19,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::aerial::{AerialImageEngine, ImagingSettings};
 use highuvlith_core::double_patterning::{self, SpacerPatterningResult, SpacerTone};
 use highuvlith_core::dsa;
 use highuvlith_core::ilt::{
@@ -42,13 +42,15 @@ fn value_err(e: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(e.to_string())
 }
 
-/// Build the aerial engine, optionally overriding the pupil fill.
+/// Build the aerial engine, optionally overriding the pupil fill: a fixed
+/// count of `max_kernels`, or with `None` the engine's default accuracy
+/// target.
 fn build_engine(
     py: Python<'_>,
     source: &PySourceConfig,
     optics: &PyOpticsConfig,
     grid: &PyGridConfig,
-    max_kernels: usize,
+    max_kernels: Option<usize>,
     illumination: Option<&Bound<'_, PyTuple>>,
 ) -> PyResult<AerialImageEngine> {
     let override_source = match illumination {
@@ -63,9 +65,22 @@ fn build_engine(
         None => None,
     };
     let grid_cfg = grid.inner.clone();
+    let settings = match max_kernels {
+        Some(n) => ImagingSettings {
+            max_kernels: n,
+            max_truncation_error: None,
+            ..ImagingSettings::default()
+        },
+        None => ImagingSettings::default(),
+    };
     py.allow_threads(|| match &override_source {
-        Some(s) => AerialImageEngine::new(s, optics.inner.as_dyn(), grid_cfg, max_kernels),
-        None => AerialImageEngine::new(&source.inner, optics.inner.as_dyn(), grid_cfg, max_kernels),
+        Some(s) => AerialImageEngine::with_settings(s, optics.inner.as_dyn(), grid_cfg, settings),
+        None => AerialImageEngine::with_settings(
+            &source.inner,
+            optics.inner.as_dyn(),
+            grid_cfg,
+            settings,
+        ),
     })
     .map_err(|e| PyRuntimeError::new_err(e.to_string()))
 }
@@ -450,7 +465,7 @@ fn optimize_ilt(
         &source,
         &optics,
         &grid,
-        max_kernels,
+        Some(max_kernels),
         illumination.as_ref(),
     )?;
     let inner = py
@@ -636,7 +651,7 @@ fn fragment_opc(
         &source,
         &optics,
         &grid,
-        max_kernels,
+        Some(max_kernels),
         illumination.as_ref(),
     )?;
     let mut config = FragmentOpcConfig::for_engine(&engine, threshold);
@@ -797,7 +812,7 @@ fn insert_srafs(
         &source,
         &optics,
         &grid,
-        max_kernels,
+        Some(max_kernels),
         illumination.as_ref(),
     )?;
     let rules = SrafRules::for_engine(&engine, line_cd_nm, sigma_center);
@@ -831,7 +846,7 @@ fn line_cut(
 #[pyfunction]
 #[pyo3(signature = (
     source, optics, mask, grid, target_cd_nm, x_center_nm=0.0, y_nm=0.0,
-    half_width_nm=None, dark_line=true, max_kernels=16, illumination=None,
+    half_width_nm=None, dark_line=true, max_kernels=Some(16), illumination=None,
 ))]
 #[allow(clippy::too_many_arguments)]
 fn dose_to_size_threshold(
@@ -845,7 +860,7 @@ fn dose_to_size_threshold(
     y_nm: f64,
     half_width_nm: Option<f64>,
     dark_line: bool,
-    max_kernels: usize,
+    max_kernels: Option<usize>,
     illumination: Option<Bound<'_, PyTuple>>,
 ) -> PyResult<f64> {
     let engine = build_engine(
@@ -984,7 +999,7 @@ fn compare_sraf_dof(
         &source,
         &optics,
         &grid,
-        max_kernels,
+        Some(max_kernels),
         illumination.as_ref(),
     )?;
     let cut = line_cut(x_center_nm, y_nm, half_width_nm, target_cd_nm, dark_line);
@@ -1307,7 +1322,7 @@ fn simulate_lele(
         &source,
         &optics,
         &grid,
-        max_kernels,
+        Some(max_kernels),
         illumination.as_ref(),
     )?;
     let config = double_patterning::DoublePatterningConfig {
