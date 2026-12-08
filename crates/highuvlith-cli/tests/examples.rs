@@ -110,8 +110,10 @@ fn run_example(name: &str) {
             stderr.contains(&format!("a clear mask images to {captured:.4}")),
             "{name}:\n{stderr}"
         );
-        // The most any pixel can differ from the every-kernel image: in the
-        // JSON and on stderr, or null where the randomized solver made the set.
+        // The truncation bound, a bound on how far any pixel can differ from
+        // the every-kernel image: in the JSON and on stderr, or null where
+        // the randomized solver made the set (no example's set;
+        // simulate_says_when_a_set_has_no_bound makes one).
         match json["truncation_error_bound"].as_f64() {
             Some(bound) => {
                 assert!(bound >= 0.0, "{name}: bound {bound}");

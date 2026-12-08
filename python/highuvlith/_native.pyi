@@ -808,8 +808,9 @@ class SimulationEngine:
     ) -> None:
         """Build the imaging model (GIL released). ``max_kernels``: a fixed
         kernel count; left out, each kernel set keeps the fewest kernels
-        whose truncation bound (the most any pixel can differ from the image
-        with every kernel kept) is at most ``max_truncation_error`` (default
+        whose truncation bound (a bound on how far any pixel can differ from
+        the image with every kernel kept) is at most ``max_truncation_error``
+        (default
         1e-3, in the image's units); giving both raises ``ValueError``.
         ``defocus_model``: "exact" or "kernel_phase" (legacy);
         ``normalization``: "clear_field" or "absolute"; ``vector``: vector
@@ -876,8 +877,8 @@ class SimulationEngine:
     def imaging_diagnostics(self, focus_nm: float = 0.0) -> dict[str, Any]:
         """Kernel-set bookkeeping: num_kernels, captured_energy_fraction,
         captured_clear_field (what the kept kernels image a clear mask to; 1 with
-        every kernel kept), truncation_error_bound (the most any pixel can differ
-        from the image with every kernel kept; None from the randomized
+        every kernel kept), truncation_error_bound (a bound on how far any pixel
+        can differ from the image with every kernel kept; None from the randomized
         eigensolver), num_frequencies, num_columns, method,
         support_exceeds_nyquist, clear_field_intensity, normalized, imaging_model,
         num_source_points, defocus_model."""

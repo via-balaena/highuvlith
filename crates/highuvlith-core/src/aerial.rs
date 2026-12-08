@@ -62,7 +62,7 @@
 //!   defocus inside the pupil at every source point
 //!   ([`DefocusModel::Exact`], default), and per-wavelength TCCs in
 //!   [`AerialImageEngine::compute_multiwavelength`]. Keeping every kernel
-//!   (`kernel_energy_fraction = 1`) reproduces the Abbe sum to rounding.
+//!   (no count and no accuracy request) reproduces the Abbe sum to rounding.
 //! - **Source discretization** (default adaptive sampling, see
 //!   [`sample_source`]): the pupil fill is integrated over the cells of a
 //!   rotated (`tan θ = 1/φ`) square lattice of step ≤ 0.04 σ (≥ ~200 cells
@@ -75,7 +75,7 @@
 //!   σ sweep across the k₁ onset (0.011 with the earlier axis-aligned grid),
 //!   ≤ 0.019 over near-coherent (σ 0.05, Gaussian or disk) pitch sweeps
 //!   through the cutoff (0.11 / 0.056 before); on the DMD stepper's 1:1
-//!   lines of 1 to 4 mirrors under disks of σ 0.5 to 1.9, ≤ 0.0037 in
+//!   lines of 1 to 4 mirrors under disks of σ 0.5, 1 and 1.9, ≤ 0.0037 in
 //!   contrast and 6.2e-3 of the clear field at a pixel, against the exact
 //!   disk image — an error the truncation target
 //!   ([`ImagingSettings::max_truncation_error`]) does not cover. The
@@ -85,7 +85,8 @@
 //! - **Approximations** (all opt-in or reported): SOCS truncation
 //!   (`captured_energy_fraction` is returned with every kernel set, and
 //!   from the dense solvers [`KernelDiagnostics::truncation_error_bound`],
-//!   the most any pixel can differ from the image with every kernel kept);
+//!   a bound on how far any pixel can differ from the image with every
+//!   kernel kept);
 //!   randomized eigensolver past the dense limit, for a fixed count only;
 //!   [`DefocusModel::KernelPhase`] (legacy on-axis phase per mask frequency —
 //!   wrong for off-axis illumination through focus);
@@ -202,19 +203,23 @@ pub struct ImagingSettings {
     /// when the settings are serialized (TOML has no integer that large).
     #[serde(skip_serializing_if = "no_count")]
     pub max_kernels: usize,
-    /// Stop adding kernels once they capture this fraction of the TCC trace
-    /// (in (0, 1]; 1, the default, asks for nothing). The trace fraction is
-    /// a loose proxy for image error; `max_truncation_error` bounds it.
+    /// Keep kernels until they capture at least this fraction of the TCC
+    /// trace (in (0, 1]; 1, the default, asks for nothing); with
+    /// `max_truncation_error` too, the set meets both. The trace fraction
+    /// is a loose proxy for image error; `max_truncation_error` bounds it.
     pub kernel_energy_fraction: f64,
     /// Keep the fewest leading kernels whose truncation bound
-    /// ([`KernelDiagnostics::truncation_error_bound`]: the most any pixel
-    /// can differ from the image with every kernel kept, for a mask of
-    /// transmission at most 1) is at most this, in the image's units
-    /// (relative to the clear field by default). Default `Some(1e-3)`;
-    /// `None` asks for nothing. A request needs exact eigenvalues, so it is
-    /// met by a dense solver, and a set too large for one (more than 1536
-    /// mask frequencies reached and more than 1536 columns) is refused with
-    /// [`LithographyError::AccuracyRequestTooLarge`].
+    /// ([`KernelDiagnostics::truncation_error_bound`]: a bound on how far
+    /// any pixel can differ from the image with every kernel kept, for a
+    /// mask of transmission at most 1) is at most this, in the image's
+    /// units (relative to the clear field by default). Default
+    /// `Some(1e-3)`; `None` asks for nothing. Eigenvalues under 1e-12 of
+    /// the largest are never kept, so a target below that keeps every
+    /// other kernel, and the bound reported, the largest eigenvalue counted
+    /// as zero, can be above it. The target needs the largest eigenvalue
+    /// left out, which only a dense solver computes, so a set too large for
+    /// one (more than 1536 mask frequencies reached and more than 1536
+    /// columns) is refused with [`LithographyError::AccuracyRequestTooLarge`].
     pub max_truncation_error: Option<f64>,
     /// Source sampling density: `None` = adaptive (rotated lattice of step
     /// ≤ 0.04 σ with at least ~200 cells inside the source support,
@@ -387,11 +392,13 @@ pub struct KernelDiagnostics {
     /// 400 nm, NA 0.25) captures 0.944. 1 when the clear field is zero
     /// (a fill wholly outside the pupil), where there is nothing to capture.
     pub captured_clear_field: f64,
-    /// The most any pixel of an image from this kernel set can differ from
-    /// the image with every kernel kept, for any mask whose transmission is
-    /// at most 1 in magnitude: the largest eigenvalue left out, in the
-    /// image's own units (divided by the clear field when `normalized`).
-    /// Flare does not widen it (it is an average and a scale by 1 − φ).
+    /// A bound on how far any pixel of an image from this kernel set can
+    /// differ from the image with every kernel kept, for any mask whose
+    /// transmission is at most 1 in magnitude: the largest eigenvalue left
+    /// out, in the image's own units (divided by the clear field when
+    /// `normalized`). Flare of a fraction φ in [0, 1] does not widen it (it
+    /// is an average and a scale by 1 − φ); the core does not check that φ
+    /// is in that range.
     /// With every kernel kept it is the largest eigenvalue counted as zero
     /// (below 1e-12 of the largest), or 0. The proof is in
     /// `docs/pipeline.md` ("Truncation bound"); it holds for exact
@@ -1412,9 +1419,10 @@ impl KernelBuilder<'_> {
             // (`tests/kernel_solvers.rs`).
             None if tcc_fits && (n_cand <= n_cols || !gram_fits) => DecompositionMethod::DenseTcc,
             None if gram_fits => DecompositionMethod::DenseGram,
-            // Past the limit only a fixed count is made. A request needs
-            // the eigenvalues a dense solver returns, and every kernel with
-            // no count is a dense solver's whole job.
+            // Past the limit only a fixed count is made. A target needs the
+            // largest eigenvalue left out, which only a dense solver
+            // computes, and with no count (a trace fraction, or every
+            // kernel) the randomized solver would work on every column.
             None if max_k == usize::MAX => {
                 return Err(LithographyError::AccuracyRequestTooLarge {
                     dimension: n_reached.min(n_eff),
@@ -1712,8 +1720,9 @@ pub struct AerialImageEngine {
 impl AerialImageEngine {
     /// Create an engine with default [`ImagingSettings`] but a fixed count:
     /// at most `max_kernels` SOCS kernels per kernel set and no accuracy
-    /// target (`max_truncation_error: None`). The truncation bound of each
-    /// set is still reported ([`Self::kernel_diagnostics`]).
+    /// target (`max_truncation_error: None`). A set a dense solver makes
+    /// still reports its truncation bound ([`Self::kernel_diagnostics`]);
+    /// past the dense limit the randomized solver makes it, with none.
     ///
     /// This is the expensive initialization step (source sampling and the
     /// in-focus kernel set). Once created, the engine computes aerial images

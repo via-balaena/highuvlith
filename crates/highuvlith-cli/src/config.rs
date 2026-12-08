@@ -1653,13 +1653,14 @@ pub struct ImagingConfig {
     /// Not with `max_truncation_error`, nor with `kernel_energy_fraction`
     /// below 1: a count can stop a set short of either.
     pub max_kernels: Option<usize>,
-    /// The most any pixel may differ from the image with every kernel kept
-    /// (the kernel set's truncation bound), in the image's units: relative
-    /// to the clear field unless `normalization = "absolute"`. Default
-    /// 1e-3 when `max_kernels` is absent.
+    /// The largest truncation bound a kernel set may have (a bound on how
+    /// far any pixel can differ from the image with every kernel kept), in
+    /// the image's units: relative to the clear field, unless
+    /// `normalization = "absolute"` or the configuration is dark field.
+    /// Default 1e-3 when `max_kernels` is absent.
     pub max_truncation_error: Option<f64>,
     /// Also keep kernels until they capture this fraction of the TCC trace
-    /// (default 1.0 = no energy cut).
+    /// (default 1.0 asks for nothing).
     pub kernel_energy_fraction: Option<f64>,
     /// Source points across the source's bounding box (default: adaptive;
     /// 1 = a single coherent point).
@@ -1880,7 +1881,7 @@ impl SimConfig {
     }
 
     /// Engine settings from the `[imaging]` table (defaults: exact defocus,
-    /// the core's accuracy target of 1e-3, no energy cut, adaptive source
+    /// the core's accuracy target of 1e-3, no trace fraction, adaptive source
     /// sampling).
     pub fn to_imaging_settings(&self) -> anyhow::Result<highuvlith_core::aerial::ImagingSettings> {
         use highuvlith_core::aerial::{DefocusModel, ImagingSettings};

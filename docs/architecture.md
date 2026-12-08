@@ -219,7 +219,7 @@ A_{f s} = \sqrt{w_s}\; P\!\left(\frac{f + s}{f_c};\, z, \lambda\right), \qquad
 I(x) = \frac{1}{I_{\mathrm{clear}}} \sum_k \lambda_k \left| \mathcal{F}^{-1}\!\left[ u_k(f)\, M(f) \right](x) \right|^2
 ```
 
-with `f_c = NA/λ`, mask frequencies kept out to `|f| ≤ (1 + σ_max)·f_c`, `M(f)` the exact mask spectrum and `I_clear = TCC(0,0)` (omitted in absolute mode). `A` has one row per kept mask frequency and one column per source point (three or six per point in vector mode): for the EUV benchmark scene of the pipeline page, `imaging_diagnostics()` reports ≈ 355 support frequencies × 1 176 source points on a one-period 256² grid, so the engine decomposes the 355 × 355 TCC rather than the 1 176 × 1 176 Gram matrix. The figure shows every piece of the product for the canonical run.
+with `f_c = NA/λ`, mask frequencies kept out to `|f| ≤ (1 + σ_max)·f_c`, `M(f)` the exact mask spectrum and `I_clear = TCC(0,0)` (omitted in absolute mode). `A` has one row per kept mask frequency and one column per source point (three or six per point in vector mode): for the EUV benchmark scene of the pipeline page, `imaging_diagnostics()` reports 349 mask frequencies reached × 1 176 source points on a 256² grid of 1 nm pixels, so the engine decomposes the 349 × 349 TCC rather than the 1 176 × 1 176 Gram matrix. The figure shows every piece of the product for the canonical run.
 
 <figure markdown="span">
 

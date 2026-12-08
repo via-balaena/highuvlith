@@ -40,7 +40,8 @@ def test_diagnostics_report_the_captured_clear_field():
 
 
 def test_diagnostics_report_the_truncation_bound():
-    # The most any pixel can differ from the image with every kernel kept:
+    # The truncation bound, a bound on how far any pixel can differ from the
+    # image with every kernel kept:
     # rounding with every kernel kept; with two kernels, above 0 and not
     # exceeded by the line-space image.
     source = huv.SourceConfig.f2_laser(sigma=0.6)

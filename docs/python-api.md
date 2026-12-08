@@ -401,8 +401,8 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | Keyword | Meaning |
 |---|---|
 | `max_kernels` | A fixed number of SOCS kernels per kernel set. `None` (the default): each set keeps the fewest kernels that meet `max_truncation_error`. Giving both raises `ValueError`. |
-| `max_truncation_error` | The most any pixel may differ from the image with every kernel kept ([truncation bound](pipeline.md#truncation-bound)), in the image's units; `None` = 1e-3. A set larger than the dense eigensolver's limit (1536) is refused: use a smaller field there, or give `max_kernels`, whose set the randomized solver makes, approximate and with no truncation bound. |
-| `kernel_energy_fraction` | Also keep kernels until this fraction of the TCC trace is captured (≤ 1; not with `max_kernels`). |
+| `max_truncation_error` | The largest [truncation bound](pipeline.md#truncation-bound) a kernel set may have (a bound on how far any pixel can differ from the image with every kernel kept), in the image's units; `None` = 1e-3 when `max_kernels` is not given. A set larger than the dense eigensolver's limit (1536) is refused: use a smaller field there, or give `max_kernels`, whose set the randomized solver makes, approximate and with no truncation bound. |
+| `kernel_energy_fraction` | Also keep kernels until this fraction of the TCC trace is captured (≤ 1; below 1, not with `max_kernels`). |
 | `source_points_per_axis` | `None` = adaptive source sampling (≥ 24 cells across the fill), or a fixed count. |
 | `defocus_model` | `"exact"` (defocus inside the pupil at every source point, the default) or `"kernel_phase"` (legacy fast approximation). |
 | `vector` | `None` for scalar imaging, or a [`VectorSettings`](python-api-modules.md#vector-imaging) for polarized imaging (✅ Implemented). |
@@ -423,7 +423,7 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | `measure_cd(…)` | float (nm) | With `dose_to_clear_mj_cm2`, the threshold is E_th / dose. |
 | `image_contrast(focus_nm=0, mask=None)` | float | (I_max − I_min)/(I_max + I_min), as `AerialImageResult.image_contrast()` gives it: between the pixels where the grid holds the engine's band, else of the pixels. |
 | `compute_resist_profile(…)` | `ResistProfileResult` | 🔶 Simplified 2D resist. |
-| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `truncation_error_bound` (the most any pixel can differ from the image with every kernel kept; `None` from the randomized eigensolver; [pipeline.md](pipeline.md#truncation-bound)), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
+| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `truncation_error_bound` (a bound on how far any pixel can differ from the image with every kernel kept; `None` from the randomized eigensolver; [pipeline.md](pipeline.md#truncation-bound)), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
 | `source_points()`, `spectral_samples()` | arrays / list | `(sx, sy, weight)` source sampling; `(λ, weight)` samples. |
 | `wavelength_nm`, `numerical_aperture`, `source`, `optics`, `mask`, `resist`, `grid` | properties | |
 

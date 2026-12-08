@@ -454,9 +454,10 @@ impl PySimulationEngine {
     /// wavelength): num_kernels, captured_energy_fraction,
     /// captured_clear_field (what the kept kernels image a clear mask to: 1
     /// with every kernel kept, below 1 when the set is truncated),
-    /// truncation_error_bound (the most any pixel can differ from the image
-    /// with every kernel kept, for a mask of transmission at most 1, in the
-    /// image's units; None when the randomized eigensolver made the set),
+    /// truncation_error_bound (a bound on how far any pixel can differ from
+    /// the image with every kernel kept, for a mask of transmission at most
+    /// 1, in the image's units; None when the randomized eigensolver made
+    /// the set),
     /// num_frequencies, num_columns, method ('dense_tcc' | 'dense_gram' |
     /// 'randomized'),
     /// support_exceeds_nyquist, clear_field_intensity, normalized,

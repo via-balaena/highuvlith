@@ -1,9 +1,10 @@
 //! The default kernel set stops at a stated error
 //! (`ImagingSettings::max_truncation_error`, default 1e-3): it keeps the
-//! fewest leading kernels whose truncation bound — the most any pixel can
-//! differ from the image with every kernel kept — is at most the target. A
-//! fixed count is still available, but not together with an accuracy
-//! request, and a request too large for the dense solver is refused.
+//! fewest leading kernels whose truncation bound — a bound on how far any
+//! pixel can differ from the image with every kernel kept — is at most the
+//! target. A fixed count is still available, but not together with an
+//! accuracy request, and past the dense solver's limit only a count is
+//! made.
 //!
 //! The setting is the DMD stepper (`ProjectionOptics::dmd_stepper`: NA 0.25,
 //! no flare), 400 nm, disk fills σ 0.5, 1 and 1.9, 540 nm mirrors on the
@@ -145,7 +146,7 @@ fn fewest_for(eigenvalues: &[f64], t: f64) -> usize {
 /// The default meets its target, with the fewest kernels that do: at σ
 /// 0.5, 1 and 1.9 on 2.16 and 4.32 µm fields of 33.75 nm pixels, in focus
 /// and 1.6 µm out, and on the audit's 8.64 µm field (64 pixels of 135 nm,
-/// the 777 mask frequencies of the stepper's band) at σ 1.9 in focus, the
+/// where the σ 1.9 fill reaches 769 mask frequencies) in focus, the
 /// reported bound is at most 1e-3, the kernel count is the fewest the
 /// every-kernel eigenvalues allow, and random mirror patterns image within
 /// the bound of the every-kernel image.
@@ -186,6 +187,9 @@ fn the_default_meets_its_target_with_the_fewest_kernels() {
             let d = default.kernel_diagnostics(z, WL).unwrap();
             let bound = d.truncation_error_bound.expect("a dense solver made it");
             assert!(bound <= t, "{field} µm, σ {sigma}, z {z}: bound {bound:e}");
+            if g.pixel_nm == 135.0 {
+                assert_eq!(d.num_frequencies, 769);
+            }
             let every = all.kernels(z);
             assert_eq!(
                 d.num_kernels,

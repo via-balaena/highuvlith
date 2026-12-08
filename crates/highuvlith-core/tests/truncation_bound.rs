@@ -1,9 +1,9 @@
-//! The truncation bound reported with every kernel set
+//! The truncation bound a dense solver's kernel set reports
 //! (`KernelDiagnostics::truncation_error_bound`, proof in
-//! `docs/pipeline.md`, "Truncation bound"): the most any pixel of an image
-//! from a truncated kernel set can differ from the image with every kernel
-//! kept, for any mask whose transmission is at most 1 in magnitude, is the
-//! largest eigenvalue left out.
+//! `docs/pipeline.md`, "Truncation bound"): no pixel of an image from a
+//! truncated kernel set differs from the image with every kernel kept by
+//! more than the largest eigenvalue left out, for any mask whose
+//! transmission is at most 1 in magnitude.
 //!
 //! The setting is the DMD stepper (`ProjectionOptics::dmd_stepper`: NA 0.25,
 //! no flare), 400 nm, disk fills σ 0.5, 1 and 1.9, mirrors 540 nm on the
@@ -206,14 +206,17 @@ fn the_bound_holds_for_any_mask_at_the_stepper() {
     assert!((loosest - 174.9).abs() < 0.05, "loosest {loosest}");
 }
 
-/// The bound cannot be lowered: a spectrum equal to the first eigenvector
-/// left out (scaled so `Σ_f |M|²/N⁴ = 1`) puts exactly the bound into the
-/// pixel at the origin, which the truncated set images dark. On both dense
-/// solvers: the TCC's own (disk fills, more source points than mask
-/// frequencies) and the Gram matrix's (a 3 × 3 sampling of a σ 0.5 disk,
-/// which keeps 5 points, fewer than the 9 frequencies); the random mirror
-/// patterns stay within
-/// the bound on the second as they do on the first.
+/// Among spectra of unit norm, the class the proof covers, the bound cannot
+/// be lowered: a spectrum equal to the first eigenvector left out (scaled
+/// so `Σ_f |M|²/N⁴ = 1`) puts exactly the bound into the pixel at the
+/// origin, which the truncated set images dark. That spectrum's
+/// transmission is above 1 in magnitude somewhere, in every case here, so
+/// it is not a mask of |t| ≤ 1, and how close such a mask comes to the
+/// bound is unknown. On both dense solvers: the TCC's own (disk fills, more
+/// source points than mask frequencies) and the Gram matrix's (a 3 × 3
+/// sampling of a σ 0.5 disk, which keeps 5 points, fewer than the 9
+/// frequencies); the random mirror patterns stay within the bound on the
+/// second as they do on the first.
 #[test]
 fn the_bound_is_attained_by_the_first_eigenvector_left_out() {
     let optics = ProjectionOptics::dmd_stepper();
@@ -242,6 +245,13 @@ fn the_bound_is_attained_by_the_first_eigenvector_left_out() {
                 let u = &every.kernels[kept];
                 let spectrum = u.mapv(|v| v.conj() * n2);
                 assert!((spectrum_norm_sq(&spectrum) - 1.0).abs() < 1e-12);
+                let mut t = spectrum.clone();
+                Fft2D::new().inverse(&mut t);
+                let peak = t.iter().map(|v| v.norm()).fold(0.0, f64::max);
+                assert!(
+                    peak > 1.0,
+                    "σ {sigma}, z {z}, {kept} kernels: largest |t| {peak}"
+                );
                 let full = all.compute_from_spectrum(&spectrum, z).data[[0, 0]];
                 let truncated = cut.compute_from_spectrum(&spectrum, z).data[[0, 0]];
                 let bound = d.truncation_error_bound.unwrap();

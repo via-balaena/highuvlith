@@ -231,7 +231,8 @@ pub struct AerialResult {
     /// What the kept kernels image a clear mask to at this focus (1 with
     /// every kernel kept); `None` if the diagnostics could not be built.
     pub captured_clear_field: Option<f64>,
-    /// The most any pixel can differ from the image with every kernel kept
+    /// A bound on how far any pixel can differ from the image with every
+    /// kernel kept
     /// (`KernelDiagnostics::truncation_error_bound`); `None` if the
     /// diagnostics could not be built or the randomized eigensolver made
     /// the set.
