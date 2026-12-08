@@ -9,9 +9,10 @@
 //! mode). Its leading eigenpairs — the Sum-Of-Coherent-Systems (SOCS)
 //! kernels — are obtained without ever forming a mask-frequency² matrix
 //! when the source is the smaller dimension (Gram trick), with a dense
-//! Hermitian eigensolver up to 1536 rows or columns and, past that for a
-//! fixed kernel count only, randomized subspace iteration (see
-//! [`crate::math::linalg`]).
+//! Hermitian eigensolver when either problem is at most 1536 across (the
+//! TCC over the mask frequencies the source reaches, or the Gram matrix of
+//! the columns that are not all zero) and, past that for a fixed kernel
+//! count only, randomized subspace iteration (see [`crate::math::linalg`]).
 //!
 //! Defocus is applied where it physically acts, inside the pupil at every
 //! source point (`P(f + s; z)`), so kernel sets are rebuilt per focus plane
@@ -189,7 +190,9 @@ pub struct ImagingSettings {
     /// 1): it could stop a set short of the accuracy asked, at a focus plane
     /// built after construction where no error can be returned, so
     /// [`AerialImageEngine::with_settings`] refuses such settings.
-    /// [`AerialImageEngine::new`] sets a count and no target.
+    /// [`AerialImageEngine::new`] sets a count and no target. Past the
+    /// dense limit only a count is made: `usize::MAX` with no request, every
+    /// kernel, is refused there as a request is.
     pub max_kernels: usize,
     /// Stop adding kernels once they capture this fraction of the TCC trace
     /// (in (0, 1]; 1, the default, asks for nothing). The trace fraction is
@@ -201,8 +204,8 @@ pub struct ImagingSettings {
     /// transmission at most 1) is at most this, in the image's units
     /// (relative to the clear field by default). Default `Some(1e-3)`;
     /// `None` asks for nothing. A request needs exact eigenvalues, so it is
-    /// met by a dense solver, and a set too large for one
-    /// (`min(frequencies, columns)` above 1536) is refused with
+    /// met by a dense solver, and a set too large for one (more than 1536
+    /// mask frequencies reached and more than 1536 columns) is refused with
     /// [`LithographyError::AccuracyRequestTooLarge`].
     pub max_truncation_error: Option<f64>,
     /// Source sampling density: `None` = adaptive (rotated lattice of step
@@ -342,10 +345,13 @@ pub const DEFAULT_MAX_TRUNCATION_ERROR: f64 = 1e-3;
 /// Memory budget for the factor `A` (complex f64 entries). Replaces the old
 /// `MAX_PUPIL_SAMPLES` guard on the n_freq² TCC.
 const MAX_FACTOR_BYTES: usize = 1 << 30;
-/// Dense solver limit on `min(frequencies, columns)`: every problem up to
-/// it uses a dense solver, whose eigenpairs are exact to rounding. Past it
-/// a fixed count uses the randomized solver and an accuracy request is
-/// refused (`tests/kernel_solvers.rs`).
+/// Dense solver limit: a dense solver takes a kernel set when either of its
+/// problems is at most this across, the TCC over the mask frequencies some
+/// source point steers into the pupil or the Gram matrix of the columns
+/// that are not all zero, and every set it takes goes to one, whose
+/// eigenpairs are exact to rounding. Past it only a fixed count is made, by
+/// the randomized solver; a request, or every kernel with no count, is
+/// refused (`tests/accuracy_target.rs`, `tests/kernel_solvers.rs`).
 const DENSE_MAX_DIM: usize = 1536;
 /// Oversampling of the randomized range finder.
 const RANDOMIZED_OVERSAMPLE: usize = 16;
@@ -1181,11 +1187,11 @@ fn largest_left_out(values: &[f64], k: usize) -> f64 {
     values.get(k).map_or(0.0, |&v| v.max(0.0))
 }
 
-/// Whether a dense solver takes a problem of `min(frequencies, columns)`
-/// = `min_dim`: up to `DENSE_MAX_DIM`, whether a count or an accuracy is
-/// asked.
-fn dense_solver_takes(min_dim: usize) -> bool {
-    min_dim <= DENSE_MAX_DIM
+/// Whether a dense solver takes an eigenproblem `dim` across (the TCC's
+/// reached frequencies, or the Gram matrix's columns): up to
+/// `DENSE_MAX_DIM`, whether a count or an accuracy is asked.
+fn dense_solver_takes(dim: usize) -> bool {
+    dim <= DENSE_MAX_DIM
 }
 
 struct KernelBuilder<'a> {
@@ -1276,21 +1282,7 @@ impl KernelBuilder<'_> {
         let max_k = self.settings.max_kernels;
         let fraction = self.settings.kernel_energy_fraction;
         let target = self.settings.max_truncation_error;
-        // An accuracy request needs exact eigenvalues: a dense solver, or a
-        // refusal past its limit.
-        let requested = target.is_some() || fraction < 1.0;
-        let min_dim = n_cand.min(n_cols);
-        if requested && !dense_solver_takes(min_dim) && self.force_method.is_none() {
-            return Err(LithographyError::AccuracyRequestTooLarge {
-                dimension: min_dim,
-                max: DENSE_MAX_DIM,
-            });
-        }
         let subspace = max_k.saturating_add(RANDOMIZED_OVERSAMPLE);
-        // A fixed count too goes to a dense solver wherever one can take
-        // the problem: the randomized solver's kernels are approximations
-        // (`tests/kernel_solvers.rs`).
-        let dense = dense_solver_takes(min_dim);
         // The target in absolute units: the image is divided by the clear
         // field when it is normalized.
         let target_abs = |clear_field: f64, brightest_order: f64| {
@@ -1299,171 +1291,133 @@ impl KernelBuilder<'_> {
                     .unwrap_or(1.0)
             })
         };
-        let method = self.force_method.unwrap_or(if !dense {
-            DecompositionMethod::Randomized
-        } else if n_cand <= n_cols {
-            DecompositionMethod::DenseTcc
-        } else {
-            DecompositionMethod::DenseGram
+
+        // Columns of A, source point by source point.
+        let mut data = vec![Complex64::new(0.0, 0.0); n_cand * n_cols];
+        for_each_chunk_mut(&mut data, n_cand * cols_per_point, |pi, block| {
+            let p = &self.points[pi];
+            let mut buf = vec![Complex64::new(0.0, 0.0); cols_per_point];
+            for (r, &(_, fxn, fyn)) in candidates.iter().enumerate() {
+                eval(fxn, fyn, p, &mut buf);
+                for (c, v) in buf.iter().enumerate() {
+                    block[c * n_cand + r] = *v;
+                }
+            }
         });
+        // Clear field TCC(0,0) = Σ_cols |A[DC, col]|² (row 0 is DC).
+        let clear_field: f64 = data.iter().step_by(n_cand).map(|v| v.norm_sqr()).sum();
+        // The brightest mask order, max_f TCC(f, f) = max_f Σ_cols |A[f, col]|²:
+        // the scale of the dark-field criterion. With it, the columns that are
+        // not all zero (e.g. the TE/TM second state off axis is) and the mask
+        // frequencies some source point steers into the pupil: the sizes of
+        // the two dense eigenproblems, the Gram matrix's and the TCC's.
+        let mut diagonal = vec![0.0f64; n_cand];
+        let mut reached = vec![false; n_cand];
+        let mut col_nonzero = vec![false; n_cols];
+        for (c, col) in data.chunks_exact(n_cand).enumerate() {
+            for ((d, hit), v) in diagonal.iter_mut().zip(reached.iter_mut()).zip(col) {
+                *d += v.norm_sqr();
+                if v.re != 0.0 || v.im != 0.0 {
+                    *hit = true;
+                    col_nonzero[c] = true;
+                }
+            }
+        }
+        let brightest_order = diagonal.into_iter().fold(0.0, f64::max);
+        let n_reached = reached.iter().filter(|&&r| r).count();
+        let n_eff = col_nonzero.iter().filter(|&&c| c).count();
+        if n_eff == 0 {
+            return Err(LithographyError::NoDiffractionOrders);
+        }
+        let tcc_fits = dense_solver_takes(n_reached);
+        let gram_fits = dense_solver_takes(n_eff);
+        let method = match self.force_method {
+            Some(method) => method,
+            // The dense solver of the smaller side before either is
+            // compacted, or the other where only it fits: every problem a
+            // dense solver takes goes to one, a fixed count too, since the
+            // randomized solver's kernels are approximations
+            // (`tests/kernel_solvers.rs`).
+            None if tcc_fits && (n_cand <= n_cols || !gram_fits) => DecompositionMethod::DenseTcc,
+            None if gram_fits => DecompositionMethod::DenseGram,
+            // Past the limit only a fixed count is made. A request needs
+            // the eigenvalues a dense solver returns, and every kernel with
+            // no count is a dense solver's whole job.
+            None if max_k == usize::MAX => {
+                return Err(LithographyError::AccuracyRequestTooLarge {
+                    dimension: n_reached.min(n_eff),
+                    max: DENSE_MAX_DIM,
+                })
+            }
+            None => DecompositionMethod::Randomized,
+        };
 
         // Set by the dense solvers, which return every eigenvalue.
         let mut largest_discarded = None;
-        let (support, eigenvalues, values, trace, clear_field, brightest_order, n_cols_used) =
-            match method {
-                DecompositionMethod::DenseTcc => {
-                    // Rows of conj(A): TCC = Gram of these vectors.
-                    let mut rows = vec![Complex64::new(0.0, 0.0); n_cand * n_cols];
-                    for_each_chunk_mut(&mut rows, n_cols, |r, row| {
-                        let (_, fxn, fyn) = candidates[r];
-                        for (pi, p) in self.points.iter().enumerate() {
-                            let block = &mut row[pi * cols_per_point..(pi + 1) * cols_per_point];
-                            eval(fxn, fyn, p, block);
-                            block.iter_mut().for_each(|v| *v = v.conj());
-                        }
-                    });
-                    // Clear field TCC(0,0): candidate 0 is the DC order.
-                    let clear_field: f64 = rows[..n_cols].iter().map(|v| v.norm_sqr()).sum();
-                    // The brightest mask order, max_f TCC(f, f): the scale of the
-                    // dark-field criterion.
-                    let brightest_order = rows
-                        .chunks_exact(n_cols)
-                        .map(|row| row.iter().map(|v| v.norm_sqr()).sum::<f64>())
-                        .fold(0.0, f64::max);
-                    // Drop all-zero columns (e.g. the TE/TM second state off axis)
-                    // and mask frequencies no source point steers into the pupil.
-                    let mut col_nonzero = vec![false; n_cols];
-                    for row in rows.chunks_exact(n_cols) {
-                        for (flag, v) in col_nonzero.iter_mut().zip(row) {
-                            *flag |= v.re != 0.0 || v.im != 0.0;
-                        }
+        let (support, eigenvalues, values, trace, n_cols_used) = match method {
+            DecompositionMethod::DenseTcc => {
+                // Rows of conj(A) at the frequencies reached, over the
+                // non-zero columns: TCC = Gram of these vectors.
+                let keep_cols: Vec<usize> = (0..n_cols).filter(|&c| col_nonzero[c]).collect();
+                let mut kept = Vec::with_capacity(n_reached);
+                let mut compact = Vec::with_capacity(n_reached * n_eff);
+                for (r, &hit) in reached.iter().enumerate() {
+                    if hit {
+                        compact.extend(keep_cols.iter().map(|&c| data[c * n_cand + r].conj()));
+                        kept.push(candidates[r].0);
                     }
-                    let keep_cols: Vec<usize> = (0..n_cols).filter(|&c| col_nonzero[c]).collect();
-                    let n_eff = keep_cols.len();
-                    let mut kept = Vec::with_capacity(n_cand);
-                    let mut compact = Vec::with_capacity(n_cand * n_eff);
-                    for (r, row) in rows.chunks_exact(n_cols).enumerate() {
-                        if keep_cols
-                            .iter()
-                            .any(|&c| row[c].re != 0.0 || row[c].im != 0.0)
-                        {
-                            compact.extend(keep_cols.iter().map(|&c| row[c]));
-                            kept.push(candidates[r].0);
+                }
+                drop(data);
+                let x = ColMatrix::from_col_major(n_eff, kept.len(), compact);
+                let trace = x.frobenius_norm_sq();
+                let eig = linalg::HermitianEigen::new(&x.gram());
+                let vals = eig.values();
+                let t_abs = target_abs(clear_field, brightest_order);
+                let k = select_kernel_count(vals, trace, max_k, fraction, t_abs);
+                largest_discarded = Some(largest_left_out(vals, k));
+                let vecs = eig.vectors(k);
+                let values: Vec<Vec<Complex64>> = (0..k)
+                    .map(|c| vecs.column(c).iter().cloned().collect())
+                    .collect();
+                (kept, vals[..k].to_vec(), values, trace, n_eff)
+            }
+            DecompositionMethod::DenseGram | DecompositionMethod::Randomized => {
+                // Drop the all-zero columns.
+                let mut w = 0;
+                for (c, &nonzero) in col_nonzero.iter().enumerate() {
+                    if nonzero {
+                        if w != c {
+                            data.copy_within(c * n_cand..(c + 1) * n_cand, w * n_cand);
                         }
+                        w += 1;
                     }
-                    drop(rows);
-                    let write = kept.len();
-                    if write == 0 || n_eff == 0 {
-                        return Err(LithographyError::NoDiffractionOrders);
-                    }
-                    let x = ColMatrix::from_col_major(n_eff, write, compact);
-                    let trace = x.frobenius_norm_sq();
-                    let eig = linalg::HermitianEigen::new(&x.gram());
+                }
+                data.truncate(n_eff * n_cand);
+                let a = ColMatrix::from_col_major(n_cand, n_eff, data);
+                let trace = a.frobenius_norm_sq();
+                let support: Vec<usize> = candidates.iter().map(|c| c.0).collect();
+                if method == DecompositionMethod::DenseGram {
+                    let eig = linalg::HermitianEigen::new(&a.gram());
                     let vals = eig.values();
                     let t_abs = target_abs(clear_field, brightest_order);
                     let k = select_kernel_count(vals, trace, max_k, fraction, t_abs);
                     largest_discarded = Some(largest_left_out(vals, k));
-                    let vecs = eig.vectors(k);
-                    let values: Vec<Vec<Complex64>> = (0..k)
-                        .map(|c| vecs.column(c).iter().cloned().collect())
-                        .collect();
-                    (
-                        kept,
-                        vals[..k].to_vec(),
-                        values,
-                        trace,
-                        clear_field,
-                        brightest_order,
-                        n_eff,
-                    )
+                    let v = eig.vectors(k);
+                    let b = nalgebra::DMatrix::from_fn(n_eff, k, |r, c| v[(r, c)] / vals[c].sqrt());
+                    let u = a.mul(&b);
+                    let values = (0..k).map(|c| u.col(c).to_vec()).collect();
+                    (support, vals[..k].to_vec(), values, trace, n_eff)
+                } else {
+                    let l = subspace.min(n_cand.min(n_eff));
+                    let (vals, u) =
+                        linalg::randomized_eigen(&a, l, RANDOMIZED_POWER_ITERS, RANDOMIZED_SEED);
+                    let t_abs = target_abs(clear_field, brightest_order);
+                    let k = select_kernel_count(&vals, trace, max_k.min(l), fraction, t_abs);
+                    let values = (0..k).map(|c| u.col(c).to_vec()).collect();
+                    (support, vals[..k].to_vec(), values, trace, n_eff)
                 }
-                DecompositionMethod::DenseGram | DecompositionMethod::Randomized => {
-                    // Columns of A, source point by source point.
-                    let mut data = vec![Complex64::new(0.0, 0.0); n_cand * n_cols];
-                    for_each_chunk_mut(&mut data, n_cand * cols_per_point, |pi, block| {
-                        let p = &self.points[pi];
-                        let mut buf = vec![Complex64::new(0.0, 0.0); cols_per_point];
-                        for (r, &(_, fxn, fyn)) in candidates.iter().enumerate() {
-                            eval(fxn, fyn, p, &mut buf);
-                            for (c, v) in buf.iter().enumerate() {
-                                block[c * n_cand + r] = *v;
-                            }
-                        }
-                    });
-                    // Clear field TCC(0,0) = Σ_cols |A[DC, col]|² (row 0 is DC).
-                    let clear_field: f64 = data.iter().step_by(n_cand).map(|v| v.norm_sqr()).sum();
-                    // The brightest mask order, max_f TCC(f, f) = max_f Σ_cols |A[f, col]|²:
-                    // the scale of the dark-field criterion.
-                    let mut diagonal = vec![0.0f64; n_cand];
-                    for col in data.chunks_exact(n_cand) {
-                        for (d, v) in diagonal.iter_mut().zip(col) {
-                            *d += v.norm_sqr();
-                        }
-                    }
-                    let brightest_order = diagonal.into_iter().fold(0.0, f64::max);
-                    // Drop all-zero columns (e.g. the TE/TM second state off axis).
-                    let mut n_eff = 0;
-                    for c in 0..n_cols {
-                        let nonzero = data[c * n_cand..(c + 1) * n_cand]
-                            .iter()
-                            .any(|v| v.re != 0.0 || v.im != 0.0);
-                        if nonzero {
-                            if n_eff != c {
-                                data.copy_within(c * n_cand..(c + 1) * n_cand, n_eff * n_cand);
-                            }
-                            n_eff += 1;
-                        }
-                    }
-                    if n_eff == 0 {
-                        return Err(LithographyError::NoDiffractionOrders);
-                    }
-                    data.truncate(n_eff * n_cand);
-                    let a = ColMatrix::from_col_major(n_cand, n_eff, data);
-                    let trace = a.frobenius_norm_sq();
-                    let support: Vec<usize> = candidates.iter().map(|c| c.0).collect();
-                    if method == DecompositionMethod::DenseGram {
-                        let eig = linalg::HermitianEigen::new(&a.gram());
-                        let vals = eig.values();
-                        let t_abs = target_abs(clear_field, brightest_order);
-                        let k = select_kernel_count(vals, trace, max_k, fraction, t_abs);
-                        largest_discarded = Some(largest_left_out(vals, k));
-                        let v = eig.vectors(k);
-                        let b =
-                            nalgebra::DMatrix::from_fn(n_eff, k, |r, c| v[(r, c)] / vals[c].sqrt());
-                        let u = a.mul(&b);
-                        let values = (0..k).map(|c| u.col(c).to_vec()).collect();
-                        (
-                            support,
-                            vals[..k].to_vec(),
-                            values,
-                            trace,
-                            clear_field,
-                            brightest_order,
-                            n_eff,
-                        )
-                    } else {
-                        let l = subspace.min(n_cand.min(n_eff));
-                        let (vals, u) = linalg::randomized_eigen(
-                            &a,
-                            l,
-                            RANDOMIZED_POWER_ITERS,
-                            RANDOMIZED_SEED,
-                        );
-                        let t_abs = target_abs(clear_field, brightest_order);
-                        let k = select_kernel_count(&vals, trace, max_k.min(l), fraction, t_abs);
-                        let values = (0..k).map(|c| u.col(c).to_vec()).collect();
-                        (
-                            support,
-                            vals[..k].to_vec(),
-                            values,
-                            trace,
-                            clear_field,
-                            brightest_order,
-                            n_eff,
-                        )
-                    }
-                }
-            };
+            }
+        };
 
         if eigenvalues.is_empty() || trace.is_nan() || trace <= 0.0 {
             return Err(LithographyError::NoDiffractionOrders);

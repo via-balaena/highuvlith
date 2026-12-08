@@ -1,11 +1,12 @@
 //! Which eigensolver makes a kernel set, and what that does to its kernels.
 //!
-//! Every problem up to the dense limit (`min(frequencies, columns)` ≤ 1536)
-//! goes to a dense Hermitian eigensolver, whose eigenpairs are exact to
-//! rounding, whether the set is asked for by an accuracy target or by a
-//! fixed count. Past the limit a fixed count goes to randomized subspace
-//! iteration (three power iterations), whose kernels are approximations;
-//! an accuracy request is refused there (`tests/accuracy_target.rs`).
+//! Every set a dense Hermitian eigensolver takes (the TCC over the mask
+//! frequencies the source reaches, or the Gram matrix of the columns, at
+//! most 1536 across) goes to one, whose eigenpairs are exact to rounding,
+//! whether the set is asked for by an accuracy target or by a fixed count.
+//! Past the limit a fixed count goes to randomized subspace iteration
+//! (three power iterations), whose kernels are approximations; anything
+//! else is refused there (`tests/accuracy_target.rs`).
 //!
 //! The case is the one the fork's imaging-path audit of 2026-12-06 found
 //! the randomized solver's kernels breaking mirror symmetry in (finding

@@ -239,12 +239,12 @@ A Python call `SimulationEngine(source, optics, mask, grid, …)` followed by `c
 
 #### Decomposition choice
 
-`KernelBuilder::build` keeps the mask frequencies with `|f| ≤ (1 + σ_max) NA/λ`, fills `A[f, s] = √w_s · P((f + s)/f_c, z, λ)` (vector mode via `field_columns`), guards `A` at 1 GiB, and picks the solver by size:
+`KernelBuilder::build` keeps the mask frequencies with `|f| ≤ (1 + σ_max) NA/λ`, fills `A[f, s] = √w_s · P((f + s)/f_c, z, λ)` (vector mode via `field_columns`), guards `A` at 1 GiB, and picks the solver by the size of the two dense problems, the TCC over the `n_f` mask frequencies some source point steers into the pupil and the Gram matrix of the `n_c` columns that are not all zero:
 
 | `min(n_f, n_c)` | Method |
 |---|---|
-| ≤ 1536, whether a count or an accuracy (`max_truncation_error`, the default, or `kernel_energy_fraction` < 1) is asked | dense eigensolution of the smaller Gram matrix — the TCC itself when `n_f ≤ n_c`, else `AᴴA` with `u_k = A v_k / √λ_k` — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
-| larger | with a fixed `max_kernels`: randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed), whose kernels are approximations, with no truncation bound ([kernel_solvers.rs](../crates/highuvlith-core/tests/kernel_solvers.rs)). With an accuracy asked: refused (`AccuracyRequestTooLarge`), since the request needs exact eigenvalues |
+| ≤ 1536, whether a count or an accuracy (`max_truncation_error`, the default, or `kernel_energy_fraction` < 1) is asked | dense eigensolution — the TCC itself when the support's disk holds no more frequencies than `A` has columns, else `AᴴA` with `u_k = A v_k / √λ_k`, or whichever of the two is the one at most 1536 across — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
+| larger | with a fixed `max_kernels`: randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed), whose kernels are approximations, with no truncation bound ([kernel_solvers.rs](../crates/highuvlith-core/tests/kernel_solvers.rs)). Anything else, an accuracy asked or every kernel with no count, is refused (`AccuracyRequestTooLarge`; [accuracy_target.rs](../crates/highuvlith-core/tests/accuracy_target.rs)) |
 
 `nalgebra`'s `SymmetricEigen` returned wrong eigenvectors for some complex Hermitian inputs and is not used. `max_truncation_error` (the default, 1e-3), `kernel_energy_fraction` or a fixed `max_kernels` truncate the SOCS sum; the captured energy `Σλ_k / ‖A‖_F²` and, from a dense solver, the [truncation bound](pipeline.md#truncation-bound) are reported with every kernel set (`imaging_diagnostics()` in Python).
 

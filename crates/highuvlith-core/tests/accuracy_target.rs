@@ -45,6 +45,29 @@ impl LithographySource for Disk {
     }
 }
 
+/// Two poles of radius `r` at ±`c` on the x axis (σ units).
+struct Dipole(f64, f64);
+
+impl LithographySource for Dipole {
+    fn wavelength_nm(&self) -> f64 {
+        WL
+    }
+    fn bandwidth_pm(&self) -> f64 {
+        0.0
+    }
+    fn intensity_at(&self, x: f64, y: f64) -> f64 {
+        let (c, r) = (self.0, self.1);
+        if (x - c).hypot(y) <= r || (x + c).hypot(y) <= r {
+            1.0
+        } else {
+            0.0
+        }
+    }
+    fn spectral_weights(&self) -> Vec<(f64, f64)> {
+        vec![(WL, 1.0)]
+    }
+}
+
 fn grid(n: usize) -> GridConfig {
     GridConfig {
         size: n,
@@ -311,23 +334,23 @@ fn new_keeps_a_fixed_count() {
     assert!(d.truncation_error_bound.unwrap() > DEFAULT_MAX_TRUNCATION_ERROR);
 }
 
-/// A request needs exact eigenvalues, from a dense solver, which stops at
-/// 1536: σ 1.9 on a 17.28 µm field (3085 mask frequencies, 7680 source
-/// points) is refused, naming the size and the ways out, whether the
-/// request is the default target or a trace fraction alone; a fixed count
-/// there is accepted, and made by the randomized solver with no truncation
-/// bound, as the refusal says.
+/// Past the dense limit only a fixed count is made. σ 1.9 on a 17.28 µm
+/// field reaches 3069 mask frequencies over 7680 source points, both past
+/// 1536, so the default target, a trace fraction alone and every kernel
+/// with no count are each refused, naming the smaller dense problem and the
+/// ways out; a fixed count there is made by the randomized solver with no
+/// truncation bound, as the refusal says.
 #[test]
-fn a_request_past_the_dense_solver_is_refused() {
+fn past_the_dense_solver_only_a_count_is_made() {
     let fraction_alone = ImagingSettings {
         kernel_energy_fraction: 0.99,
         max_truncation_error: None,
         ..ImagingSettings::default()
     };
-    for settings in [ImagingSettings::default(), fraction_alone] {
+    for settings in [ImagingSettings::default(), fraction_alone, every_kernel()] {
         match build(1.9, 512, settings) {
             Err(LithographyError::AccuracyRequestTooLarge { dimension, max }) => {
-                assert_eq!((dimension, max), (3085, 1536));
+                assert_eq!((dimension, max), (3069, 1536));
             }
             other => panic!(
                 "expected AccuracyRequestTooLarge, got {:?}",
@@ -337,16 +360,16 @@ fn a_request_past_the_dense_solver_is_refused() {
     }
     assert_eq!(
         LithographyError::AccuracyRequestTooLarge {
-            dimension: 3085,
+            dimension: 3069,
             max: 1536
         }
         .to_string(),
-        "an accuracy request (max_truncation_error, or kernel_energy_fraction below 1) needs a \
-         dense eigensolve of 3085 x 3085, past the dense solver's limit of 1536. Use a smaller \
-         field (the mask frequencies grow with its area), image a fill much wider than the \
-         pupil with IncoherentImager, or give a fixed kernel count (max_truncation_error None \
-         and max_kernels n), which the randomized solver makes here: approximate, with no \
-         truncation bound"
+        "an accuracy request (max_truncation_error, kernel_energy_fraction below 1, or every \
+         kernel with no max_kernels) needs a dense eigensolve of 3069 x 3069, past the dense \
+         solver's limit of 1536. Use a smaller field (the mask frequencies grow with its area), \
+         image a fill much wider than the pupil with IncoherentImager, or give a fixed kernel \
+         count (max_truncation_error None and max_kernels n), which the randomized solver \
+         makes here: approximate, with no truncation bound"
     );
     let e =
         AerialImageEngine::new(&Disk(1.9), &ProjectionOptics::dmd_stepper(), grid(512), 8).unwrap();
@@ -356,6 +379,117 @@ fn a_request_past_the_dense_solver_is_refused() {
         (d.method, d.truncation_error_bound),
         (DecompositionMethod::Randomized, None)
     );
+    assert_eq!((d.num_frequencies, d.num_columns), (3085, 7680));
+}
+
+/// The limit is on the problem a dense solver solves, not on the mask
+/// frequencies the support's disk holds. A dipole of poles of radius 0.4
+/// at σ ±1.5, sampled 200 points across, on a 13.92 µm field (96 pixels of
+/// 145 nm): the disk of radius (1 + σ_max)·NA/λ holds more than 1536
+/// frequencies (counted here), over 2788 columns, but the poles steer only
+/// 928 of them into the pupil, so the default is made by the dense TCC
+/// solver over those 928 and meets its target.
+#[test]
+fn a_sparse_fill_is_sized_by_the_frequencies_it_reaches() {
+    let (n, px) = (96, 145.0);
+    let g = GridConfig {
+        size: n,
+        pixel_nm: px,
+    };
+    let e = AerialImageEngine::with_settings(
+        &Dipole(1.5, 0.4),
+        &ProjectionOptics::dmd_stepper(),
+        g,
+        ImagingSettings {
+            source_points_per_axis: Some(200),
+            ..ImagingSettings::default()
+        },
+    )
+    .unwrap();
+    let d = e.kernel_diagnostics(0.0, WL).unwrap();
+    // The disk's frequencies, and those some source point steers into the
+    // pupil (|f + s| < NA/λ), counted from the sampled points.
+    let cutoff = 0.25 / WL;
+    let df = 1.0 / (n as f64 * px);
+    let points = e.source_points();
+    let sigma_max = points.iter().map(|p| p.sx.hypot(p.sy)).fold(0.0, f64::max);
+    let r2 = (cutoff * (1.0 + sigma_max) / df).powi(2) * (1.0 + 1e-12);
+    let signed = |k: usize| {
+        if k <= n / 2 {
+            k as f64
+        } else {
+            k as f64 - n as f64
+        }
+    };
+    let (mut in_disk, mut reached) = (0, 0);
+    for i in 0..n {
+        for j in 0..n {
+            let (kx, ky) = (signed(j), signed(i));
+            if kx * kx + ky * ky > r2 {
+                continue;
+            }
+            in_disk += 1;
+            let (fx, fy) = (kx * df / cutoff, ky * df / cutoff);
+            if points
+                .iter()
+                .any(|p| (fx + p.sx).hypot(fy + p.sy) < 1.0 - 1e-9)
+            {
+                reached += 1;
+            }
+        }
+    }
+    assert!(in_disk > 1536, "{in_disk}");
+    assert_eq!(
+        (d.method, d.num_frequencies, d.num_columns),
+        (DecompositionMethod::DenseTcc, reached, 2788)
+    );
+    assert_eq!(reached, 928);
+    let bound = d.truncation_error_bound.expect("a dense solver made it");
+    assert!(bound <= DEFAULT_MAX_TRUNCATION_ERROR, "{bound:e}");
+}
+
+/// The other side of the limit: a σ 1.9 disk sampled 21 points across (349
+/// inside it) on a 12.96 µm field (96 pixels of 135 nm) has 1741 mask
+/// frequencies, past 1536, and is made by the dense solver of the Gram
+/// matrix of its 349 columns. A target there is met in the image's units,
+/// relative to a clear field of 0.28 (asserted below 0.3), with the fewest
+/// kernels; the target is the every-kernel set's eigenvalue a quarter of
+/// the way down, so the set is cut short.
+#[test]
+fn the_gram_side_takes_a_problem_of_few_columns() {
+    let g = GridConfig {
+        size: 96,
+        pixel_nm: 135.0,
+    };
+    let sampled = |s: ImagingSettings| ImagingSettings {
+        source_points_per_axis: Some(21),
+        ..s
+    };
+    let make = |s: ImagingSettings| {
+        AerialImageEngine::with_settings(
+            &Disk(1.9),
+            &ProjectionOptics::dmd_stepper(),
+            g.clone(),
+            sampled(s),
+        )
+        .unwrap()
+    };
+    let all = make(every_kernel());
+    let every = all.kernels(0.0).eigenvalues.clone();
+    let t = every[every.len() / 4];
+    let e = make(ImagingSettings {
+        max_truncation_error: Some(t),
+        ..ImagingSettings::default()
+    });
+    let d = e.kernel_diagnostics(0.0, WL).unwrap();
+    assert_eq!(
+        (d.method, d.num_frequencies, d.num_columns),
+        (DecompositionMethod::DenseGram, 1741, 349)
+    );
+    assert!(d.normalized && e.clear_field_intensity(0.0) < 0.3);
+    assert_eq!(d.num_kernels, fewest_for(&every, t));
+    assert!(d.num_kernels < every.len());
+    assert!(d.truncation_error_bound.unwrap() <= t);
 }
 
 /// The target must be positive and finite.
