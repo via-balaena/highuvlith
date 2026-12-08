@@ -130,6 +130,7 @@ fn bench_focus_sweep(c: &mut Criterion) {
     ] {
         let settings = ImagingSettings {
             max_kernels: 20,
+            max_truncation_error: None,
             defocus_model: model,
             kernel_cache_capacity: 0,
             ..Default::default()
@@ -149,6 +150,7 @@ fn bench_focus_sweep(c: &mut Criterion) {
     let euv_focus: Vec<f64> = (0..21).map(|i| -100.0 + 10.0 * i as f64).collect();
     let settings = ImagingSettings {
         max_kernels: 20,
+        max_truncation_error: None,
         kernel_cache_capacity: 0,
         ..Default::default()
     };
@@ -171,6 +173,7 @@ fn bench_multiwavelength(c: &mut Criterion) {
     for size in [128, 256] {
         let settings = ImagingSettings {
             max_kernels: 20,
+            max_truncation_error: None,
             kernel_cache_capacity: 0,
             ..Default::default()
         };

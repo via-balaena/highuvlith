@@ -598,6 +598,8 @@ pub fn build_settings(p: &ImagingParams) -> ImagingSettings {
     };
     ImagingSettings {
         max_kernels: p.max_kernels.max(1),
+        // A fixed count, as before the accuracy target.
+        max_truncation_error: None,
         defocus_model: p.defocus_model,
         imaging_model,
         normalization: p.normalization,

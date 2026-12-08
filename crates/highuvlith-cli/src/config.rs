@@ -1906,6 +1906,8 @@ impl SimConfig {
         Ok(ImagingSettings {
             max_kernels,
             kernel_energy_fraction,
+            // A fixed count, as before the accuracy target.
+            max_truncation_error: None,
             source_points_per_axis: im.source_points_per_axis,
             defocus_model,
             normalization,

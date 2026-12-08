@@ -58,6 +58,7 @@ fn grid(n: usize) -> GridConfig {
 fn all_kernels() -> ImagingSettings {
     ImagingSettings {
         max_kernels: 100_000,
+        max_truncation_error: None,
         kernel_energy_fraction: 1.0,
         ..ImagingSettings::default()
     }
@@ -67,6 +68,7 @@ fn all_kernels() -> ImagingSettings {
 fn count(k: usize) -> ImagingSettings {
     ImagingSettings {
         max_kernels: k,
+        max_truncation_error: None,
         ..all_kernels()
     }
 }

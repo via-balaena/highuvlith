@@ -42,8 +42,8 @@
 //! (obscured, apodized, zone-plate efficiency, vector radiometric factor)
 //! when every kernel is kept. A truncated kernel set images it to
 //! [`KernelDiagnostics::captured_clear_field`] instead (about 0.93 for a
-//! σ = 1.9 disk with the default 48 kernels on an 8.64 µm field, λ 400 nm,
-//! NA 0.25); the limit
+//! σ = 1.9 disk with 48 kernels on an 8.64 µm field, λ 400 nm, NA 0.25;
+//! within 1e-3 of 1 with the default accuracy target); the limit
 //! of a fill much wider than the pupil is computed directly by
 //! [`crate::incoherent::IncoherentImager`].
 //! `ImageNormalization::Absolute` skips the division; the value itself is
@@ -177,15 +177,28 @@ pub enum ImageNormalization {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImagingSettings {
-    /// Upper bound on the number of SOCS kernels per kernel set (≥ 1).
+    /// A fixed number of SOCS kernels per kernel set (≥ 1), or `usize::MAX`
+    /// (the default) for none. A count cannot be given with an accuracy
+    /// request (`max_truncation_error`, or `kernel_energy_fraction` below
+    /// 1): it could stop a set short of the accuracy asked, at a focus plane
+    /// built after construction where no error can be returned, so
+    /// [`AerialImageEngine::with_settings`] refuses such settings.
+    /// [`AerialImageEngine::new`] sets a count and no target.
     pub max_kernels: usize,
     /// Stop adding kernels once they capture this fraction of the TCC trace
-    /// (in (0, 1]; the default 1 keeps every numerically non-zero eigenpair
-    /// up to `max_kernels`). The trace fraction is a loose proxy for image
-    /// error: the clear-field error is bounded by `tr(TCC)·(1 − captured)`,
-    /// with `captured` the set's [`KernelDiagnostics::captured_energy_fraction`]
-    /// (below this setting when `max_kernels` stops first).
+    /// (in (0, 1]; 1, the default, asks for nothing). The trace fraction is
+    /// a loose proxy for image error; `max_truncation_error` bounds it.
     pub kernel_energy_fraction: f64,
+    /// Keep the fewest leading kernels whose truncation bound
+    /// ([`KernelDiagnostics::truncation_error_bound`]: the most any pixel
+    /// can differ from the image with every kernel kept, for a mask of
+    /// transmission at most 1) is at most this, in the image's units
+    /// (relative to the clear field by default). Default `Some(1e-3)`;
+    /// `None` asks for nothing. A request needs exact eigenvalues, so it is
+    /// met by a dense solver, and a set too large for one
+    /// (`min(frequencies, columns)` above 1536) is refused with
+    /// [`LithographyError::AccuracyRequestTooLarge`].
+    pub max_truncation_error: Option<f64>,
     /// Source sampling density: `None` = adaptive (rotated lattice of step
     /// ≤ 0.04 σ with at least ~200 cells inside the source support,
     /// area-weighted at hard edges, peaked fills refined; see
@@ -207,8 +220,9 @@ pub struct ImagingSettings {
 impl Default for ImagingSettings {
     fn default() -> Self {
         Self {
-            max_kernels: 48,
+            max_kernels: usize::MAX,
             kernel_energy_fraction: 1.0,
+            max_truncation_error: Some(DEFAULT_MAX_TRUNCATION_ERROR),
             source_points_per_axis: None,
             defocus_model: DefocusModel::Exact,
             imaging_model: ImagingModel::Scalar,
@@ -286,7 +300,7 @@ pub struct KernelDiagnostics {
     /// exact clear field: `Σ_k λ_k |u_k(0)|² / TCC(0,0)`. Exactly the image
     /// of a clear mask before flare when images are divided by the clear
     /// field (`normalized`); 1 to rounding when every kernel is kept, below
-    /// 1 when the set is truncated (`max_kernels`, `kernel_energy_fraction`).
+    /// 1 when the set is truncated.
     /// A disk of σ = 1.9 imaged with 48 kernels on an 8.64 µm field (λ
     /// 400 nm, NA 0.25) captures about 0.93. 1 when the clear field is zero
     /// (a fill wholly outside the pupil), where there is nothing to capture.
@@ -314,14 +328,20 @@ pub struct KernelDiagnostics {
 // Tuning constants
 // ---------------------------------------------------------------------------
 
+/// Default [`ImagingSettings::max_truncation_error`]: every pixel within
+/// 0.001 of the image with every kernel kept, relative to the clear field.
+pub const DEFAULT_MAX_TRUNCATION_ERROR: f64 = 1e-3;
+
 /// Memory budget for the factor `A` (complex f64 entries). Replaces the old
 /// `MAX_PUPIL_SAMPLES` guard on the n_freq² TCC.
 const MAX_FACTOR_BYTES: usize = 1 << 30;
 /// Eigenproblems up to this size always use the dense solver (measured
 /// crossover with the randomized path for 48 kernels: ~300 in release).
 const DENSE_FAST_DIM: usize = 320;
-/// Dense solver upper limit, used above `DENSE_FAST_DIM` only when the
-/// requested kernels are a large share (≥ 1/3) of the spectrum.
+/// Dense solver upper limit, used above `DENSE_FAST_DIM` when an accuracy
+/// is asked (it needs exact eigenvalues) or the requested kernels are a
+/// large share (≥ 1/3) of the spectrum. An accuracy request past it is
+/// refused.
 const DENSE_MAX_DIM: usize = 1536;
 /// Oversampling of the randomized range finder.
 const RANDOMIZED_OVERSAMPLE: usize = 16;
@@ -1063,38 +1083,64 @@ fn signed_index(k: usize, n: usize) -> f64 {
     }
 }
 
-/// Number of leading eigenpairs to keep: all numerically non-zero ones up to
-/// `max_kernels`, fewer if `fraction < 1` is reached first. A cut never
-/// splits a (near-)degenerate eigenspace — it would break the symmetry of
-/// symmetric sources — so it moves to the cluster boundary: forward when the
-/// energy criterion set the cut and the cluster fits under `max_kernels`,
-/// backward otherwise (a leading cluster larger than `max_kernels` is kept
-/// whole).
-fn select_kernel_count(values: &[f64], trace: f64, max_kernels: usize, fraction: f64) -> usize {
+/// Number of leading eigenpairs to keep (`values` decreasing, from a dense
+/// solver or the randomized one's approximations).
+///
+/// With an accuracy request — `target`, the largest eigenvalue that may be
+/// left out (absolute), and/or `fraction` < 1 of the trace — the fewest
+/// leading pairs that meet every request; no cap applies (`with_settings`
+/// refuses one). Without one, a fixed count: every numerically non-zero
+/// pair up to `max_kernels`.
+///
+/// A cut never splits a (near-)degenerate eigenspace — it would break the
+/// symmetry of symmetric sources — so it moves to the cluster boundary:
+/// forward for a request (which only lowers the bound) and for a count
+/// whose cluster fits under `max_kernels`, backward otherwise (a leading
+/// cluster larger than `max_kernels` is kept whole). Eigenvalues below
+/// 1e-12 of the largest count as zero and are never kept.
+fn select_kernel_count(
+    values: &[f64],
+    trace: f64,
+    max_kernels: usize,
+    fraction: f64,
+    target: Option<f64>,
+) -> usize {
     let lead = values.first().cloned().unwrap_or(0.0);
     if lead.is_nan() || lead <= 0.0 {
         return 0;
     }
     let tol = EIGEN_ZERO_REL * lead;
     let n_valid = values.iter().take_while(|&&v| v > tol).count();
-    let cap = max_kernels.min(n_valid);
-    let mut k = cap;
-    if fraction < 1.0 {
-        let mut acc = 0.0;
-        for (i, &v) in values[..cap].iter().enumerate() {
-            acc += v;
-            if acc >= fraction * trace {
-                k = i + 1;
-                break;
-            }
-        }
-    }
     let same = |a: f64, b: f64| (a - b).abs() <= DEGENERACY_REL * a.abs().max(b.abs());
-    if k > 0 && k < n_valid && same(values[k - 1], values[k]) {
-        let mut end = k;
-        while end < n_valid && same(values[end - 1], values[end]) {
-            end += 1;
+    let to_cluster_end = |mut k: usize| {
+        while k > 0 && k < n_valid && same(values[k - 1], values[k]) {
+            k += 1;
         }
+        k
+    };
+    if target.is_some() || fraction < 1.0 {
+        let mut k = 1;
+        if let Some(t) = target {
+            let above = values[..n_valid].iter().take_while(|&&v| v > t).count();
+            k = k.max(to_cluster_end(above));
+        }
+        if fraction < 1.0 {
+            let mut acc = 0.0;
+            let mut reach = n_valid;
+            for (i, &v) in values[..n_valid].iter().enumerate() {
+                acc += v;
+                if acc >= fraction * trace {
+                    reach = i + 1;
+                    break;
+                }
+            }
+            k = k.max(to_cluster_end(reach));
+        }
+        return k;
+    }
+    let mut k = max_kernels.min(n_valid);
+    if k > 0 && k < n_valid && same(values[k - 1], values[k]) {
+        let end = to_cluster_end(k);
         if end <= max_kernels {
             k = end;
         } else {
@@ -1107,6 +1153,21 @@ fn select_kernel_count(values: &[f64], trace: f64, max_kernels: usize, fraction:
         }
     }
     k
+}
+
+/// Divisor that turns an absolute image into the configured output: the
+/// clear-field intensity in `ClearField` mode unless the configuration is
+/// dark field (`clear_field < 1 % · brightest_order`), `None` otherwise.
+fn normalization_divisor(
+    normalization: ImageNormalization,
+    clear_field: f64,
+    brightest_order: f64,
+) -> Option<f64> {
+    let bright = clear_field > 0.0 && clear_field >= DARK_FIELD_FRACTION * brightest_order;
+    match normalization {
+        ImageNormalization::ClearField if bright => Some(clear_field),
+        _ => None,
+    }
 }
 
 /// The largest of a dense solver's eigenvalues (all of them, decreasing)
@@ -1203,10 +1264,28 @@ impl KernelBuilder<'_> {
 
         let max_k = self.settings.max_kernels;
         let fraction = self.settings.kernel_energy_fraction;
+        let target = self.settings.max_truncation_error;
+        // An accuracy request needs exact eigenvalues: a dense solver, or a
+        // refusal past its limit.
+        let requested = target.is_some() || fraction < 1.0;
         let min_dim = n_cand.min(n_cols);
+        if requested && min_dim > DENSE_MAX_DIM && self.force_method.is_none() {
+            return Err(LithographyError::AccuracyRequestTooLarge {
+                dimension: min_dim,
+                max: DENSE_MAX_DIM,
+            });
+        }
         let subspace = max_k.saturating_add(RANDOMIZED_OVERSAMPLE);
         let dense = min_dim <= DENSE_FAST_DIM
-            || (min_dim <= DENSE_MAX_DIM && subspace.saturating_mul(3) >= min_dim);
+            || (min_dim <= DENSE_MAX_DIM && (requested || subspace.saturating_mul(3) >= min_dim));
+        // The target in absolute units: the image is divided by the clear
+        // field when it is normalized.
+        let target_abs = |clear_field: f64, brightest_order: f64| {
+            target.map(|t| {
+                t * normalization_divisor(self.settings.normalization, clear_field, brightest_order)
+                    .unwrap_or(1.0)
+            })
+        };
         let method = self.force_method.unwrap_or(if !dense {
             DecompositionMethod::Randomized
         } else if n_cand <= n_cols {
@@ -1268,7 +1347,8 @@ impl KernelBuilder<'_> {
                     let trace = x.frobenius_norm_sq();
                     let eig = linalg::HermitianEigen::new(&x.gram());
                     let vals = eig.values();
-                    let k = select_kernel_count(vals, trace, max_k, fraction);
+                    let t_abs = target_abs(clear_field, brightest_order);
+                    let k = select_kernel_count(vals, trace, max_k, fraction, t_abs);
                     largest_discarded = Some(largest_left_out(vals, k));
                     let vecs = eig.vectors(k);
                     let values: Vec<Vec<Complex64>> = (0..k)
@@ -1331,7 +1411,8 @@ impl KernelBuilder<'_> {
                     if method == DecompositionMethod::DenseGram {
                         let eig = linalg::HermitianEigen::new(&a.gram());
                         let vals = eig.values();
-                        let k = select_kernel_count(vals, trace, max_k, fraction);
+                        let t_abs = target_abs(clear_field, brightest_order);
+                        let k = select_kernel_count(vals, trace, max_k, fraction, t_abs);
                         largest_discarded = Some(largest_left_out(vals, k));
                         let v = eig.vectors(k);
                         let b =
@@ -1355,7 +1436,8 @@ impl KernelBuilder<'_> {
                             RANDOMIZED_POWER_ITERS,
                             RANDOMIZED_SEED,
                         );
-                        let k = select_kernel_count(&vals, trace, max_k.min(l), fraction);
+                        let t_abs = target_abs(clear_field, brightest_order);
+                        let k = select_kernel_count(&vals, trace, max_k.min(l), fraction, t_abs);
                         let values = (0..k).map(|c| u.col(c).to_vec()).collect();
                         (
                             support,
@@ -1589,8 +1671,10 @@ pub struct AerialImageEngine {
 }
 
 impl AerialImageEngine {
-    /// Create an engine with default [`ImagingSettings`] and at most
-    /// `max_kernels` SOCS kernels per kernel set.
+    /// Create an engine with default [`ImagingSettings`] but a fixed count:
+    /// at most `max_kernels` SOCS kernels per kernel set and no accuracy
+    /// target (`max_truncation_error: None`). The truncation bound of each
+    /// set is still reported ([`Self::kernel_diagnostics`]).
     ///
     /// This is the expensive initialization step (source sampling and the
     /// in-focus kernel set). Once created, the engine computes aerial images
@@ -1608,6 +1692,7 @@ impl AerialImageEngine {
             grid,
             ImagingSettings {
                 max_kernels,
+                max_truncation_error: None,
                 ..ImagingSettings::default()
             },
         )
@@ -1642,6 +1727,27 @@ impl AerialImageEngine {
                 name: "kernel_energy_fraction",
                 value: frac,
                 reason: "must be in (0, 1]",
+            });
+        }
+        if let Some(t) = settings.max_truncation_error {
+            if !(t.is_finite() && t > 0.0) {
+                return Err(LithographyError::InvalidParameter {
+                    name: "max_truncation_error",
+                    value: t,
+                    reason: "must be positive and finite (or None for no target)",
+                });
+            }
+        }
+        if (settings.max_truncation_error.is_some() || frac < 1.0)
+            && settings.max_kernels != usize::MAX
+        {
+            return Err(LithographyError::InvalidParameter {
+                name: "max_kernels",
+                value: settings.max_kernels as f64,
+                reason: "is a fixed kernel count, which can stop a set short of the accuracy \
+                         max_truncation_error or kernel_energy_fraction asks for: give one, \
+                         either max_truncation_error None and kernel_energy_fraction 1 for a \
+                         fixed count, or max_kernels left at its default (usize::MAX)",
             });
         }
         if settings.source_points_per_axis == Some(0) {
@@ -1829,11 +1935,7 @@ impl AerialImageEngine {
     /// configuration is dark field (`clear_field < 1 % · brightest_order`),
     /// `None` (no scaling) otherwise.
     fn normalization_divisor(&self, clear_field: f64, brightest_order: f64) -> Option<f64> {
-        let bright = clear_field > 0.0 && clear_field >= DARK_FIELD_FRACTION * brightest_order;
-        match self.settings.normalization {
-            ImageNormalization::ClearField if bright => Some(clear_field),
-            _ => None,
-        }
+        normalization_divisor(self.settings.normalization, clear_field, brightest_order)
     }
 
     fn normalize(&self, image: &mut Array2<f64>, clear_field: f64, brightest_order: f64) {
@@ -2680,16 +2782,38 @@ mod tests {
     fn test_select_kernel_count() {
         let vals = [5.0, 3.0, 1.0, 0.5, 1e-14];
         let trace = 9.5;
-        assert_eq!(select_kernel_count(&vals, trace, 10, 1.0), 4);
-        assert_eq!(select_kernel_count(&vals, trace, 2, 1.0), 2);
-        assert_eq!(select_kernel_count(&vals, trace, 10, 0.8), 2);
-        assert_eq!(select_kernel_count(&vals, trace, 10, 0.95), 4);
-        assert_eq!(select_kernel_count(&[], 0.0, 10, 1.0), 0);
+        let none = usize::MAX;
+        // A fixed count.
+        assert_eq!(select_kernel_count(&vals, trace, 10, 1.0, None), 4);
+        assert_eq!(select_kernel_count(&vals, trace, 2, 1.0, None), 2);
+        assert_eq!(select_kernel_count(&[], 0.0, 10, 1.0, None), 0);
+        // An energy request.
+        assert_eq!(select_kernel_count(&vals, trace, none, 0.8, None), 2);
+        assert_eq!(select_kernel_count(&vals, trace, none, 0.95, None), 4);
+        // A target: the fewest pairs whose first one left out is at most it.
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(3.0)), 1);
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(2.9)), 2);
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(0.5)), 3);
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(0.49)), 4);
+        // Never past the non-zero pairs, and at least one.
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(1e-20)), 4);
+        assert_eq!(select_kernel_count(&vals, trace, none, 1.0, Some(9.0)), 1);
+        // Both requests: the larger count meets both.
+        assert_eq!(select_kernel_count(&vals, trace, none, 0.8, Some(0.5)), 3);
+        assert_eq!(select_kernel_count(&vals, trace, none, 0.95, Some(3.0)), 4);
         // Degenerate clusters are never split.
         let pair = [4.0, 2.0, 2.0 * (1.0 + 1e-9), 1.0];
-        assert_eq!(select_kernel_count(&pair, 9.0, 2, 1.0), 1); // cap: back off
-        assert_eq!(select_kernel_count(&pair, 9.0, 10, 0.6), 3); // energy: complete
-        assert_eq!(select_kernel_count(&[3.0, 3.0, 1.0], 7.0, 1, 1.0), 2); // leading
+        assert_eq!(select_kernel_count(&pair, 9.0, 2, 1.0, None), 1); // cap: back off
+        assert_eq!(select_kernel_count(&pair, 9.0, none, 0.6, None), 3); // energy: complete
+                                                                         // A target between the two values of a pair keeps both.
+        let pair_desc = [4.0, 2.0 * (1.0 + 1e-9), 2.0, 1.0];
+        let between = 2.0 * (1.0 + 0.5e-9);
+        assert_eq!(
+            select_kernel_count(&pair_desc, 9.0, none, 1.0, Some(between)),
+            3
+        );
+        assert_eq!(select_kernel_count(&[3.0, 3.0, 1.0], 7.0, 1, 1.0, None), 2);
+        // leading
     }
 
     /// Build the same kernel set with every eigensolver path.
@@ -2717,6 +2841,7 @@ mod tests {
         let settings = ImagingSettings {
             max_kernels,
             kernel_energy_fraction: fraction,
+            max_truncation_error: None,
             source_points_per_axis: Some(9),
             ..Default::default()
         };

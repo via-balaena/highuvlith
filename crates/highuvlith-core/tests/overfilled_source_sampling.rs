@@ -389,6 +389,7 @@ fn engine_matches_the_exact_disk_image_beyond_sigma_two() {
         for &sigma in sigmas {
             let settings = ImagingSettings {
                 max_kernels: 100_000,
+                max_truncation_error: None,
                 ..ImagingSettings::default()
             };
             let engine = AerialImageEngine::with_settings(
@@ -416,6 +417,7 @@ fn engine_matches_the_exact_disk_image_beyond_sigma_two() {
     let (grid, x0, xs, mask) = one_period(w, p);
     let settings = ImagingSettings {
         max_kernels: 100_000,
+        max_truncation_error: None,
         source_points_per_axis: Some(512),
         ..ImagingSettings::default()
     };
@@ -494,10 +496,12 @@ fn incoherent_imager_is_the_large_sigma_limit() {
 
 /// `captured_clear_field` is what the retained kernels image a clear mask
 /// to: equal to the engine's own clear-mask image, about 0.93 for a σ = 1.9
-/// disk with the default 48 kernels on an 8.64 µm field (the case its
-/// documentation quotes, where the kernels keep about 0.91 of the trace),
-/// and 1 with every kernel (on a 2.16 µm field, to
-/// keep the full decomposition affordable).
+/// disk with 48 kernels on an 8.64 µm field (the case its documentation
+/// quotes, where the kernels keep about 0.91 of the trace), within 1e-3 of
+/// 1 with the default (757 kernels there, which stop at a truncation bound
+/// of 1e-3), and 1
+/// with every kernel (on a 2.16 µm field, to keep the full decomposition
+/// affordable).
 #[test]
 fn captured_clear_field_is_the_clear_mask_image() {
     let clear = Mask {
@@ -507,14 +511,23 @@ fn captured_clear_field_is_the_clear_mask_image() {
     };
     let wide = GridConfig::new(64, 135.0).unwrap();
     let small = GridConfig::new(16, 135.0).unwrap();
+    let forty_eight = ImagingSettings {
+        max_kernels: 48,
+        max_truncation_error: None,
+        ..ImagingSettings::default()
+    };
+    let mut quoted_case = 0;
     for (sigma, grid, settings) in [
+        (1.9, &wide, forty_eight.clone()),
         (1.9, &wide, ImagingSettings::default()),
+        (0.5, &wide, forty_eight),
         (0.5, &wide, ImagingSettings::default()),
         (
             1.9,
             &small,
             ImagingSettings {
                 max_kernels: 100_000,
+                max_truncation_error: None,
                 ..ImagingSettings::default()
             },
         ),
@@ -540,9 +553,18 @@ fn captured_clear_field_is_the_clear_mask_image() {
         if settings.max_kernels > 1000 {
             assert!((d.captured_clear_field - 1.0).abs() < 1e-9);
         }
+        if settings.max_truncation_error.is_some() {
+            assert!((d.captured_clear_field - 1.0).abs() <= 1e-3);
+            if sigma == 1.9 {
+                // pipeline.md quotes this count.
+                assert_eq!(d.num_kernels, 757);
+            }
+        }
         if sigma == 1.9 && settings.max_kernels == 48 && grid.size == 64 {
             assert!((d.captured_clear_field - 0.93).abs() < 0.005);
             assert!((d.captured_energy_fraction - 0.91).abs() < 0.005);
+            quoted_case += 1;
         }
     }
+    assert_eq!(quoted_case, 1, "the quoted case ran");
 }

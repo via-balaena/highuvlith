@@ -87,6 +87,7 @@ fn optics_no_flare(na: f64) -> ProjectionOptics {
 fn all_kernels() -> ImagingSettings {
     ImagingSettings {
         max_kernels: 100_000,
+        max_truncation_error: None,
         kernel_energy_fraction: 1.0,
         ..Default::default()
     }
@@ -506,6 +507,7 @@ fn legacy_kernel_phase_misstates_off_axis_depth_of_focus() {
         grid,
         ImagingSettings {
             max_kernels: 32,
+            max_truncation_error: None,
             defocus_model: DefocusModel::KernelPhase,
             ..Default::default()
         },
@@ -666,6 +668,7 @@ fn kernels_reproduce_compute() {
     for model in [DefocusModel::Exact, DefocusModel::KernelPhase] {
         let settings = ImagingSettings {
             max_kernels: 12,
+            max_truncation_error: None,
             defocus_model: model,
             ..Default::default()
         };
@@ -756,6 +759,7 @@ fn concurrent_use_is_deterministic() {
 fn vector_engine(na: f64, polarization: IlluminationPolarization) -> AerialImageEngine {
     let settings = ImagingSettings {
         max_kernels: 1000,
+        max_truncation_error: None,
         kernel_energy_fraction: 1.0,
         source_points_per_axis: Some(9),
         imaging_model: ImagingModel::Vector(VectorSettings {
@@ -803,6 +807,7 @@ fn vector_imaging_approaches_scalar_at_low_na() {
         vector.grid().clone(),
         ImagingSettings {
             max_kernels: 1000,
+            max_truncation_error: None,
             kernel_energy_fraction: 1.0,
             source_points_per_axis: Some(9),
             ..Default::default()

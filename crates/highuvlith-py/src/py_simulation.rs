@@ -57,6 +57,8 @@ pub(crate) fn imaging_settings(
     Ok(ImagingSettings {
         max_kernels,
         kernel_energy_fraction,
+        // A fixed count, as before the accuracy target.
+        max_truncation_error: None,
         source_points_per_axis,
         defocus_model: parse_defocus_model(defocus_model)?,
         imaging_model: match vector {

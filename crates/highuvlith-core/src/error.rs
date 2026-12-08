@@ -24,6 +24,16 @@ pub enum LithographyError {
     )]
     PupilSamplingTooDense { samples: usize, max: usize },
 
+    #[error(
+        "an accuracy request (max_truncation_error, or kernel_energy_fraction below 1) needs a \
+         dense eigensolve of {dimension} x {dimension}, past the dense solver's limit of {max}. \
+         Give a fixed kernel count instead (max_truncation_error None and max_kernels n; the \
+         truncation bound is still reported where a dense solver made the set), image a fill \
+         much wider than the pupil with IncoherentImager, or use a smaller field, a coarser \
+         grid or fewer source points (source_points_per_axis)"
+    )]
+    AccuracyRequestTooLarge { dimension: usize, max: usize },
+
     #[error("material not found: {0}")]
     MaterialNotFound(String),
 

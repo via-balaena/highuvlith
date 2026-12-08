@@ -1052,6 +1052,7 @@ mod tests {
     fn settings() -> ImagingSettings {
         ImagingSettings {
             max_kernels: 12,
+            max_truncation_error: None,
             ..ImagingSettings::default()
         }
     }

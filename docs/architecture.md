@@ -243,10 +243,10 @@ A Python call `SimulationEngine(source, optics, mask, grid, …)` followed by `c
 
 | `min(n_f, n_c)` | Method |
 |---|---|
-| ≤ 320, or ≤ 1536 when `max_kernels + 16 ≥ min(n_f, n_c)/3` | dense eigensolution of the smaller Gram matrix — the TCC itself when `n_f ≤ n_c`, else `AᴴA` with `u_k = A v_k / √λ_k` — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
-| larger | randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed) |
+| ≤ 320, or ≤ 1536 when an accuracy is asked (`max_truncation_error`, the default, or `kernel_energy_fraction` < 1) or `max_kernels + 16 ≥ min(n_f, n_c)/3` | dense eigensolution of the smaller Gram matrix — the TCC itself when `n_f ≤ n_c`, else `AᴴA` with `u_k = A v_k / √λ_k` — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
+| larger | with a fixed `max_kernels`: randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed). With an accuracy asked: refused (`AccuracyRequestTooLarge`), since the request needs exact eigenvalues |
 
-`nalgebra`'s `SymmetricEigen` returned wrong eigenvectors for some complex Hermitian inputs and is not used. `kernel_energy_fraction` and `max_kernels` truncate the SOCS sum, and the captured energy `Σλ_k / ‖A‖_F²` is reported with every kernel set (`imaging_diagnostics()` in Python).
+`nalgebra`'s `SymmetricEigen` returned wrong eigenvectors for some complex Hermitian inputs and is not used. `max_truncation_error` (the default, 1e-3), `kernel_energy_fraction` or a fixed `max_kernels` truncate the SOCS sum; the captured energy `Σλ_k / ‖A‖_F²` and, from a dense solver, the [truncation bound](pipeline.md#truncation-bound) are reported with every kernel set (`imaging_diagnostics()` in Python).
 
 #### Focus and wavelength
 
