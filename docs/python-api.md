@@ -401,7 +401,7 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | Keyword | Meaning |
 |---|---|
 | `max_kernels` | A fixed number of SOCS kernels per kernel set. `None` (the default): each set keeps the fewest kernels that meet `max_truncation_error`. Giving both raises `ValueError`. |
-| `max_truncation_error` | The most any pixel may differ from the image with every kernel kept ([truncation bound](pipeline.md#truncation-bound)), in the image's units; `None` = 1e-3. A set larger than the dense eigensolver's limit (1536) is refused: give `max_kernels` there. |
+| `max_truncation_error` | The most any pixel may differ from the image with every kernel kept ([truncation bound](pipeline.md#truncation-bound)), in the image's units; `None` = 1e-3. A set larger than the dense eigensolver's limit (1536) is refused: use a smaller field there, or give `max_kernels`, whose set the randomized solver makes, approximate and with no truncation bound. |
 | `kernel_energy_fraction` | Also keep kernels until this fraction of the TCC trace is captured (≤ 1; not with `max_kernels`). |
 | `source_points_per_axis` | `None` = adaptive source sampling (≥ 24 cells across the fill), or a fixed count. |
 | `defocus_model` | `"exact"` (defocus inside the pupil at every source point, the default) or `"kernel_phase"` (legacy fast approximation). |

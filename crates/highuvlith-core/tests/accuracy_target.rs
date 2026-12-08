@@ -10,7 +10,8 @@
 //! wafer, 33.75 nm pixels.
 
 use highuvlith_core::aerial::{
-    AerialImageEngine, ImageNormalization, ImagingSettings, DEFAULT_MAX_TRUNCATION_ERROR,
+    AerialImageEngine, DecompositionMethod, ImageNormalization, ImagingSettings,
+    DEFAULT_MAX_TRUNCATION_ERROR,
 };
 use highuvlith_core::error::LithographyError;
 use highuvlith_core::mask::{Mask, MaskFeature, MaskType};
@@ -312,8 +313,10 @@ fn new_keeps_a_fixed_count() {
 
 /// A request needs exact eigenvalues, from a dense solver, which stops at
 /// 1536: σ 1.9 on a 17.28 µm field (3085 mask frequencies, 7680 source
-/// points) is refused, naming the size, whether the request is the default
-/// target or a trace fraction alone; a fixed count there is accepted.
+/// points) is refused, naming the size and the ways out, whether the
+/// request is the default target or a trace fraction alone; a fixed count
+/// there is accepted, and made by the randomized solver with no truncation
+/// bound, as the refusal says.
 #[test]
 fn a_request_past_the_dense_solver_is_refused() {
     let fraction_alone = ImagingSettings {
@@ -332,9 +335,27 @@ fn a_request_past_the_dense_solver_is_refused() {
             ),
         }
     }
+    assert_eq!(
+        LithographyError::AccuracyRequestTooLarge {
+            dimension: 3085,
+            max: 1536
+        }
+        .to_string(),
+        "an accuracy request (max_truncation_error, or kernel_energy_fraction below 1) needs a \
+         dense eigensolve of 3085 x 3085, past the dense solver's limit of 1536. Use a smaller \
+         field (the mask frequencies grow with its area), image a fill much wider than the \
+         pupil with IncoherentImager, or give a fixed kernel count (max_truncation_error None \
+         and max_kernels n), which the randomized solver makes here: approximate, with no \
+         truncation bound"
+    );
     let e =
         AerialImageEngine::new(&Disk(1.9), &ProjectionOptics::dmd_stepper(), grid(512), 8).unwrap();
     assert_eq!(e.num_kernels(), 8);
+    let d = e.kernel_diagnostics(0.0, WL).unwrap();
+    assert_eq!(
+        (d.method, d.truncation_error_bound),
+        (DecompositionMethod::Randomized, None)
+    );
 }
 
 /// The target must be positive and finite.

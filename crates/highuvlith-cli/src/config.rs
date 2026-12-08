@@ -1880,7 +1880,8 @@ impl SimConfig {
     }
 
     /// Engine settings from the `[imaging]` table (defaults: exact defocus,
-    /// 20 kernels, no energy cut, adaptive source sampling).
+    /// the core's accuracy target of 1e-3, no energy cut, adaptive source
+    /// sampling).
     pub fn to_imaging_settings(&self) -> anyhow::Result<highuvlith_core::aerial::ImagingSettings> {
         use highuvlith_core::aerial::{DefocusModel, ImagingSettings};
         let im = &self.imaging;

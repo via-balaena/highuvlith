@@ -14,8 +14,7 @@
 //! dark field and their mirror image, 48 kernels, 135 nm pixels. Source and
 //! pupil are both symmetric under x → −x, so the image of the mirrored mask
 //! is the mirrored image; any difference comes from the kernels. The fields
-//! are the smallest on each side of the limit that show it, to keep the
-//! builds affordable in the test profile.
+//! are kept small, to keep the builds affordable in the test profile.
 
 use highuvlith_core::aerial::{AerialImageEngine, DecompositionMethod, ImagingSettings};
 use highuvlith_core::mask::{Mask, MaskFeature, MaskType};

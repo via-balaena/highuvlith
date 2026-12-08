@@ -129,7 +129,7 @@ The engine consumes a mask only through its spectrum: `AerialImageEngine::comput
 
 | Variant | Grade | Dominant approximation | Details |
 |---|---|---|---|
-| TCC / SOCS image | ✅ Implemented | exact factorized TCC; truncation reported as captured energy; randomized eigensolver above the dense limits | [Abbe / Hopkins](#abbe--hopkins-imaging-with-a-factorized-tcc) |
+| TCC / SOCS image | ✅ Implemented | exact factorized TCC; truncation reported as captured energy and as a bound on its error at any pixel; randomized eigensolver past the dense limit, for a fixed count only | [Abbe / Hopkins](#abbe--hopkins-imaging-with-a-factorized-tcc) |
 | Defocus | ✅ Implemented | in the pupil per source point (`Exact`); the legacy `KernelPhase` 🔶 kept for comparison | [Defocus](#defocus--inside-the-pupil-per-source-point) |
 | Per-wavelength imaging | ✅ Implemented | `compute_multiwavelength` rebuilds the TCC at every spectral sample | [Spectral imaging](#spectral-imaging) |
 | Narrow-band polychromatic | 🔶 Simplified | `compute_polychromatic`: focus shift per sample, TCC at the centre λ | [Spectral imaging](#spectral-imaging) |
@@ -297,7 +297,7 @@ Uniform stray light 🔶: the image is blended as $I \leftarrow (1-\phi) I + \ph
 | 21-plane focus sweep, legacy `KernelPhase` (VUV) | — | 28 ms | — |
 | Exact per-λ imaging, 5-line comb, kernels rebuilt per line (EUV) | 11 ms | 97 ms | — |
 
-The adaptive sampler costs ≈ 0.3 ms per engine; images from cached kernels are unaffected by the source-point count.
+The adaptive sampler costs ≈ 0.3 ms per engine; images from cached kernels are unaffected by the source-point count. Until 2026-12-08 the solver rule, unchanged since this table was committed, sent the EUV 256² kernel sets, and the comb's at 12.2 nm, to the randomized solver; a dense solver makes them now, and these rows have not been measured again.
 
 </details>
 

@@ -27,10 +27,10 @@ pub enum LithographyError {
     #[error(
         "an accuracy request (max_truncation_error, or kernel_energy_fraction below 1) needs a \
          dense eigensolve of {dimension} x {dimension}, past the dense solver's limit of {max}. \
-         Give a fixed kernel count instead (max_truncation_error None and max_kernels n; the \
-         truncation bound is still reported where a dense solver made the set), image a fill \
-         much wider than the pupil with IncoherentImager, or use a smaller field, a coarser \
-         grid or fewer source points (source_points_per_axis)"
+         Use a smaller field (the mask frequencies grow with its area), image a fill much wider \
+         than the pupil with IncoherentImager, or give a fixed kernel count \
+         (max_truncation_error None and max_kernels n), which the randomized solver makes \
+         here: approximate, with no truncation bound"
     )]
     AccuracyRequestTooLarge { dimension: usize, max: usize },
 
