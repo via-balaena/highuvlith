@@ -110,6 +110,24 @@ fn run_example(name: &str) {
             stderr.contains(&format!("a clear mask images to {captured:.4}")),
             "{name}:\n{stderr}"
         );
+        // The most any pixel can differ from the every-kernel image: in the
+        // JSON and on stderr, or null where the randomized solver made the set.
+        match json["truncation_error_bound"].as_f64() {
+            Some(bound) => {
+                assert!(bound >= 0.0, "{name}: bound {bound}");
+                assert!(
+                    stderr.contains(&format!("every pixel is within {bound:.3e} of the image")),
+                    "{name}:\n{stderr}"
+                );
+            }
+            None => {
+                assert!(json["truncation_error_bound"].is_null(), "{name}");
+                assert!(
+                    stderr.contains("no bound on the truncation error"),
+                    "{name}:\n{stderr}"
+                );
+            }
+        }
         // Contrast between the pixels where the grid holds the image: that of
         // the extremes reported, above the pixels' own (by 8.5e-6 at the
         // least among the examples run here, sim_entangled's), and printed

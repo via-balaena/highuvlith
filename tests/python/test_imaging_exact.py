@@ -39,6 +39,24 @@ def test_diagnostics_report_the_captured_clear_field():
     assert 0.0 < cut.imaging_diagnostics()["captured_clear_field"] < 1.0 - 1e-3
 
 
+def test_diagnostics_report_the_truncation_bound():
+    # The most any pixel can differ from the image with every kernel kept:
+    # rounding with every kernel kept; with two kernels, above 0 and not
+    # exceeded by the line-space image.
+    source = huv.SourceConfig.f2_laser(sigma=0.6)
+    optics = huv.OpticsConfig(numerical_aperture=0.75)
+    mask = huv.MaskConfig.line_space(cd_nm=80.0, pitch_nm=160.0)
+    grid = huv.GridConfig(size=64, pixel_nm=5.0)
+    full = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=100_000)
+    cut = huv.SimulationEngine(source, optics, mask, grid=grid, max_kernels=2)
+    assert full.imaging_diagnostics()["truncation_error_bound"] < 1e-9
+    bound = cut.imaging_diagnostics()["truncation_error_bound"]
+    assert bound > 0.0
+    a = np.asarray(full.compute_aerial_image(0.0).intensity)
+    b = np.asarray(cut.compute_aerial_image(0.0).intensity)
+    assert np.max(np.abs(a - b)) <= bound * (1.0 + 1e-9)
+
+
 def test_defocus_models_agree_in_focus_only():
     exact = _engine()
     legacy = _engine(defocus_model="kernel_phase")

@@ -231,6 +231,11 @@ pub struct AerialResult {
     /// What the kept kernels image a clear mask to at this focus (1 with
     /// every kernel kept); `None` if the diagnostics could not be built.
     pub captured_clear_field: Option<f64>,
+    /// The most any pixel can differ from the image with every kernel kept
+    /// (`KernelDiagnostics::truncation_error_bound`); `None` if the
+    /// diagnostics could not be built or the randomized eigensolver made
+    /// the set.
+    pub truncation_error_bound: Option<f64>,
     pub clear_field: f64,
     pub normalized: bool,
     pub grid: GridChoice,
@@ -380,6 +385,7 @@ pub fn run_aerial(cache: &EngineCache, req: &AerialRequest) -> Result<AerialResu
         num_kernels: engine.num_kernels(),
         captured_energy: engine.captured_energy_fraction(),
         captured_clear_field: diagnostics.as_ref().map(|d| d.captured_clear_field),
+        truncation_error_bound: diagnostics.as_ref().and_then(|d| d.truncation_error_bound),
         clear_field: engine.clear_field_intensity(req.focus_nm),
         normalized: diagnostics.as_ref().map(|d| d.normalized).unwrap_or(true),
         grid: resolved.grid.clone(),
@@ -1304,6 +1310,38 @@ mod tests {
                 ..GridParams::default()
             },
         }
+    }
+
+    /// The truncation bound, as the aerial view shows it: rounding with
+    /// every kernel kept, above 0 with two kernels, and not exceeded by the
+    /// profile.
+    #[test]
+    fn the_truncation_bound_is_the_kernel_sets() {
+        let cache = EngineCache::default();
+        let results: Vec<AerialResult> = [100_000, 2]
+            .into_iter()
+            .map(|max_kernels| {
+                let mut scene = small_scene();
+                scene.imaging.max_kernels = max_kernels;
+                let req = AerialRequest {
+                    scene,
+                    focus_nm: 0.0,
+                    threshold: 0.3,
+                };
+                run_aerial(&cache, &req).unwrap()
+            })
+            .collect();
+        let full = results[0].truncation_error_bound.expect("dense bound");
+        let cut = results[1].truncation_error_bound.expect("dense bound");
+        assert!(full < 1e-9, "{full}");
+        assert!(cut > 0.0);
+        let diff = results[0]
+            .profile
+            .iter()
+            .zip(&results[1].profile)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        assert!(diff <= cut * (1.0 + 1e-9), "{diff} > {cut}");
     }
 
     /// What the kept kernels image a clear mask to, as the aerial view

@@ -287,6 +287,13 @@ impl LithApp {
                 },
             ),
             (
+                "Truncation error at most".to_string(),
+                match r.truncation_error_bound {
+                    Some(b) => format!("{b:.2e} at any pixel (0 with every kernel kept)"),
+                    None => "\u{2014} (randomized eigensolver: no bound)".to_string(),
+                },
+            ),
+            (
                 "Clear field (absolute)".to_string(),
                 format!(
                     "{}{}",

@@ -870,7 +870,9 @@ class SimulationEngine:
     def imaging_diagnostics(self, focus_nm: float = 0.0) -> dict[str, Any]:
         """Kernel-set bookkeeping: num_kernels, captured_energy_fraction,
         captured_clear_field (what the kept kernels image a clear mask to; 1 with
-        every kernel kept), num_frequencies, num_columns, method,
+        every kernel kept), truncation_error_bound (the most any pixel can differ
+        from the image with every kernel kept; None from the randomized
+        eigensolver), num_frequencies, num_columns, method,
         support_exceeds_nyquist, clear_field_intensity, normalized, imaging_model,
         num_source_points, defocus_model."""
         ...
