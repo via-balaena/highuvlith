@@ -105,6 +105,40 @@ fn mirror_asymmetry(engine: &AerialImageEngine) -> f64 {
 /// images the mirrored rectangles to the mirrored image, to rounding.
 /// Before 2026-12-08 a count went to the randomized solver here, and the
 /// two images differed by 2.05e-3 of the peak.
+/// Where both dense problems fit, the solver of the smaller one makes the
+/// set, as the rule chose before 2026-12-08 counted the frequencies the
+/// source reaches: the TCC when the support's disk holds no more mask
+/// frequencies than there are columns, else the Gram matrix. A σ 0.5 disk
+/// on a 2.16 µm field, a count of 8: with the default sampling (13
+/// frequencies, 656 source points) the TCC's; sampled 3 × 3, which keeps 5
+/// points, the Gram matrix's (9 frequencies).
+#[test]
+fn where_both_fit_the_smaller_problem_is_solved() {
+    let made = |points: Option<usize>| {
+        let settings = ImagingSettings {
+            max_kernels: 8,
+            max_truncation_error: None,
+            source_points_per_axis: points,
+            ..ImagingSettings::default()
+        };
+        let grid = GridConfig {
+            size: 16,
+            pixel_nm: PX,
+        };
+        let engine = AerialImageEngine::with_settings(
+            &Disk(0.5),
+            &ProjectionOptics::dmd_stepper(),
+            grid,
+            settings,
+        )
+        .unwrap();
+        let d = engine.kernel_diagnostics(0.0, WL).unwrap();
+        (d.method, d.num_frequencies, d.num_columns)
+    };
+    assert_eq!(made(None), (DecompositionMethod::DenseTcc, 13, 656));
+    assert_eq!(made(Some(3)), (DecompositionMethod::DenseGram, 9, 5));
+}
+
 #[test]
 fn a_count_within_the_dense_limit_images_a_mirrored_mask_to_the_mirrored_image() {
     let engine = forty_eight(1.9, 48);
