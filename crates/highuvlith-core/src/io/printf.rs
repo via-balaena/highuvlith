@@ -16,7 +16,9 @@
 //! ```
 //!
 //! A width right-aligns, as it does for a number, unless the format says otherwise; the fill
-//! character and alignment flags apply as they do to a string.
+//! character and alignment flags apply as they do to a string. Nothing else in the format is
+//! read: a `+`, `0` or `#` flag or a precision there leaves the text as it is, where Python's
+//! `+`, `0` (with a width) and `#` change it. The precision goes in the second field.
 
 use std::fmt;
 
@@ -43,7 +45,7 @@ fn rust_exponent_form(value: f64, precision: usize) -> (String, i32) {
     (mantissa.to_string(), exponent)
 }
 
-/// `inf`, `-inf` or `nan`, as C and Python write them, for a value that is not finite.
+/// `inf`, `-inf` or `nan`, as Python writes them, for a value that is not finite.
 fn not_finite(value: f64) -> Option<&'static str> {
     if value.is_nan() {
         Some("nan")
