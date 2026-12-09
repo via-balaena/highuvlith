@@ -424,6 +424,28 @@ At 6.7 nm the same ideal optics print it (contrast about 0.76 against 0.00). No 
 projection lens exists; the pupil here is the generic, unobscured `euv_projection`.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let pitch = 20.0; // nm
+let optics = EuvProjectionOptics::new(0.33, 0.0)?; // ideal, unobscured pupil
+let mask = Mask::line_space(pitch / 2.0, pitch)?;
+let grid = GridConfig::new(128, pitch / 16.0)?; // field = 8 periods (commensurate)
+for source in [LppSource::sn_13nm5(0.9)?, LppSource::gd_6nm7(0.9)?] {
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    let wavelength = source.wavelength_nm();
+    let e_photon = 1239.84193 / wavelength;
+    println!("{wavelength:4.1} nm, {e_photon:5.1} eV/photon: contrast {contrast:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

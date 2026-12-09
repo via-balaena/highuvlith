@@ -160,7 +160,31 @@ For scale between the two planes, a 2013 LPP example quoted "720 W in 2π → 17
 
 ## Use it
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::dpp::DppSource;
+
+let source = DppSource::sn_13nm5(0.9)?; // or DppSource::xe_13nm5
+let quantity = |name: &'static str| source.derived_quantity(name).ok_or(name);
+let power_at_if = source.average_power_w().ok_or("no power model")?;
+println!("{:.2e} W into 2 pi at the source, {power_at_if:.2e} W at IF", quantity("in_band_power_2pi_w")?);
+println!(
+    "etendue fraction {:.2e}, gap to 250 W: {:.2e} x",
+    quantity("etendue_usable_fraction")?,
+    quantity("hvm_power_gap")?
+);
+let optics = SchwarzschildObjective::new(0.33)?;
+let mask = Mask::line_space(30.0, 90.0)?;
+let grid = mask.commensurate_grid(64, 2.0)?;
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+let aerial = engine.compute(&mask, 0.0);
+```
 
 <!-- verify-example -->
 ```python
