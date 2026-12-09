@@ -70,6 +70,21 @@ def body(lines: list[str], i: int, indent: str) -> tuple[int, str]:
     return j, textwrap.dedent("\n".join(text)) + "\n"
 
 
+def twin_problem(twin: Twin, built: subprocess.CompletedProcess) -> str | None:
+    """Why ``twin`` is not compared, given the program's ``--source`` run for it; else None."""
+    if twin.python_marker != "verify-example":
+        return (
+            f"the Python twin of {twin.rust_id} is marked {twin.python_marker!r}: "
+            "a Rust port is compared with a verified Python example"
+        )
+    if built.returncode != 0 or not same_code(built.stdout, twin.rust_code):
+        return (
+            f"{program()} was built from another version of {twin.rust_id}: "
+            f"rebuild it with `cargo test -p highuvlith-doc-examples`\n{built.stderr}"
+        )
+    return None
+
+
 def same_code(a: str, b: str) -> bool:
     """The same lines, ignoring trailing spaces and blank lines at either end."""
     return [ln.rstrip() for ln in a.strip("\n").splitlines()] == [ln.rstrip() for ln in b.strip("\n").splitlines()]
@@ -155,15 +170,9 @@ def test_the_program_is_built():
 
 @pytest.mark.parametrize("twin", _TWINS, ids=[t.rust_id for t in _TWINS])
 def test_rust_prints_what_python_prints(twin: Twin):
-    assert twin.python_marker == "verify-example", (
-        f"the Python twin of {twin.rust_id} is marked {twin.python_marker!r}: "
-        "a Rust port is compared with a verified Python example"
-    )
     built = subprocess.run([str(program()), "--source", twin.rust_id], capture_output=True, text=True)
-    assert built.returncode == 0 and same_code(built.stdout, twin.rust_code), (
-        f"{program()} was built from another version of {twin.rust_id}: "
-        f"rebuild it with `cargo test -p highuvlith-doc-examples`\n{built.stderr}"
-    )
+    problem = twin_problem(twin, built)
+    assert problem is None, problem
     rust = run_rust(twin.rust_id)
     assert rust.returncode == 0, f"{twin.rust_id} failed:\n{rust.stderr[-4000:]}"
     python = run_block(twin.python)
@@ -189,6 +198,24 @@ def test_twins_pair_as_the_rust_parser_does():
     ]
     assert same_code("a();\n  b();\n", "\na();  \n  b();\n\n")
     assert not same_code("a();\n", "a(); // changed\n")
+
+
+def test_a_twin_is_compared_only_when_verified_and_built_from_the_page():
+    page = [
+        "<!-- verify-example -->", "```rust", "a();", "```", "",
+        "<!-- verify-example -->", "```python", "a()", "```",
+        "<!-- verify-example -->", "```rust", "b();", "```",
+        "<!-- example-skip: a sketch -->", "```python", "b()", "```",
+    ]
+    verified, skipped = twins_in(Path("page.md"), "page.md", page)
+    printed = lambda code, rc=0: subprocess.CompletedProcess([], rc, code, "")  # noqa: E731
+    assert twin_problem(verified, printed("a();\n")) is None
+    stale = twin_problem(verified, printed("a(); // as the page was\n"))
+    assert stale is not None and "was built from another version of page.md:2" in stale
+    missing = twin_problem(verified, printed("", rc=2))
+    assert missing is not None and "was built from another version of page.md:2" in missing
+    skip = twin_problem(skipped, printed("b();\n"))
+    assert skip is not None and "page.md:11 is marked 'example-skip: a sketch'" in skip
 
 
 def test_prints_compare_as_written():

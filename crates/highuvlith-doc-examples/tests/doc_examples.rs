@@ -129,11 +129,27 @@ fn all_rust_blocks() -> Vec<blocks::Block> {
     blocks::doc_files(&root)
         .into_iter()
         .flat_map(|file| {
-            let text = std::fs::read_to_string(&file)
-                .unwrap_or_else(|e| panic!("read {} as UTF-8: {e}", file.display()));
+            let text = blocks::read_page(&file);
             blocks::extract(&blocks::relative(&root, &file), &text, "rust")
         })
         .collect()
+}
+
+#[test]
+fn a_page_that_is_not_utf8_stops_the_reader() {
+    // No page holds such a byte today; this one is written for the test.
+    let page = std::env::temp_dir().join(format!("huv-not-utf8-{}.md", std::process::id()));
+    std::fs::write(&page, b"# a page\n\xff\n").expect("write the page");
+    let read = std::panic::catch_unwind(|| blocks::read_page(&page));
+    std::fs::remove_file(&page).ok();
+    let panic = read.expect_err("a page that is not UTF-8 is refused");
+    let message = panic
+        .downcast_ref::<String>()
+        .expect("the panic names the page");
+    assert!(
+        message.starts_with(&format!("read {} as UTF-8: ", page.display())),
+        "{message}"
+    );
 }
 
 #[test]
