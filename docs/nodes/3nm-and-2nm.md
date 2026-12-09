@@ -100,6 +100,28 @@ is the scale: the IRDS overlay target for this generation is about 2–2.4 nm (3
 assumed representative value.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let cases = [
+    ("EUV 0.33, single exposure, 24 nm", EuvProjectionOptics::nxe_033(), 24.0),
+    ("EUV 0.33, one LELE mask, 48 nm", EuvProjectionOptics::nxe_033(), 48.0),
+    ("High-NA 0.55, single exposure, 24 nm", EuvProjectionOptics::high_na_055(), 24.0),
+];
+for (label, optics, pitch) in &cases {
+    let mask = Mask::line_space(12.0, *pitch)?; // 12 nm lines
+    let grid = GridConfig::new(64, pitch / 16.0)?;
+    let engine = AerialImageEngine::with_settings(&source, optics, grid, Default::default())?;
+    println!("{label:38} contrast {:.2}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

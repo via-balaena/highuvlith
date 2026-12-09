@@ -9,3 +9,5 @@ publish = false
 [dependencies]
 highuvlith-core = { path = "../highuvlith-core" }
 ndarray = "0.16"
+rand = "0.9"
+rand_distr = "0.5"

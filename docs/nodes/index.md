@@ -246,6 +246,30 @@ diffraction orders land $\lambda/(p \mathrm{NA}) = 13.5/(7 \times 0.33) \approx 
 from the zeroth order, far beyond the $1 + \sigma = 1.9$ that any source point can bridge.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let optics = EuvProjectionOptics::nxe_033(); // NA 0.33, unobscured EUV projection pupil
+let cases = [
+    ("7 nm-class metal pitch", 40.0),
+    ("5 nm-class metal pitch", 28.0),
+    ("a literal 7 nm pitch", 7.0),
+];
+for (label, pitch) in cases {
+    let mask = Mask::line_space(pitch / 2.0, pitch)?;
+    let grid = GridConfig::new(128, pitch / 16.0)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    println!("{label:24} pitch {pitch:4.0} nm  contrast {contrast:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

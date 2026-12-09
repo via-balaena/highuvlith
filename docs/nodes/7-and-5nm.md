@@ -92,6 +92,26 @@ contrast drop from 36 to 28 nm pitch is the optical part of the story (the stoch
 comes next). With σ = 0.9 the optical cut-off is $\lambda / (\mathrm{NA} (1+\sigma)) \approx 21.5$ nm.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let optics = EuvProjectionOptics::nxe_033(); // NA 0.33, unobscured
+for pitch in [36.0, 28.0] {
+    let mask = Mask::line_space(pitch / 2.0, pitch)?;
+    let grid = GridConfig::new(128, pitch / 16.0)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+    let k1 = pitch / 2.0 * 0.33 / 13.5;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    println!("{pitch:.0} nm pitch  k1 = {k1:.2}  contrast = {contrast:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -198,6 +218,34 @@ this, per pixel and with Gamma-distributed dose jitter, and turns it into LER/LW
 (`huv.compute_ler_lwr`); the grades are in the ledger below.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+use rand::{rngs::StdRng, SeedableRng};
+use rand_distr::{Distribution, Poisson};
+
+let source = LppSource::sn_13nm5(0.9)?;
+let mask = Mask::contact_hole(20.0, 40.0, 40.0)?; // 20 nm holes on a 40 nm grid
+let optics = EuvProjectionOptics::nxe_033();
+let engine = AerialImageEngine::with_settings(&source, &optics, GridConfig::new(64, 1.25)?, Default::default())?;
+let image = engine.compute(&mask, 0.0).data;
+let per_nm2 = 1e-17 / (1239.84193 / source.wavelength_nm() * 1.602176634e-19); // ≈ 0.68 per mJ/cm²
+let peak = image.iter().cloned().fold(0.0, f64::max);
+let in_holes: f64 = image.iter().filter(|&&i| i > 0.5 * peak).sum(); // pixels inside the 4 holes
+for dose in [30.0, 60.0] {
+    let mean = dose * per_nm2 * in_holes * 1.25 * 1.25 / 4.0; // photons per hole
+    let n: Vec<f64> = Poisson::new(mean)?.sample_iter(StdRng::seed_from_u64(0)).take(20_000).collect();
+    let average = n.iter().sum::<f64>() / n.len() as f64;
+    let sd = (n.iter().map(|c| (c - average).powi(2)).sum::<f64>() / n.len() as f64).sqrt();
+    println!("{dose:.0} mJ/cm²: {mean:.0} photons/hole, 3σ = {:.1} %", 300.0 * sd / average);
+}
+```
+
+<!-- verify-example -->
 ```python
 import numpy as np
 import highuvlith as huv
@@ -211,14 +259,14 @@ hole = img > 0.5 * img.max()                                 # pixels inside the
 for dose in (30.0, 60.0):
     mean = dose * per_nm2 * img[hole].sum() * 1.25**2 / 4    # photons per hole
     n = np.random.default_rng(0).poisson(mean, 20_000)
-    print(f"{dose:.0f} mJ/cm²: {mean:,.0f} photons/hole, 3σ = {300 * n.std() / n.mean():.1f} %")
+    print(f"{dose:.0f} mJ/cm²: {mean:.0f} photons/hole, 3σ = {300 * n.std() / n.mean():.1f} %")
 ```
 
 ???+ success "Output"
 
     ```text
-    30 mJ/cm²: 1,897 photons/hole, 3σ = 6.9 %
-    60 mJ/cm²: 3,794 photons/hole, 3σ = 4.9 %
+    30 mJ/cm²: 1897 photons/hole, 3σ = 6.9 %
+    60 mJ/cm²: 3794 photons/hole, 3σ = 4.9 %
     ```
 
 <figure markdown="span">

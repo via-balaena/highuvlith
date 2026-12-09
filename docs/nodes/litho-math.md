@@ -386,6 +386,39 @@ with this source: production reaches 76–80 nm with dipole or C-quad illuminati
 puts the light at the angles that form a two-beam image.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::optics::{OpticalSystem, ProjectionOptics};
+use highuvlith_core::source::{LithographySource, VuvSource};
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let (arf, euv) = (VuvSource::arf_laser(0.9)?, LppSource::sn_13nm5(0.9)?);
+let (immersion, nxe, high_na) = (
+    ProjectionOptics::immersion_193i(),
+    EuvProjectionOptics::nxe_033(),
+    EuvProjectionOptics::high_na_055(),
+);
+let tools: [(&str, &dyn LithographySource, &dyn OpticalSystem); 3] = [
+    ("193i NA 1.35", &arf, &immersion),
+    ("EUV NA 0.33", &euv, &nxe),
+    ("EUV NA 0.55", &euv, &high_na),
+];
+for (name, source, optics) in tools {
+    let mut row = Vec::new();
+    for pitch in [80.0, 40.0, 28.0, 20.0] {
+        let mask = Mask::line_space(pitch / 2.0, pitch)?;
+        let grid = GridConfig::new(64, pitch / 32.0)?; // 2 periods
+        let engine = AerialImageEngine::with_settings(source, optics, grid, Default::default())?;
+        row.push((engine.image_contrast(&engine.compute(&mask, 0.0)) * 100.0).round() / 100.0);
+    }
+    println!("{name} {row:?}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
