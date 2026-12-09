@@ -1,0 +1,11 @@
+[package]
+name = "highuvlith-doc-examples"
+version = "0.2.0"
+edition = "2021"
+description = "Runs the Rust examples in the documentation: build.rs compiles every block marked verify-example into one program, and tests/doc_examples.rs runs each and checks the output its page records"
+license = "MIT"
+publish = false
+
+[dependencies]
+highuvlith-core = { path = "../highuvlith-core" }
+ndarray = "0.16"

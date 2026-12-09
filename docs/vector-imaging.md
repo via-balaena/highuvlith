@@ -240,9 +240,31 @@ All fields have serde defaults, so a partial table parses.
 
 ## Usage
 
-### Python
+### Rust and Python
 
 Pass the settings to the engine; the image below is evaluated just inside an n = 1.7 + 0.03i resist under azimuthal (TE) illumination through the 193i immersion optics.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::{AerialImageEngine, ImagingModel, ImagingSettings};
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::vector::{FilmInterface, IlluminationPolarization, VectorSettings};
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+
+let source = VuvSource::arf_laser(0.9)?;
+let mask = Mask::line_space(45.0, 90.0)?;
+let vector = VectorSettings {
+    polarization: IlluminationPolarization::Te,
+    film: Some(FilmInterface { n: 1.7, k: 0.03 }),
+    ..Default::default()
+};
+let settings = ImagingSettings { imaging_model: ImagingModel::Vector(vector), ..Default::default() };
+let optics = ProjectionOptics::immersion_193i();
+let engine = AerialImageEngine::with_settings(&source, &optics, mask.commensurate_grid(128, 1.0)?, settings)?;
+let image = engine.compute(&mask, 0.0);
+println!("TE contrast just inside the resist: {:.3}", engine.image_contrast(&image));
+```
 
 <!-- verify-example -->
 ```python
@@ -297,6 +319,20 @@ film = { n = 1.7, k = 0.03 }   # optional: image just inside the resist
 The pupil-level helpers evaluate the vector model directly without building an imaging engine. `highuvlith._native` exposes `vector_pupil_field` and `vector_pupil_map` (complex arrays `(states, 3)` and `(states, 3, n, n)`), `radiometric_factor` and `fresnel_coefficients`; `highuvlith.api` adds `pupil_polarization_map(...)`, which returns the field plus `intensity` and `longitudinal_fraction` maps, and `vector_two_beam_contrast(...)`:
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::optics::vector::{self, FilmInterface, IlluminationPolarization, VectorSettings};
+
+let x_polarized = VectorSettings { polarization: IlluminationPolarization::X, ..Default::default() };
+let map = vector::pupil_polarization_map(&x_polarized, 0.9, 65, 0.0, 0.0)?; // E_x, E_y, E_z over the pupil
+let edge = map.longitudinal_fraction().iter().cloned().fold(0.0, f64::max);
+println!("longitudinal share at the pupil edge: {edge:.2}"); // sin²θ
+let tm = vector::two_beam_contrast(&x_polarized, 0.8)?;
+println!("TM two-beam contrast at NA 0.8: {tm:.2}"); // |cos 2θ|
+let in_film = VectorSettings { film: Some(FilmInterface { n: 1.7, k: 0.0 }), ..x_polarized };
+println!("the same pair at NA 0.9 inside n = 1.7: {:.4}", vector::two_beam_contrast(&in_film, 0.9)?);
+```
+
+<!-- verify-example -->
 ```python
 from highuvlith.api import pupil_polarization_map, vector_two_beam_contrast
 
@@ -317,6 +353,7 @@ print(f"the same pair at NA 0.9 inside n = 1.7: {vector_two_beam_contrast(0.9, '
 <details markdown="1">
 <summary>Rust — selecting the vector model in the aerial engine (contract C1)</summary>
 
+<!-- example-skip: a fragment: the source, optics, grid and mask come from elsewhere -->
 ```rust
 use highuvlith_core::aerial::{AerialImageEngine, ImagingModel, ImagingSettings};
 use highuvlith_core::optics::vector::{FilmInterface, IlluminationPolarization, VectorSettings};
@@ -335,6 +372,7 @@ let image = engine.compute(&mask, 0.0);          // relative to the clear field 
 
 For water immersion, put the medium on the optics and leave `image_index` at its default:
 
+<!-- example-skip: a fragment: one line that changes the block above -->
 ```rust
 let optics = ProjectionOptics::immersion_193i(); // NA 1.35, n = 1.437
 // VectorSettings::default() now inherits image_index = 1.437 in with_settings.

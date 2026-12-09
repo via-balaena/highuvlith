@@ -78,6 +78,7 @@ The minimum viable model file for a hypothetical `example` family, showing which
 <details markdown="1">
 <summary>The skeleton — `source_models/example.rs`, 105 lines</summary>
 
+<!-- example-skip: the skeleton of a new source module, not a program -->
 ```rust
 // crates/highuvlith-core/src/source_models/example.rs
 //! Example source (hypothetical): one-paragraph physics summary.

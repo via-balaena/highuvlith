@@ -114,6 +114,15 @@ Every snippet below was run against this repository in CI; the printed numbers a
 ### 1. A first aerial image
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+let result = LineSpace::new(65.0, 180.0).simulate()?;
+let nils = result.nils.ok_or("no line prints")?;
+println!("Contrast: {:.3}, NILS: {nils:.2}", result.contrast);
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -133,6 +142,19 @@ Contrast: 0.455, NILS: 0.65
 *The numbers above, drawn: 65 nm lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, σ 0.7 — the same run as [`examples/sim.toml`](examples/sim.toml) and the GUI's `--preset f2 --cd 65 --pitch 180` (Hopkins imaging ✅; thin mask, no resist).*
 
 ### 1b. Partial coherence
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+// 65 nm lines on a 180 nm pitch, F2 laser (157.63 nm), NA 0.75. The pitch is
+// below lambda/NA = 210 nm, so only off-axis (partially coherent) light resolves it.
+for sigma in [0.1, 0.7] {
+    let r = LineSpace { sigma, ..LineSpace::new(65.0, 180.0) }.simulate()?;
+    let nils = r.nils.map_or("n/a".to_string(), |n| format!("{n:.2}"));
+    println!("sigma {sigma}: contrast {:.3}, NILS {nils}", r.contrast);
+}
+```
 
 <!-- verify-example -->
 ```python
@@ -162,6 +184,27 @@ them back in. The same case matches an independent Abbe reference (0.456).
 
 <details>
 <summary>2. Immersion: a pitch dry optics cannot print</summary>
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+
+// 45 nm lines on a 90 nm pitch with an ArF laser (193.4 nm): below the dry
+// NA 0.93 limit lambda/((1 + sigma) NA) = 109 nm, resolved by water immersion.
+let source = VuvSource::arf_laser(0.9)?;
+let mask = Mask::line_space(45.0, 90.0)?;
+let grid = mask.commensurate_grid(256, 1.0)?; // field = whole number of pitches
+for optics in [ProjectionOptics::new(0.93)?, ProjectionOptics::immersion_193i()] {
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    let images = engine.compute_through_focus(&mask, &[0.0, 50.0, 100.0]);
+    let contrast: Vec<f64> =
+        images.iter().map(|image| (engine.image_contrast(image) * 1e3).round() / 1e3).collect();
+    println!("NA {:.2}: contrast at 0/50/100 nm defocus {contrast:?}", optics.na);
+}
+```
 
 <!-- verify-example -->
 ```python
@@ -198,6 +241,26 @@ NA 1.35: contrast at 0/50/100 nm defocus [0.201, 0.177, 0.118]
 <summary>3. EUV at NA 0.33 and 0.55</summary>
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::optics::OpticalSystem;
+use highuvlith_core::source_models::lpp::LppSource;
+
+// 9 nm lines on an 18 nm pitch at 13.5 nm (Sn laser-produced plasma): below the
+// NA 0.33 limit, resolved at NA 0.55 (isotropic High-NA model, no anamorphic mask side).
+let source = LppSource::sn_13nm5(0.9)?;
+let mask = Mask::line_space(9.0, 18.0)?;
+let grid = mask.commensurate_grid(128, 0.5)?;
+for optics in [EuvProjectionOptics::nxe_033(), EuvProjectionOptics::high_na_055()] {
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    println!("euv_projection NA {}: contrast {contrast:.3}", optics.na());
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -227,6 +290,38 @@ euv_projection NA 0.55: contrast 0.442
 
 <details>
 <summary>4. Polarization at high NA</summary>
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::{AerialImageEngine, ImagingModel, ImagingSettings};
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::vector::{self, IlluminationPolarization as P, VectorSettings};
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+
+let round3 = |x: f64| (x * 1e3).round() / 1e3;
+// Two-beam interference at NA 0.9: TE (y-polarized) keeps full contrast,
+// TM (x-polarized) falls to |1 - 2 NA^2|, unpolarized light to 1 - NA^2.
+for (name, polarization) in [("y", P::Y), ("x", P::X), ("unpolarized", P::Unpolarized)] {
+    let settings = VectorSettings { polarization, ..Default::default() };
+    println!("{name} {:?}", round3(vector::two_beam_contrast(&settings, 0.9)?));
+}
+// The same physics in the imaging engine: vertical 64/128 nm lines at NA 0.9.
+let source = VuvSource::f2_laser(0.9)?;
+let optics = ProjectionOptics::new(0.9)?;
+let mask = Mask::line_space(64.0, 128.0)?;
+let grid = mask.commensurate_grid(64, 2.0)?;
+let contrast = |imaging_model| -> Result<f64, Box<dyn std::error::Error>> {
+    let settings = ImagingSettings { imaging_model, ..Default::default() };
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), settings)?;
+    Ok(round3(engine.image_contrast(&engine.compute(&mask, 0.0))))
+};
+println!("scalar {:?}", contrast(ImagingModel::Scalar)?);
+for (name, polarization) in [("y", P::Y), ("x", P::X)] {
+    let vector = VectorSettings { polarization, ..Default::default() };
+    println!("{name} {:?}", contrast(ImagingModel::Vector(vector))?);
+}
+```
 
 <!-- verify-example -->
 ```python

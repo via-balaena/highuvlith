@@ -66,16 +66,25 @@ print(huv.__version__)
     0.2.0
     ```
 
-## First images in Python
+## First images
 
-Three examples build up from the one-liner to explicit objects; each prints a number that
-CI checks against the recorded output.
+Four examples build up from the one-liner to explicit objects, each in Rust and then in
+Python; each prints a number that CI checks against the recorded output.
 
 ### 1. Your first image
 
 The one-liner simulates a line/space pattern with the default 157 nm F₂ source and
 returns image metrics — contrast 0.455 and NILS 0.65 for 65 nm lines on a 180 nm pitch,
 the figure at the top of this page:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+let result = LineSpace::new(65.0, 180.0).simulate()?;
+let nils = result.nils.ok_or("no line prints")?;
+println!("Contrast: {:.3}, NILS: {nils:.2}", result.contrast);
+```
 
 <!-- verify-example -->
 ```python
@@ -109,6 +118,24 @@ the field a whole number of periods yourself (here 128 × 1.875 nm = 240 nm = tw
 nearest pixel that makes the field commensurate for you.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::{AerialImageEngine, ImagingSettings};
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.85)?;
+let mask = Mask::line_space(45.0, 120.0)?;
+let grid = GridConfig::new(128, 1.875)?; // 240 nm field = 2 periods (FFTs make it periodic)
+
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, ImagingSettings::default())?;
+let aerial = engine.compute(&mask, 0.0);
+println!("Contrast: {:.4}", engine.image_contrast(&aerial));
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -135,6 +162,22 @@ At 13.5 nm no lens material transmits, so an EUV source is imaged through a two-
 `commensurate_grid` helper keeps the field at whole periods:
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
+use highuvlith_core::source_models::lpp::LppSource;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let optics = SchwarzschildObjective::new(0.33)?;
+let mask = Mask::line_space(22.0, 44.0)?;
+let grid = mask.commensurate_grid(128, 1.0)?; // field = whole periods
+
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+println!("Contrast: {:.4}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -159,6 +202,32 @@ Once the engine is built, `compute_through_focus` evaluates the same image at se
 planes without redoing the decomposition. Conventional σ 0.7 illumination loses almost all of
 its contrast by ±500 nm of defocus, while an x-dipole matched to the pitch (σ_c = λ/(2·pitch·NA)
 ≈ 0.58) keeps most of it — the numbers the animation below prints at those three planes:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::{IlluminationShape, VuvSource};
+use highuvlith_core::types::GridConfig;
+
+let optics = ProjectionOptics { flare_fraction: 0.0, ..ProjectionOptics::new(0.75)? };
+let mask = Mask::line_space(90.0, 180.0)?;
+let grid = GridConfig::new(128, 360.0 / 128.0)?; // two periods, commensurate
+let sigma_c = 157.63 / (2.0 * 180.0 * 0.75); // λ / (2 · pitch · NA) ≈ 0.58
+let dipole = IlluminationShape::Dipole { sigma_center: sigma_c, sigma_radius: 0.1, orientation_deg: 0.0 };
+let sources = [
+    ("conventional σ 0.7", VuvSource::f2_laser(0.7)?),
+    ("x-dipole", VuvSource { illumination: dipole, ..VuvSource::f2_laser(0.7)? }),
+];
+for (name, source) in &sources {
+    let engine = AerialImageEngine::with_settings(source, &optics, grid.clone(), Default::default())?;
+    let planes = engine.compute_through_focus(&mask, &[-500.0, 0.0, 500.0]);
+    let contrasts: Vec<String> =
+        planes.iter().map(|p| format!("{:.2}", engine.image_contrast(p))).collect();
+    println!("{name} {}", contrasts.join(" "));
+}
+```
 
 <!-- verify-example -->
 ```python

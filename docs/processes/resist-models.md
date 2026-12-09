@@ -362,6 +362,7 @@ focus_nm = 0.0
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: a fragment: the aerial image and pixel come from elsewhere -->
 ```rust
 use highuvlith_core::resist::{car_peb_2d, develop, expose, CarParams, ResistParams};
 

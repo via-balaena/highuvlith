@@ -117,7 +117,16 @@ One case threads this whole section: **65 nm lines on a 180 nm pitch, F₂ 157.6
 
 <div class="huv-rosetta" markdown>
 
-**Python**
+**Rust and Python**
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+let result = LineSpace::new(65.0, 180.0).simulate()?;
+let (nils, cd) = (result.nils.ok_or("no line prints")?, result.cd_nm.ok_or("no line prints")?);
+println!("Contrast: {:.3}, NILS: {nils:.2}, CD: {cd:.1} nm", result.contrast);
+```
 
 <!-- verify-example -->
 ```python

@@ -82,6 +82,22 @@ illumination, the smallest pitch that images is λ/(NA(1 + σ)) = 75.4 nm — th
 toy's k₁ floor of 1/(2(1 + σ)) = 0.263 encodes — and 2R at k₁ = 0.27 sits just above it:
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::simulate::{LineSpace, WATER_INDEX_193};
+
+for pitch_nm in [70.0, 78.0, 100.0] {
+    let run = LineSpace {
+        wavelength_nm: 193.368,
+        na: 1.35,
+        sigma: 0.9,
+        immersion_index: Some(WATER_INDEX_193),
+        ..LineSpace::new(pitch_nm / 2.0, pitch_nm)
+    };
+    println!("pitch {pitch_nm:5.1} nm: contrast {:.3}", run.simulate()?.contrast);
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -282,6 +298,18 @@ The same kind of calculation in the engine, with a 2-D source and Hopkins TCC/SO
 imaging, for the toy's opening state: 94 nm lines at 187 nm pitch (k₁ = 0.45), a 193 nm
 source, NA 0.93 and σ = 0.7. The numbers differ somewhat from the toy's, because the
 engine's source is a filled disc and it adds 2 % flare.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+for focus_nm in [0.0, 100.0, 200.0] {
+    let run = LineSpace { wavelength_nm: 193.0, na: 0.93, sigma: 0.7, focus_nm, ..LineSpace::new(94.0, 187.0) };
+    let r = run.simulate()?;
+    let nils = r.nils.map_or("n/a".to_string(), |n| format!("{n:.2}")); // None: no line prints
+    println!("focus {focus_nm:5.0} nm: contrast {:.3}, NILS {nils}", r.contrast);
+}
+```
 
 <!-- verify-example -->
 ```python

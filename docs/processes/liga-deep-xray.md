@@ -254,6 +254,7 @@ highuvlith deep --config examples/liga.toml --output /tmp/liga.json
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: an API sketch, not yet run -->
 ```rust
 use highuvlith_core::deep_xray::*;
 use highuvlith_core::source_models::synchrotron::SynchrotronSource;
