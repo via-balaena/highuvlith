@@ -13,6 +13,11 @@
 //! are read at a constant 0.3 intensity threshold on the row through the field's centre, with
 //! no resist model; the process window's resist is a constant threshold
 //! ([`ProcessWindow::STATUS`], [`ProcessWindow::NOTES`]).
+//!
+//! # What it leaves out of the Python package's `simulate_line_space`
+//!
+//! `with_resist` (the resist profile, and the `dose_mj_cm2` only it read), the `source=`
+//! override, and the result's `config`, `status` and `notes`.
 
 use crate::aerial::{AerialImageEngine, ImagingModel, ImagingSettings};
 use crate::error::{LithographyError, Result};
@@ -45,7 +50,8 @@ pub struct LineSpace {
     pub na: f64,
     /// Partial coherence of a conventional (disk) fill. Default 0.7.
     pub sigma: f64,
-    /// A pupil fill that replaces the disk of `sigma`. Default none.
+    /// A pupil fill that replaces the disk of `sigma`, refused as the Python package refused it
+    /// ([`IlluminationShape::validate`]). Default none.
     pub illumination: Option<IlluminationShape>,
     /// Defocus (nm), in the immersion medium if there is one. Default 0.
     pub focus_nm: f64,
@@ -135,6 +141,7 @@ impl LineSpace {
         let optics = self.optics()?;
         let mut source = VuvSource::new(self.wavelength_nm, self.sigma, 1.1, 5)?;
         if let Some(fill) = &self.illumination {
+            fill.validate()?;
             source.illumination = fill.clone();
         }
         let mask = Mask::line_space(self.cd_nm, self.pitch_nm)?;
@@ -176,7 +183,18 @@ impl LineSpace {
     /// ([`ProcessWindow::compute_threshold_model`]): one image per focus plane, made as
     /// [`Self::simulate`] makes its image, and the line's CD at every dose, in spec within
     /// `scan.cd_tolerance_pct` % of `cd_nm`.
+    ///
+    /// The images are on this grating's grid, 256 pixels of 1 nm by default, where the Python
+    /// package's `process_window` took 128 of 2 nm. The focus planes are the scan's, so a
+    /// `focus_nm` other than 0 is refused.
     pub fn process_window(&self, scan: &FocusExposure) -> Result<ProcessWindow> {
+        if self.focus_nm != 0.0 {
+            return Err(invalid(
+                "focus_nm",
+                self.focus_nm,
+                "must be 0 for a process window: its focus planes are the scan's",
+            ));
+        }
         let (engine, mask) = self.engine()?;
         let dose_to_clear = match scan.dose_to_clear_mj_cm2 {
             Some(dose) => dose,

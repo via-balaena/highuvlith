@@ -3,7 +3,7 @@
 //! `SchwarzschildObjective::new`, `AerialImageEngine::image_contrast`,
 //! `LithographySource::derived_quantity`).
 //!
-//! Most are ported from the Python package's tests of `simulate_line_space` and
+//! Some are ported from the Python package's tests of `simulate_line_space` and
 //! `process_window` (tests/python/test_api.py, test_api_highlevel.py): a ported test names the
 //! one it replaces in its first comment.
 
@@ -23,6 +23,20 @@ use highuvlith_core::source_models::lpp::LppSource;
 fn refused<T: std::fmt::Debug>(result: Result<T, LithographyError>) -> &'static str {
     match result {
         Err(LithographyError::InvalidParameter { name, .. }) => name,
+        other => panic!("expected an InvalidParameter refusal, got {other:?}"),
+    }
+}
+
+/// A refusal whole: the parameter it names, the value and the reason.
+fn refusal<T: std::fmt::Debug>(
+    result: Result<T, LithographyError>,
+) -> (&'static str, f64, &'static str) {
+    match result {
+        Err(LithographyError::InvalidParameter {
+            name,
+            value,
+            reason,
+        }) => (name, value, reason),
         other => panic!("expected an InvalidParameter refusal, got {other:?}"),
     }
 }
@@ -214,6 +228,138 @@ fn refuses_what_simulate_line_space_refused() {
     }
     .simulate()
     .is_ok());
+}
+
+#[test]
+fn refuses_the_fills_the_package_refused() {
+    // New: the Python package's `with_illumination` refused these fills, and no pytest test
+    // gave it one. Each is refused here by parameter, value and reason.
+    use IlluminationShape::*;
+    let run = small(65.0, 180.0);
+    let fill = |shape| {
+        refusal(
+            LineSpace {
+                illumination: Some(shape),
+                ..run.clone()
+            }
+            .simulate(),
+        )
+    };
+    let annular = |sigma_inner, sigma_outer| Annular {
+        sigma_inner,
+        sigma_outer,
+    };
+    let below = "must be below sigma_outer";
+    assert_eq!(fill(annular(0.9, 0.5)), ("sigma_inner", 0.9, below));
+    assert_eq!(fill(annular(0.5, 0.5)), ("sigma_inner", 0.5, below));
+    let unit = "must be in [0, 1]";
+    let open_unit = "must be in (0, 1]";
+    assert_eq!(fill(annular(-0.1, 0.5)), ("sigma_inner", -0.1, unit));
+    assert_eq!(fill(annular(0.5, 1.2)), ("sigma_outer", 1.2, open_unit));
+    assert_eq!(fill(annular(0.0, 0.0)), ("sigma_outer", 0.0, open_unit));
+    let dipole = |sigma_center, sigma_radius, orientation_deg| Dipole {
+        sigma_center,
+        sigma_radius,
+        orientation_deg,
+    };
+    let quadrupole = |sigma_center, sigma_radius, opening_angle_deg| Quadrupole {
+        sigma_center,
+        sigma_radius,
+        opening_angle_deg,
+    };
+    let sum = "sigma_center + sigma_radius";
+    assert_eq!(fill(dipole(0.8, 0.5, 0.0)), (sum, 0.8 + 0.5, open_unit));
+    assert_eq!(
+        fill(quadrupole(0.6, 0.5, 45.0)),
+        (sum, 0.6 + 0.5, open_unit)
+    );
+    assert_eq!(fill(dipole(1.1, 0.1, 0.0)), ("sigma_center", 1.1, unit));
+    assert_eq!(
+        fill(quadrupole(-0.2, 0.1, 45.0)),
+        ("sigma_center", -0.2, unit)
+    );
+    assert_eq!(
+        fill(quadrupole(0.5, 0.0, 45.0)),
+        ("sigma_radius", 0.0, open_unit)
+    );
+    assert_eq!(
+        fill(dipole(0.5, 1.5, 0.0)),
+        ("sigma_radius", 1.5, open_unit)
+    );
+    let (name, angle, reason) = fill(dipole(0.5, 0.2, f64::NAN));
+    assert!(name == "orientation_deg" && angle.is_nan() && reason == "must be finite");
+    let quad_inf = fill(quadrupole(0.5, 0.2, f64::INFINITY));
+    assert_eq!(
+        quad_inf,
+        ("opening_angle_deg", f64::INFINITY, "must be finite")
+    );
+    let disk = refusal(highuvlith_core::source::validate_sigma(64.0));
+    assert_eq!(fill(Conventional { sigma: 64.0 }), disk);
+    let positive = "must be positive and finite";
+    assert_eq!(
+        fill(CoherentGaussian { sigma: 0.0 }),
+        ("sigma", 0.0, positive)
+    );
+    let infinite = fill(CoherentGaussian {
+        sigma: f64::INFINITY,
+    });
+    assert_eq!(infinite, ("sigma", f64::INFINITY, positive));
+    // The edges the package took are taken.
+    for shape in [
+        annular(0.0, 1.0),
+        dipole(0.5, 0.5, 90.0),
+        quadrupole(0.0, 1.0, 45.0),
+        Conventional { sigma: 1.5 },
+        CoherentGaussian { sigma: 0.3 },
+    ] {
+        let taken = LineSpace {
+            illumination: Some(shape.clone()),
+            ..run.clone()
+        };
+        assert!(
+            taken.simulate().is_ok(),
+            "{shape:?}: {:?}",
+            taken.simulate().err()
+        );
+    }
+    // The process window builds the same engine, so it refuses the same fills.
+    let scan = FocusExposure {
+        doses_mj_cm2: vec![28.0, 30.0, 32.0],
+        focuses_nm: vec![-50.0, 0.0, 50.0],
+        ..Default::default()
+    };
+    let overfilled = LineSpace {
+        illumination: Some(dipole(0.8, 0.5, 0.0)),
+        ..run.clone()
+    };
+    assert_eq!(
+        refusal(overfilled.process_window(&scan)),
+        (sum, 0.8 + 0.5, open_unit)
+    );
+}
+
+#[test]
+fn the_process_window_takes_its_focus_from_the_scan() {
+    // New: the scan's focus planes are absolute, so the grating's own focus is refused
+    // rather than ignored. The package's process_window took no focus.
+    let run = small(90.0, 180.0);
+    let scan = FocusExposure {
+        doses_mj_cm2: vec![28.0, 30.0, 32.0],
+        focuses_nm: vec![-50.0, 0.0, 50.0],
+        ..Default::default()
+    };
+    let reason = "must be 0 for a process window: its focus planes are the scan's";
+    for focus in [150.0, -150.0] {
+        let shifted = LineSpace {
+            focus_nm: focus,
+            ..run.clone()
+        };
+        assert_eq!(
+            refusal(shifted.process_window(&scan)),
+            ("focus_nm", focus, reason)
+        );
+    }
+    assert!(run.process_window(&scan).is_ok());
 }
 
 #[test]

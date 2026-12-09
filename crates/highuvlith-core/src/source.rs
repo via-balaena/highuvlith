@@ -192,6 +192,99 @@ pub enum IlluminationShape {
     CoherentGaussian { sigma: f64 },
 }
 
+impl IlluminationShape {
+    /// Refuses a fill the Python package's `SourceConfig.with_illumination` refused
+    /// (`parse_illumination` in `crates/highuvlith-py/src/py_config.rs`): a disk's σ outside
+    /// (0, 64) ([`validate_sigma`]); an annulus with σ_inner outside [0, 1], σ_outer outside
+    /// (0, 1], or σ_inner not below σ_outer; a dipole or quadrupole with σ_center outside
+    /// [0, 1], σ_radius outside (0, 1], their sum above 1, or an angle that is not finite. The
+    /// package took no Gaussian fill; its σ must be positive and finite.
+    pub fn validate(&self) -> crate::error::Result<()> {
+        use crate::error::LithographyError::InvalidParameter;
+        let within = |name, value: f64, zero_allowed: bool, reason| {
+            let above = if zero_allowed {
+                value >= 0.0
+            } else {
+                value > 0.0
+            };
+            if above && value <= 1.0 {
+                Ok(())
+            } else {
+                Err(InvalidParameter {
+                    name,
+                    value,
+                    reason,
+                })
+            }
+        };
+        let finite = |name, value: f64| {
+            if value.is_finite() {
+                Ok(())
+            } else {
+                Err(InvalidParameter {
+                    name,
+                    value,
+                    reason: "must be finite",
+                })
+            }
+        };
+        match *self {
+            Self::Conventional { sigma } => validate_sigma(sigma),
+            Self::Annular {
+                sigma_inner,
+                sigma_outer,
+            } => {
+                within("sigma_inner", sigma_inner, true, "must be in [0, 1]")?;
+                within("sigma_outer", sigma_outer, false, "must be in (0, 1]")?;
+                if sigma_inner >= sigma_outer {
+                    return Err(InvalidParameter {
+                        name: "sigma_inner",
+                        value: sigma_inner,
+                        reason: "must be below sigma_outer",
+                    });
+                }
+                Ok(())
+            }
+            Self::Dipole {
+                sigma_center,
+                sigma_radius,
+                orientation_deg: angle,
+            }
+            | Self::Quadrupole {
+                sigma_center,
+                sigma_radius,
+                opening_angle_deg: angle,
+            } => {
+                within("sigma_center", sigma_center, true, "must be in [0, 1]")?;
+                within("sigma_radius", sigma_radius, false, "must be in (0, 1]")?;
+                let sum = sigma_center + sigma_radius;
+                within(
+                    "sigma_center + sigma_radius",
+                    sum,
+                    false,
+                    "must be in (0, 1]",
+                )?;
+                let name = match self {
+                    Self::Dipole { .. } => "orientation_deg",
+                    _ => "opening_angle_deg",
+                };
+                finite(name, angle)
+            }
+            Self::CoherentGaussian { sigma } => {
+                if sigma > 0.0 && sigma.is_finite() {
+                    Ok(())
+                } else {
+                    Err(InvalidParameter {
+                        name: "sigma",
+                        value: sigma,
+                        reason: "must be positive and finite",
+                    })
+                }
+            }
+        }
+    }
+}
+
 /// Map a transverse coherence fraction to an effective Gaussian pupil sigma.
 ///
 /// Gaussian-Schell mode-count heuristic: a beam with coherence fraction
