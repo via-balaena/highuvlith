@@ -197,8 +197,8 @@ impl IlluminationShape {
     /// (`parse_illumination` in `crates/highuvlith-py/src/py_config.rs`): a disk's σ outside
     /// (0, 64) ([`validate_sigma`]); an annulus with σ_inner outside [0, 1], σ_outer outside
     /// (0, 1], or σ_inner not below σ_outer; a dipole or quadrupole with σ_center outside
-    /// [0, 1], σ_radius outside (0, 1], their sum above 1, or an angle that is not finite. The
-    /// package took no Gaussian fill; its σ must be positive and finite.
+    /// [0, 1], σ_radius outside (0, 1], their sum above 1, or an angle that is not finite; a
+    /// coherent Gaussian fill with σ outside (0, 1].
     pub fn validate(&self) -> crate::error::Result<()> {
         use crate::error::LithographyError::InvalidParameter;
         let within = |name, value: f64, zero_allowed: bool, reason| {
@@ -270,17 +270,7 @@ impl IlluminationShape {
                 };
                 finite(name, angle)
             }
-            Self::CoherentGaussian { sigma } => {
-                if sigma > 0.0 && sigma.is_finite() {
-                    Ok(())
-                } else {
-                    Err(InvalidParameter {
-                        name: "sigma",
-                        value: sigma,
-                        reason: "must be positive and finite",
-                    })
-                }
-            }
+            Self::CoherentGaussian { sigma } => within("sigma", sigma, false, "must be in (0, 1]"),
         }
     }
 }

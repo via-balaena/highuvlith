@@ -295,15 +295,18 @@ fn refuses_the_fills_the_package_refused() {
     );
     let disk = refusal(highuvlith_core::source::validate_sigma(64.0));
     assert_eq!(fill(Conventional { sigma: 64.0 }), disk);
-    let positive = "must be positive and finite";
     assert_eq!(
         fill(CoherentGaussian { sigma: 0.0 }),
-        ("sigma", 0.0, positive)
+        ("sigma", 0.0, open_unit)
+    );
+    assert_eq!(
+        fill(CoherentGaussian { sigma: 1.2 }),
+        ("sigma", 1.2, open_unit)
     );
     let infinite = fill(CoherentGaussian {
         sigma: f64::INFINITY,
     });
-    assert_eq!(infinite, ("sigma", f64::INFINITY, positive));
+    assert_eq!(infinite, ("sigma", f64::INFINITY, open_unit));
     // The edges the package took are taken.
     for shape in [
         annular(0.0, 1.0),
@@ -311,6 +314,7 @@ fn refuses_the_fills_the_package_refused() {
         quadrupole(0.0, 1.0, 45.0),
         Conventional { sigma: 1.5 },
         CoherentGaussian { sigma: 0.3 },
+        CoherentGaussian { sigma: 1.0 },
     ] {
         let taken = LineSpace {
             illumination: Some(shape.clone()),
