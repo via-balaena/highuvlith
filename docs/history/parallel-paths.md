@@ -287,6 +287,23 @@ Two beams at a 30° half-angle in air give a fringe period of λ/(2 sin θ) = 19
 light, whatever the resist index.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::interference::{self, ExposureKinetics, InterferenceSetup};
+use highuvlith_core::types::Grid3D;
+
+let (wavelength, half_angle): (f64, f64) = (193.0, 30.0);
+let setup = InterferenceSetup::two_beam(wavelength, 1.7, half_angle)?;
+let mut intensity = Grid3D::new(128, 4, 8, (0.0, 772.0), (0.0, 100.0), (0.0, 100.0))?;
+setup.intensity(&mut intensity);
+let result = interference::expose(&intensity, 1.0, 0.02, ExposureKinetics::OnePhoton); // dose scale 1, Dill C 0.02
+let period = wavelength / (2.0 * half_angle.to_radians().sin());
+let pac: Vec<f64> = (0..128).map(|j| result.data[[0, 0, j]]).collect(); // top slice, one row across the grating
+let lowest = pac.iter().fold(f64::INFINITY, |a, &m| a.min(m));
+let highest = pac.iter().fold(f64::NEG_INFINITY, |a, &m| a.max(m));
+println!("fringe period {period:.0} nm; PAC ranges from {lowest:.2} to {highest:.2}");
+```
+
+<!-- verify-example -->
 ```python
 import math
 import highuvlith as huv

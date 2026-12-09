@@ -48,7 +48,7 @@ description: "Multi-beam interference and two-photon voxel writing in highuvlith
 | 3D development (fast marching) | ✅ Implemented | static rate field | [Volumetric exposure](volumetric-exposure.md#development-tier-2-fast-marching) |
 | Two-grating EUV interference lithography | 🔶 Simplified | ideal TE beams from thin-mask ±m orders | [Talbot](talbot.md#two-grating-euv-interference) |
 
-**Same thing elsewhere:** Python `huv.simulate_interference(...)` · CLI `deep --config examples/interference.toml` · TOML `[deep] preset = "four_beam_umbrella"` · GUI volume viewer · physics → [volumetric exposure](volumetric-exposure.md)
+**Same thing elsewhere:** Rust `InterferenceSetup::four_beam_umbrella(…)` · Python `huv.simulate_interference(...)` · CLI `deep --config examples/interference.toml` · TOML `[deep] preset = "four_beam_umbrella"` · GUI volume viewer · physics → [volumetric exposure](volumetric-exposure.md)
 
 </div>
 
@@ -156,9 +156,32 @@ The resulting PAC `Grid3D` feeds the volumetric tiers: an optional bake (`apply_
 
 ## Usage
 
-### Python
+### Rust and Python
 
-The three presets through `highuvlith.simulate_interference`; the returned `VolumetricResult` feeds the bake and development functions of [volumetric-exposure.md](./volumetric-exposure.md#usage). The example prints the written fraction of the umbrella lattice and the earliest fast-marching arrival:
+In Rust the three presets are `InterferenceSetup::two_beam`, `three_beam_hex` and `four_beam_umbrella`: `intensity` fills a grid, and `interference::expose` turns it into PAC. In Python, `highuvlith.simulate_interference` does both. The returned volume feeds the bake and development functions of [volumetric-exposure.md](./volumetric-exposure.md#usage). The examples print the written fraction of the umbrella lattice and the earliest fast-marching arrival:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::interference::{self, ExposureKinetics, InterferenceSetup};
+use highuvlith_core::resist::{DevelopmentModel, DiffusionBoundary, ResistParams};
+use highuvlith_core::types::Grid3D;
+use highuvlith_core::volumetric::{self, DevelopmentOptions, VolumetricLatentImage};
+
+let setup = InterferenceSetup::four_beam_umbrella(355.0, 1.67, 40.0)?;
+let mut intensity = Grid3D::new(64, 64, 32, (0.0, 2000.0), (0.0, 2000.0), (0.0, 2000.0))?;
+setup.intensity(&mut intensity);
+let pac = interference::expose(&intensity, 1.0, 0.5, ExposureKinetics::OnePhoton);
+let fill = interference::iso_surface_fill_fraction(&pac, 0.5); // written fraction at threshold 0.5
+let resist = ResistParams {
+    development: DevelopmentModel::Threshold { threshold: 0.5 },
+    ..ResistParams::vuv_fluoropolymer()
+};
+let options = DevelopmentOptions { surface_inhibition: None, lateral_boundary: DiffusionBoundary::Reflecting };
+let latent = VolumetricLatentImage { pac };
+let times = volumetric::develop_fast_marching_with(&latent, &resist, 2000.0 / 64.0, 2000.0 / 32.0, &options)?;
+let earliest = times.data.iter().fold(f64::INFINITY, |a, &t| a.min(t));
+println!("written fraction {fill:.3} at m < 0.5; earliest developer arrival {earliest:.3} s");
+```
 
 <!-- verify-example -->
 ```python

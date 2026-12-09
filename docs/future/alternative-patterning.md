@@ -503,6 +503,23 @@ photoactive-compound (PAC) volume. The printed period is read back from an FFT o
 slice.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::interference::{self, ExposureKinetics, InterferenceSetup};
+use highuvlith_core::talbot::dominant_period_nm;
+use highuvlith_core::types::Grid3D;
+
+let lam: f64 = 13.5; // EUV wavelength (nm)
+let theta = (lam / 100.0).asin().to_degrees(); // half-angle giving a 50 nm period
+let setup = InterferenceSetup::two_beam(lam, 1.0, theta)?;
+let mut intensity = Grid3D::new(128, 4, 4, (0.0, 400.0), (0.0, 20.0), (0.0, 20.0))?;
+setup.intensity(&mut intensity);
+let pac = interference::expose(&intensity, 50.0, 0.02, ExposureKinetics::OnePhoton); // Dill C 0.02
+let row: Vec<f64> = (0..128).map(|j| pac.data[[0, 0, j]]).collect(); // PAC along x in the top slice (nz, ny, nx)
+let period = dominant_period_nm(&row, 400.0 / 128.0).ok_or("a flat row")?;
+println!("printed period {period:.1} nm; lambda/(2 sin theta) = {:.1} nm", lam / (2.0 * theta.to_radians().sin()));
+```
+
+<!-- verify-example -->
 ```python
 import math
 import numpy as np
@@ -570,6 +587,30 @@ The fringe period is $p/(2m)$ at any wavelength; only the diffraction angle and 
 beam efficiency change. A π-phase grating puts about four times more light into the
 first orders than an amplitude grating. A 50 % open amplitude grating has no second
 order at all, hence the 25 % open grating for $m = 2$.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::talbot::{Grating, TwoGratingInterference};
+
+// Two 100 nm gratings, half open; a phase grating shifts by pi
+let grating = |name: &str, open: f64, orders: usize| match name {
+    "phase" => Grating::binary_phase(100.0, open, std::f64::consts::PI, orders),
+    _ => Grating::binary_amplitude(100.0, open, orders),
+};
+for lam in [13.5, 6.7] {
+    for name in ["amplitude", "phase"] {
+        let il = TwoGratingInterference::new(&grating(name, 0.5, 1)?, lam, 1)?;
+        println!(
+            "{lam:4.1} nm {name:9}: period {:.1} nm at {:.2} deg, efficiency per beam {:.3}",
+            il.fringe_period_nm(),
+            il.diffraction_angle_deg(),
+            il.beam_intensity_1
+        );
+    }
+}
+let il = TwoGratingInterference::new(&grating("amplitude", 0.25, 2)?, 13.5, 2)?;
+println!("order 2 (25 % open): period {:.1} nm, efficiency per beam {:.3}", il.fringe_period_nm(), il.beam_intensity_1);
+```
 
 <!-- verify-example -->
 ```python

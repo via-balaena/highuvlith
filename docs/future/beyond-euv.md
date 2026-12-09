@@ -481,6 +481,31 @@ The Parratt multilayer model reproduces the ideal peak, the ~10× narrower BEUV 
 damage done by 0.3 nm of interface roughness, and what 11 reflections leave.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::materials::multilayer::MultilayerMirror;
+use highuvlith_core::types::Polarization;
+
+// (name, periods x period nm with gamma 0.4, peak search range in nm)
+let mirrors = [
+    ("Mo/Si x40", MultilayerMirror::mo_si(40, 6.9, 0.4)?, 12.5, 14.5),
+    ("La/B4C x200", MultilayerMirror::la_b4c(200, 3.37, 0.4)?, 6.4, 7.0),
+    ("La/B x200", MultilayerMirror::la_b(200, 3.33, 0.4)?, 6.4, 7.0),
+];
+let u = Polarization::Unpolarized; // at normal incidence
+for (name, m, lo, hi) in mirrors {
+    let (lam, r) = m.peak(0.0, u, lo, hi)?;
+    let fwhm = m.bandwidth_fwhm_nm(0.0, u, lo, hi)?;
+    let r_rough = m.clone().with_roughness(0.3).peak(0.0, u, lo, hi)?.1;
+    println!(
+        "{name:12} R={:.1}% at {lam:.3} nm, FWHM {fwhm:.3} nm, 0.3 nm rough {:.1}%, R^11={:.2}%",
+        100.0 * r,
+        100.0 * r_rough,
+        100.0 * r.powf(11.0)
+    );
+}
+```
+
+<!-- verify-example -->
 ```python
 from highuvlith.api import MultilayerMirror
 
