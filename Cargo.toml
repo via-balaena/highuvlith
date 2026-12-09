@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/highuvlith-core", "crates/highuvlith-py", "crates/highuvlith-cli", "crates/highuvlith-gui"]
+members = ["crates/highuvlith-core", "crates/highuvlith-py", "crates/highuvlith-cli", "crates/highuvlith-gui", "crates/highuvlith-doc-examples"]
 resolver = "2"
 
 # `cargo test` builds at opt-level 1, which made the tests that build full kernel sets tens of

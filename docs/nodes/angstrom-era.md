@@ -237,6 +237,27 @@ $\lambda/(p \mathrm{NA}) = 2.6 > 1 + \sigma$ at 0.33 NA. The High-NA preset incl
 central pupil obscuration of assumed, representative size.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+for (name, optics) in [("NA 0.33", EuvProjectionOptics::nxe_033()), ("NA 0.55", EuvProjectionOptics::high_na_055())] {
+    let mut row = Vec::new();
+    for pitch in [24.0, 16.0] {
+        let mask = Mask::line_space(pitch / 2.0, pitch)?;
+        let grid = GridConfig::new(64, pitch / 16.0)?;
+        let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+        row.push((engine.image_contrast(&engine.compute(&mask, 0.0)) * 100.0).round() / 100.0);
+    }
+    println!("{name}: contrast at 24 / 16 nm pitch = {row:?}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -266,6 +287,27 @@ consequences (mask 3D effects, field size) are outside the model.
 Image a 32 nm pitch grating, which both systems print, through focus. The 0.55-NA image
 starts with more contrast but loses it much sooner: the paraxial scaling predicts about
 $(0.55/0.33)^2 \approx 2.8$ times less depth of focus.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let mask = Mask::line_space(16.0, 32.0)?;
+for (name, optics) in [("NA 0.33", EuvProjectionOptics::nxe_033()), ("NA 0.55", EuvProjectionOptics::high_na_055())] {
+    let grid = GridConfig::new(64, 2.0)?; // 4 periods
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+    let row: Vec<f64> = [0.0, 20.0, 40.0, 80.0]
+        .iter()
+        .map(|&z| (engine.image_contrast(&engine.compute(&mask, z)) * 100.0).round() / 100.0)
+        .collect();
+    println!("{name} {row:?}");
+}
+```
 
 <!-- verify-example -->
 ```python

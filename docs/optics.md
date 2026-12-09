@@ -43,6 +43,7 @@ description: "One pupil contract, four optics: refractive dry and immersion lens
 
 ## The trait contract
 
+<!-- example-skip: an abridged copy of the trait's declaration, not a program -->
 ```rust
 pub trait OpticalSystem: Send + Sync {
     fn pupil_function(&self, fx_norm: f64, fy_norm: f64,

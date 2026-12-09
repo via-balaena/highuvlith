@@ -483,16 +483,13 @@ impl PyProcessWindowResult {
     /// theoretical; split badges name exact and approximate parts.
     #[getter]
     fn status(&self) -> &'static str {
-        "🔶"
+        ProcessWindow::STATUS
     }
 
     /// The model's stated approximations for this result.
     #[getter]
     fn notes(&self) -> Vec<&'static str> {
-        vec![
-            "constant-threshold resist: a point clears where dose x intensity >= E_th; no blur, diffusion or development",
-            "rectangular process windows only (no ellipse); CD on the y = 0 cut",
-        ]
+        ProcessWindow::NOTES.to_vec()
     }
 
     fn __repr__(&self) -> String {

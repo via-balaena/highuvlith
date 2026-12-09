@@ -198,6 +198,7 @@ print(f"printed relief {h.min():.1f}–{h.max():.1f} nm for an 80 nm target sag;
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: a fragment: the engine is built elsewhere -->
 ```rust
 use highuvlith_core::grayscale::{microlens_array, ContrastCurve, GrayscaleMap, height_map};
 use highuvlith_core::aerial::AerialImageEngine;

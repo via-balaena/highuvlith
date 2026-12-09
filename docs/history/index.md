@@ -230,6 +230,31 @@ shows only a faint modulation, because with σ = 0.5 just the rim of the illumin
 tilts a first order into its pupil.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::{LithographySource, VuvSource};
+use highuvlith_core::types::GridConfig;
+
+let mask = Mask::line_space(200.0, 400.0)?;
+let grid = GridConfig::new(128, 6.25)?; // 800 nm field = 2 periods
+let eras = [
+    ("g-line stepper, NA 0.45 (1987)", VuvSource::hg_g_line(0.5)?, 0.45),
+    ("i-line stepper, NA 0.63 (1994)", VuvSource::hg_i_line(0.5)?, 0.63),
+    ("KrF scanner,    NA 0.68 (1998)", VuvSource::krf_laser(0.5)?, 0.68),
+    ("ArF scanner,    NA 0.92 (2004)", VuvSource::arf_laser(0.5)?, 0.92),
+];
+for (label, source, na) in &eras {
+    let optics = ProjectionOptics::new(*na)?;
+    let engine = AerialImageEngine::with_settings(source, &optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    let k1 = 200.0 * na / source.wavelength_nm();
+    println!("{label}: k1 = {k1:.2}, contrast = {contrast:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

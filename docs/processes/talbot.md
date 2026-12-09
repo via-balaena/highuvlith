@@ -299,6 +299,7 @@ The summary reports the Talbot lengths, achromatic distance, printed period (DFT
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: an API sketch, not yet run -->
 ```rust
 use highuvlith_core::talbot::{
     achromatic_distance_nm, ExposureMode, Grating, ResistMedium, Spectrum, TalbotSetup,

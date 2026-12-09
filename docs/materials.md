@@ -315,6 +315,7 @@ run of [TOML configuration](configuration.md) takes its film stack from this dat
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: an API sketch, not yet run -->
 ```rust
 use highuvlith_core::materials::{database::MaterialsDatabase, henke, attenuation::Compound};
 use highuvlith_core::materials::multilayer::MultilayerMirror;

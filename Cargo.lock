@@ -1729,6 +1729,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "highuvlith-doc-examples"
+version = "0.2.0"
+dependencies = [
+ "highuvlith-core",
+ "ndarray",
+ "rand 0.9.2",
+ "rand_distr",
+]
+
+[[package]]
 name = "highuvlith-gui"
 version = "0.2.0"
 dependencies = [

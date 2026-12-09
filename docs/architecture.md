@@ -62,6 +62,7 @@ Each boundary below is stated once, on the page that owns it; this table only sa
 | [`highuvlith-py`](../crates/highuvlith-py) | PyO3 bindings | The `highuvlith._native` extension module (config classes, `SimulationEngine`, `BatchSimulator`, result classes, deep-layer, X-ray, vector and optimization functions); the Python package lives in [`python/highuvlith/`](../python/highuvlith) |
 | [`highuvlith-cli`](../crates/highuvlith-cli) | clap CLI | `simulate` (one dose/focus condition), `sweep` (dose/focus process window), `deep` (`[deep] mode` = `liga`, `grayscale`, `interference`, `volumetric`, `talbot`), `materials` (optical-constant queries), all driven by TOML files ([configuration.md](configuration.md), [cli.md](cli.md)) |
 | [`highuvlith-gui`](../crates/highuvlith-gui) | egui desktop app | All 14 source families with badges and derived quantities, optics and imaging settings, a dose-aware process window, a volume viewer (z-slice and x–z sections of volumetric resist, LIGA dose and Talbot carpets) and PNG export, computed on a background thread; its automatic optics are refractive at 110 nm and above and EUV projection optics below ([gui.md](gui.md)) |
+| [`highuvlith-doc-examples`](../crates/highuvlith-doc-examples) | Docs examples (unpublished) | Compiles every verified Rust example on the docs pages and in the README into one program, runs each and compares its printed output with the recorded one ([CONTRIBUTING](../CONTRIBUTING.md)) |
 
 Cargo features of the core: `parallel` (Rayon, default) and `image-export` (PNG/TIFF via `image`, default). `cargo test -p highuvlith-core --no-default-features` builds and runs the serial, export-free configuration (CI runs it).
 
@@ -70,7 +71,7 @@ Cargo features of the core: `parallel` (Rayon, default) and `image-export` (PNG/
 
 ```text
 highuvlith/
-  Cargo.toml                       # workspace: 4 crates
+  Cargo.toml                       # workspace: 5 crates
   pyproject.toml                   # maturin build of highuvlith._native + Python package metadata
   mkdocs.yml                       # documentation site (MkDocs Material)
   crates/
@@ -121,6 +122,8 @@ highuvlith/
         metrics.rs                 #   sub-pixel CD / ILS / NILS / MEEF, tone-aware periodic
         process.rs                 #   dose-aware process window: FEM, Bossung, ED window,
                                    #   EL-vs-DOF, batch_defocus
+        simulate.rs                #   LineSpace: one call from a line/space grating to its
+                                   #   image, contrast, CD, NILS and process window
         thinfilm.rs                #   transfer-matrix stack: R, T, r, t at any angle, exact
                                    #   in-film intensity S(z)
         resist.rs                  #   Dill exposure, Mack / threshold develop (depth-averaged
@@ -170,6 +173,7 @@ highuvlith/
         imaging_optics_presets.rs  #   immersion, EUV presets, clear-field normalization,
                                    #   multilayer pupil
         vector_pupil.rs            #   vector pupil closed forms (TE/TM, obliquity, film)
+        line_space.rs              #   LineSpace: refusals, immersion, TE/TM, process window
         vector_imaging.rs          #   engine-level vector imaging
         proptest_physics.rs        #   property tests on thin-film reflectance
         test_mnsl.rs               #   MNSL integration tests
@@ -192,6 +196,11 @@ highuvlith/
       config.rs                    #   TOML → SourceKind, optics, mask, commensurate grid, [imaging]
       commands/                    #   deep.rs, materials.rs, optimize.rs, simulate.rs, sources.rs, sweep.rs, throughput.rs
     highuvlith-gui/src/            #   app.rs, panels.rs, views.rs, volume.rs (egui UI); compute.rs, jobs.rs (background compute)
+    highuvlith-doc-examples/       #   unpublished: runs the docs' Rust examples
+      build.rs                     #   every verified Rust block -> one function of a program
+      src/blocks.rs                #   the docs parser (markers, recorded outputs, Python twins)
+      src/main.rs                  #   the program: --list, --source <path:line>, <path:line>
+      tests/doc_examples.rs        #   each example runs and prints its recorded output
   python/highuvlith/               # api.py (one-call wrappers), viz/, io/, mnsl.py,
                                    # interactive.py, _validation.py, _native.pyi (type stubs)
   tests/python/                    # pytest suite incl. test_stub_drift.py

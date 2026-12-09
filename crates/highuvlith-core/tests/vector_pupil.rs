@@ -7,7 +7,7 @@
 
 use approx::assert_relative_eq;
 use highuvlith_core::optics::vector::{
-    columns_per_source_point, field_columns, radiometric_factor, FilmInterface,
+    self, columns_per_source_point, field_columns, radiometric_factor, FilmInterface,
     FresnelCoefficients, IlluminationPolarization, VectorSettings,
 };
 use highuvlith_core::types::Complex64;
@@ -1038,4 +1038,142 @@ fn settings_reject_unknown_toml_keys() {
         "polarization = { type = \"linear\", angle_deg = 45.0 }\nfilm = { n = 1.7 }"
     )
     .is_ok());
+}
+
+// ---------------------------------------------------------------------------
+// The public helpers: `vector::two_beam_contrast`, `vector::pupil_polarization_map`
+// (ported from the Python package's tests/python/test_vector.py)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn public_two_beam_contrast_is_the_sampled_fringe_s() {
+    // The public function takes 2|Σ E₁·E₂*| / Σ(|E₁|² + |E₂|²); the helper above samples
+    // the fringe. Orders at (±1, 0), source point (0.5, 0), as the public function places them.
+    let films = [
+        None,
+        Some(FilmInterface { n: 1.7, k: 0.0 }),
+        Some(FilmInterface { n: 1.7, k: 0.03 }),
+    ];
+    for pol in all_polarizations() {
+        for &na in &[0.3, 0.8, 0.95] {
+            for film in films {
+                let s = VectorSettings {
+                    film,
+                    ..settings(pol)
+                };
+                assert_relative_eq!(
+                    vector::two_beam_contrast(&s, na).unwrap(),
+                    two_beam_contrast(&s, na, 1.0, (0.5, 0.0)),
+                    epsilon = 1e-9
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn public_two_beam_contrast_closed_forms() {
+    use IlluminationPolarization as P;
+    for &na in &[0.3, 0.8, 0.95] {
+        let contrast = |pol| vector::two_beam_contrast(&settings(pol), na).unwrap();
+        assert_relative_eq!(contrast(P::Y), 1.0, epsilon = 1e-12);
+        assert_relative_eq!(contrast(P::X), (1.0 - 2.0 * na * na).abs(), epsilon = 1e-12);
+        assert_relative_eq!(contrast(P::Unpolarized), 1.0 - na * na, epsilon = 1e-12);
+        // Azimuthal/radial illumination at a source point on the x axis = y/x.
+        assert_relative_eq!(contrast(P::Te), 1.0, epsilon = 1e-12);
+        assert_relative_eq!(
+            contrast(P::Tm),
+            (1.0 - 2.0 * na * na).abs(),
+            epsilon = 1e-12
+        );
+    }
+    // n = 1.7 film at NA 0.9: |cos 2θ₂| with sin θ₂ = 0.9/1.7 (numpy reference).
+    let film = VectorSettings {
+        film: Some(FilmInterface { n: 1.7, k: 0.0 }),
+        ..settings(P::X)
+    };
+    assert_relative_eq!(
+        vector::two_beam_contrast(&film, 0.9).unwrap(),
+        0.439_446_366_782_007,
+        epsilon = 1e-12
+    );
+    // Refused where the edge orders cannot propagate in the image medium.
+    assert!(vector::two_beam_contrast(&settings(P::X), 1.0).is_err());
+}
+
+fn map_points(
+    m: &vector::PupilPolarizationMap,
+) -> impl Iterator<Item = (usize, usize, f64, f64)> + '_ {
+    let n = m.coords.len();
+    (0..n).flat_map(move |iy| (0..n).map(move |ix| (iy, ix, m.coords[ix], m.coords[iy])))
+}
+
+#[test]
+fn public_pupil_map_norm_and_symmetry() {
+    let s = VectorSettings {
+        obliquity: false,
+        ..settings(IlluminationPolarization::X)
+    };
+    let m = vector::pupil_polarization_map(&s, 0.9, 33, 0.0, 0.0).unwrap();
+    assert_eq!(m.field.dim(), (1, 3, 33, 33));
+    let intensity = m.intensity();
+    for (iy, ix, px, py) in map_points(&m) {
+        let ez = m.field[[0, 2, iy, ix]];
+        if px * px + py * py <= 1.0 {
+            // Norm preserved (|M·J| = |J|) inside the pupil.
+            assert_relative_eq!(intensity[[iy, ix]], 1.0, epsilon = 1e-12);
+            // E_z = −α·J_x = −NA·p_x.
+            assert_relative_eq!(ez.re, -0.9 * px, epsilon = 1e-12);
+            assert_relative_eq!(ez.im, 0.0, epsilon = 1e-12);
+        } else {
+            assert_eq!(intensity[[iy, ix]], 0.0);
+        }
+        // Odd in p_x.
+        assert_relative_eq!(ez.re, -m.field[[0, 2, iy, 32 - ix]].re, epsilon = 1e-12);
+    }
+    // Largest longitudinal share at the x edge of the pupil: sin²θ = NA².
+    let largest = m
+        .longitudinal_fraction()
+        .iter()
+        .cloned()
+        .fold(0.0, f64::max);
+    assert_relative_eq!(largest, 0.81, epsilon = 1e-12);
+}
+
+#[test]
+fn public_pupil_map_obliquity_energy_statement() {
+    // |E|² cos θ_img = cos θ_obj at every pupil point (R = 4, air).
+    let m = vector::pupil_polarization_map(
+        &settings(IlluminationPolarization::Unpolarized),
+        0.9,
+        33,
+        0.0,
+        0.0,
+    )
+    .unwrap();
+    let intensity = m.intensity();
+    for (iy, ix, px, py) in map_points(&m) {
+        let rho2 = px * px + py * py;
+        if rho2 <= 1.0 {
+            let cos_img = (1.0 - 0.81 * rho2).sqrt();
+            let cos_obj = (1.0 - 0.81 * rho2 / 16.0).sqrt();
+            assert_relative_eq!(intensity[[iy, ix]] * cos_img, cos_obj, max_relative = 1e-12);
+        }
+    }
+    // Refused: fewer than 2 or more than 2049 points a side, and an NA the image medium cannot
+    // carry (NA 1 in air), as the binding's vector_pupil_map refused them.
+    let x = settings(IlluminationPolarization::X);
+    for (na, n) in [(0.9, 1), (0.9, 2050), (1.0, 33)] {
+        assert!(
+            vector::pupil_polarization_map(&x, na, n, 0.0, 0.0).is_err(),
+            "NA {na}, n {n}"
+        );
+    }
+    assert_eq!(
+        vector::pupil_polarization_map(&x, 0.9, 2049, 0.0, 0.0)
+            .unwrap()
+            .coords
+            .len(),
+        2049
+    );
 }

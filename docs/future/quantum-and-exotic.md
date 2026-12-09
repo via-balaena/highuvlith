@@ -421,6 +421,39 @@ the current engine this prints contrast 0.875 → 0.991 and a 240 nm period for 
 images; exact contrasts can shift slightly between engine versions.)
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::quantum::n_photon_absorption_image;
+use highuvlith_core::simulate::LineSpace;
+use ndarray::Array2;
+
+const PIXEL: f64 = 3.75; // nm; 128 px x 3.75 nm = 480 nm = two 240 nm periods
+let run = LineSpace { grid_size: 128, pixel_nm: PIXEL, ..LineSpace::new(120.0, 240.0) };
+let classical = run.simulate()?.image.data;
+let quantum = n_photon_absorption_image(&classical, 2)?; // I^2: N = 2 photons per absorption
+let contrast = |img: &Array2<f64>| {
+    let (max, min) = img.iter().fold((f64::MIN, f64::MAX), |(hi, lo), &v| (hi.max(v), lo.min(v)));
+    (max - min) / (max + min)
+};
+let period_nm = |img: &Array2<f64>| {
+    let row = img.row(img.nrows() / 2);
+    let mean = row.mean().unwrap_or(0.0);
+    let n = row.len();
+    // the strongest non-DC order of the row's discrete Fourier transform
+    let amplitude = |k: usize| {
+        let (re, im) = row.iter().enumerate().fold((0.0, 0.0), |(re, im), (j, &v)| {
+            let phase = -2.0 * std::f64::consts::PI * (k * j) as f64 / n as f64;
+            (re + (v - mean) * phase.cos(), im + (v - mean) * phase.sin())
+        });
+        f64::hypot(re, im)
+    };
+    let k = (1..=n / 2).fold(1, |best, k| if amplitude(k) > amplitude(best) { k } else { best });
+    n as f64 * PIXEL / k as f64
+};
+println!("contrast: classical {:.3}, I^2 model {:.3}", contrast(&classical), contrast(&quantum));
+println!("period:   classical {:.0} nm, I^2 model {:.0} nm", period_nm(&classical), period_nm(&quantum));
+```
+
+<!-- verify-example -->
 ```python
 import numpy as np
 import highuvlith as huv

@@ -175,9 +175,35 @@ There is no entangled-photon lithography machine. The table contrasts demonstrat
 
 ## Use it
 
-### Python
+### Rust and Python
 
-The two-step form — classical image, then an explicit quantum post-step — mirrors the physics honestly. Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); the post-step `highuvlith.quantum_aerial_image` lives in [`py_volumetric.rs`](../../crates/highuvlith-py/src/py_volumetric.rs).
+The two-step form — classical image, then an explicit quantum post-step — mirrors the physics honestly. Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); the post-step `highuvlith.quantum_aerial_image` lives in [`py_volumetric.rs`](../../crates/highuvlith-py/src/py_volumetric.rs). In Rust they are `EntangledPhotonSource::noon` ([`entangled.rs`](../../crates/highuvlith-core/src/source_models/entangled.rs)) and `quantum::compute_quantum_aerial_image` ([`quantum.rs`](../../crates/highuvlith-core/src/quantum.rs)).
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::quantum::{compute_quantum_aerial_image, QuantumLithographyParams};
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::entangled::EntangledPhotonSource;
+
+let mut source = EntangledPhotonSource::noon(157.63, 2, 0.9)?;
+source.pair_rate_hz = 1e6;
+let quantity = |name: &'static str| source.derived_quantity(name).ok_or(name);
+println!("{:.2e} s", quantity("exposure_time_bound")?); // DEFAULT, a lower bound
+println!("{:.2e} s", quantity("exposure_time_bound_tight")?);
+println!("{:.2e} s", quantity("exposure_time_claims_optimistic")?); // ~320 years for 1 cm^2
+println!("{:.2e}", quantity("hvm_rate_over_flux_ceiling")?);
+let optics = ProjectionOptics::new(0.75)?;
+let mask = Mask::line_space(90.0, 180.0)?;
+let grid = mask.commensurate_grid(256, 1.0)?; // whole periods in the field
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+let aerial = engine.compute(&mask, 0.0); // classical, at 157.63 nm
+// explicit opt-in: classical I^N (fidelity ignored)
+let params = QuantumLithographyParams { num_entangled_photons: 2, wavelength_nm: 157.63, na: 0.75, fidelity: 0.9 };
+let quantum = compute_quantum_aerial_image(&aerial.data, &params)?;
+```
 
 <!-- verify-example -->
 ```python
@@ -186,10 +212,10 @@ import highuvlith as huv
 
 src = huv.SourceConfig.entangled_noon(wavelength_nm=157.63, n=2, fidelity=0.9,
                                       pair_rate_hz=1e6)
-print(f"{src.derived_quantity('exposure_time_bound'):.3g} s")              # DEFAULT, a lower bound
-print(f"{src.derived_quantity('exposure_time_bound_tight'):.3g} s")
-print(f"{src.derived_quantity('exposure_time_claims_optimistic'):.3g} s")  # ~320 years for 1 cm^2
-print(f"{src.derived_quantity('hvm_rate_over_flux_ceiling'):.3g}")
+print(f"{src.derived_quantity('exposure_time_bound'):.2e} s")              # DEFAULT, a lower bound
+print(f"{src.derived_quantity('exposure_time_bound_tight'):.2e} s")
+print(f"{src.derived_quantity('exposure_time_claims_optimistic'):.2e} s")  # ~320 years for 1 cm^2
+print(f"{src.derived_quantity('hvm_rate_over_flux_ceiling'):.2e}")
 
 optics = huv.OpticsConfig(numerical_aperture=0.75)
 mask = huv.MaskConfig.line_space(cd_nm=90.0, pitch_nm=180.0)
@@ -204,9 +230,9 @@ quantum = huv.quantum_aerial_image(               # explicit opt-in: classical I
 ???+ success "Output"
 
     ```text
-    1e+16 s
-    1e+18 s
-    1e+10 s
+    1.00e+16 s
+    1.00e+18 s
+    1.00e+10 s
     5.32e+04
     ```
 

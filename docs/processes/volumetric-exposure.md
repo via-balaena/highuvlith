@@ -360,6 +360,7 @@ It reports the latent-image CD (top/mid/bottom at `develop_threshold`) and its s
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: a fragment: the engine, mask, stack, resist and pixel sizes come from elsewhere -->
 ```rust
 use highuvlith_core::metrics::cd_at_z;
 use highuvlith_core::resist::{CarParams, DiffusionBoundary, PebDiffusion};

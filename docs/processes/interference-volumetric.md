@@ -199,6 +199,7 @@ It reports the fringe period $\lambda/(2\sin\theta_{air})$ (the pairwise referen
 
 The full API, including the two-photon voxel writer and custom `PlaneWave` sets, which have no Python or CLI surface:
 
+<!-- example-skip: an API sketch, not yet run -->
 ```rust
 use highuvlith_core::interference::{
     expose, iso_surface_fill_fraction, ExposureKinetics, InterferenceSetup,
@@ -220,6 +221,7 @@ let fill = iso_surface_fill_fraction(&pac, 0.5);
 // `pac` feeds volumetric::develop_fast_marching / develop_level_set for the 3D etch front.
 ```
 
+<!-- example-skip: a fragment: continues the block above -->
 ```rust
 use highuvlith_core::interference::{voxels_to_pac, write_voxels, GaussianFocus};
 

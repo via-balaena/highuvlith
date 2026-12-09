@@ -215,7 +215,31 @@ propagates to the wafer — the MEEF, which rises steeply as k₁ falls:
 
 ## Usage
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::process::ProcessWindow;
+use highuvlith_core::simulate::{FocusExposure, LineSpace};
+
+let line_space = LineSpace::new(65.0, 180.0); // the canonical run
+let result = line_space.simulate()?;
+let (nils, cd) = (result.nils.ok_or("no line prints")?, result.cd_nm.ok_or("no line prints")?);
+println!("Contrast {:.3}, NILS {nils:.2}, CD {cd:.2} nm", result.contrast);
+
+let scan = FocusExposure { focuses_nm: vec![-200.0, -100.0, 0.0, 100.0, 200.0], ..Default::default() };
+// The Python package's process_window grid: 128 pixels of 2 nm.
+let pw = LineSpace { grid_size: 128, pixel_nm: 2.0, ..line_space }.process_window(&scan)?;
+let dose_to_size = pw.dose_to_size().ok_or("no dose prints the target CD")?;
+println!("best focus {:.1} nm, dose-to-size {dose_to_size:.2} mJ/cm2", pw.best_focus());
+let dof_at_5 = pw.dof_at_el(5.0).ok_or("no window at 5 % EL")?.dof_nm();
+println!(
+    "DOF {:.0} nm, EL {:.1} %, DOF at 5 % EL {dof_at_5:.0} nm",
+    pw.depth_of_focus(),
+    pw.exposure_latitude()
+);
+println!("{} {}", ProcessWindow::STATUS, ProcessWindow::NOTES[0]);
+```
 
 <!-- verify-example -->
 ```python

@@ -203,6 +203,7 @@ There is no `[film_stack]` TOML section in the CLI today. The `deep` subcommand'
 <details markdown="1">
 <summary>Rust</summary>
 
+<!-- example-skip: an API sketch, not yet run -->
 ```rust
 use highuvlith_core::thinfilm::{FilmLayer, FilmStack};
 use highuvlith_core::types::{Complex64, Polarization};

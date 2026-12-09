@@ -377,9 +377,32 @@ The imaging engine's own settings (`ImagingSettings` in Rust; keyword arguments 
 
 ## Usage
 
-### Python
+### Rust and Python
 
 The engine precomputes the kernels once; every focus plane, dose or mask afterwards reuses them.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.75)?;
+let mask = Mask::line_space(65.0, 180.0)?;
+let grid = mask.commensurate_grid(256, 1.0)?;
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+let d = engine.kernel_diagnostics(0.0, engine.wavelength_nm())?;
+let image = engine.compute(&mask, 0.0);
+println!(
+    "{} kernels capture {:.4} of the TCC trace from {} source points; contrast {:.3}",
+    d.num_kernels,
+    d.captured_energy_fraction,
+    engine.source_points().len(),
+    engine.image_contrast(&image)
+);
+```
 
 <!-- verify-example -->
 ```python

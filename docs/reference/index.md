@@ -88,12 +88,13 @@ Every capability is graded in the [capability matrix](../capability-matrix.md#st
 
 ## The Rosetta table
 
-One run threads the README, [getting started](../getting-started.md), the [Python API](../python-api.md), the [CLI](../cli.md) and the [Simulator index](../simulator/index.md): 65 nm opaque lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, conventional illumination σ 0.7, the 0.3 printing threshold — exactly [`examples/sim.toml`](../../examples/sim.toml). The numbers below are recorded outputs (the Python line from the executed getting-started example, the CLI line from the transcript on the CLI page); `tests/docs/test_rosetta.py` asserts that Python and the CLI agree within the example runner's tolerances and that this table quotes the same numbers.
+One run threads the README, [getting started](../getting-started.md), the [Python API](../python-api.md), the [CLI](../cli.md) and the [Simulator index](../simulator/index.md): 65 nm opaque lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, conventional illumination σ 0.7, the 0.3 printing threshold — exactly [`examples/sim.toml`](../../examples/sim.toml). The numbers below are recorded outputs (the Rust and Python lines from the executed getting-started example, the CLI line from the transcript on the CLI page); `tests/docs/test_rosetta.py` asserts that Python and the CLI agree within the example runner's tolerances and that this table quotes the same numbers, and `crates/highuvlith-cli/tests/rosetta.rs` that the Rust row quotes the engine's.
 
 <!-- rosetta:start -->
 <!-- huv-table: stack -->
 | Front end | The same run | Where the numbers appear | Contrast | Printed CD | NILS |
 |---|---|---|---|---|---|
+| Rust | `simulate::LineSpace::new(65.0, 180.0).simulate()` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.455 | — | 0.65 |
 | Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.455 | — | 0.65 |
 | CLI | `highuvlith simulate --config examples/sim.toml` | [the `simulate` transcript](../cli.md) | 0.4545 | 41.20 nm | 0.654 |
 | TOML | `[mask] cd_nm = 65.0`, `pitch_nm = 180.0` · `[optics] na = 0.75` · `[source] sigma = 0.7` | [`examples/sim.toml`](../../examples/sim.toml), the file the CLI line reads | same run | same run | same run |

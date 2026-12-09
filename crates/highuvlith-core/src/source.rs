@@ -127,6 +127,14 @@ pub trait LithographySource: Send + Sync {
     fn derived_quantities(&self) -> Vec<DerivedQuantity> {
         Vec::new()
     }
+
+    /// The value of the derived quantity called `name`, if the model reports one.
+    fn derived_quantity(&self, name: &str) -> Option<f64> {
+        self.derived_quantities()
+            .into_iter()
+            .find(|q| q.name == name)
+            .map(|q| q.value)
+    }
 }
 
 /// A physical quantity a source model derives from its machine parameters
@@ -182,6 +190,89 @@ pub enum IlluminationShape {
     /// (non-binary) illumination shape; used by high-coherence sources
     /// (FEL, HHG, ICS) via `sigma_from_coherence`.
     CoherentGaussian { sigma: f64 },
+}
+
+impl IlluminationShape {
+    /// Refuses a fill the Python package's `SourceConfig.with_illumination` refused
+    /// (`parse_illumination` in `crates/highuvlith-py/src/py_config.rs`): a disk's σ outside
+    /// (0, 64) ([`validate_sigma`]); an annulus with σ_inner outside [0, 1], σ_outer outside
+    /// (0, 1], or σ_inner not below σ_outer; a dipole or quadrupole with σ_center outside
+    /// [0, 1], σ_radius outside (0, 1], their sum above 1, or an angle that is not finite; a
+    /// coherent Gaussian fill with σ outside (0, 1].
+    pub fn validate(&self) -> crate::error::Result<()> {
+        use crate::error::LithographyError::InvalidParameter;
+        let within = |name, value: f64, zero_allowed: bool, reason| {
+            let above = if zero_allowed {
+                value >= 0.0
+            } else {
+                value > 0.0
+            };
+            if above && value <= 1.0 {
+                Ok(())
+            } else {
+                Err(InvalidParameter {
+                    name,
+                    value,
+                    reason,
+                })
+            }
+        };
+        let finite = |name, value: f64| {
+            if value.is_finite() {
+                Ok(())
+            } else {
+                Err(InvalidParameter {
+                    name,
+                    value,
+                    reason: "must be finite",
+                })
+            }
+        };
+        match *self {
+            Self::Conventional { sigma } => validate_sigma(sigma),
+            Self::Annular {
+                sigma_inner,
+                sigma_outer,
+            } => {
+                within("sigma_inner", sigma_inner, true, "must be in [0, 1]")?;
+                within("sigma_outer", sigma_outer, false, "must be in (0, 1]")?;
+                if sigma_inner >= sigma_outer {
+                    return Err(InvalidParameter {
+                        name: "sigma_inner",
+                        value: sigma_inner,
+                        reason: "must be below sigma_outer",
+                    });
+                }
+                Ok(())
+            }
+            Self::Dipole {
+                sigma_center,
+                sigma_radius,
+                orientation_deg: angle,
+            }
+            | Self::Quadrupole {
+                sigma_center,
+                sigma_radius,
+                opening_angle_deg: angle,
+            } => {
+                within("sigma_center", sigma_center, true, "must be in [0, 1]")?;
+                within("sigma_radius", sigma_radius, false, "must be in (0, 1]")?;
+                let sum = sigma_center + sigma_radius;
+                within(
+                    "sigma_center + sigma_radius",
+                    sum,
+                    false,
+                    "must be in (0, 1]",
+                )?;
+                let name = match self {
+                    Self::Dipole { .. } => "orientation_deg",
+                    _ => "opening_angle_deg",
+                };
+                finite(name, angle)
+            }
+            Self::CoherentGaussian { sigma } => within("sigma", sigma, false, "must be in (0, 1]"),
+        }
+    }
 }
 
 /// Map a transverse coherence fraction to an effective Gaussian pupil sigma.
@@ -362,6 +453,43 @@ pub fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
 }
 
 impl VuvSource {
+    /// A laser line at any wavelength: a Lorentzian of `bandwidth_pm` FWHM sampled at
+    /// `spectral_samples` wavelengths, conventional illumination of `sigma`, and the
+    /// F2 preset's pulse energy (10 mJ) and repetition rate (4 kHz).
+    pub fn new(
+        wavelength_nm: f64,
+        sigma: f64,
+        bandwidth_pm: f64,
+        spectral_samples: usize,
+    ) -> crate::error::Result<Self> {
+        let invalid = |name, value, reason| {
+            Err(crate::error::LithographyError::InvalidParameter {
+                name,
+                value,
+                reason,
+            })
+        };
+        if !(wavelength_nm.is_finite() && wavelength_nm > 0.0) {
+            return invalid(
+                "wavelength_nm",
+                wavelength_nm,
+                "must be positive and finite",
+            );
+        }
+        if !(bandwidth_pm.is_finite() && bandwidth_pm >= 0.0) {
+            return invalid("bandwidth_pm", bandwidth_pm, "must be finite and >= 0");
+        }
+        if spectral_samples < 1 {
+            return invalid("spectral_samples", 0.0, "must be at least 1");
+        }
+        Ok(Self {
+            wavelength_nm,
+            bandwidth_pm,
+            spectral_samples,
+            ..Self::f2_laser(sigma)?
+        })
+    }
+
     /// Create an F2 excimer laser source with default parameters.
     pub fn f2_laser(sigma: f64) -> crate::error::Result<Self> {
         validate_sigma(sigma)?;

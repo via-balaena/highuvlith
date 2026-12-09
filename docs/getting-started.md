@@ -1,12 +1,12 @@
 ---
-description: "Build highuvlith from source and run the canonical 65 nm / 180 nm aerial image from Python, the command line, the desktop GUI and the notebooks, with every snippet verified in CI."
+description: "Build highuvlith from source and run the canonical 65 nm / 180 nm aerial image from Rust, Python, the command line, the desktop GUI and the notebooks, with every snippet verified in CI."
 ---
 
 # Getting started
 
-**Status:** ✅ Implemented — build-and-run steps for the Python, CLI, GUI and notebook front ends; every snippet on this page is a verified example that runs in CI against the public API · [matrix](capability-matrix.md#frontends-and-infrastructure)
+**Status:** ✅ Implemented — build-and-run steps for the Rust crate and the Python, CLI, GUI and notebook front ends; every snippet on this page is a verified example that runs in CI against the public API · [matrix](capability-matrix.md#frontends-and-infrastructure)
 
-<p class="huv-lead">highuvlith is one Rust physics engine with four ways in: a Python package, a command-line tool driven by TOML files, an egui desktop app and Jupyter notebooks. This page takes a developer from a clone to a first aerial image in each of them, on one canonical run whose numbers every front end reproduces. It does not explain the physics and it does not grade anything.</p>
+<p class="huv-lead">highuvlith is one Rust physics engine, used as a Rust crate or through four ways in: a Python package, a command-line tool driven by TOML files, an egui desktop app and Jupyter notebooks. This page takes a developer from a clone to a first aerial image in each of them, on one canonical run whose numbers every front end reproduces. It does not explain the physics and it does not grade anything.</p>
 
 The [simulation pipeline](pipeline.md) explains what each stage computes; keep the
 [capability matrix](capability-matrix.md) open alongside for what the engine does and does not
@@ -24,12 +24,13 @@ compute.
 
 | Front end | One command |
 |---|---|
+| Rust | `simulate::LineSpace::new(65.0, 180.0).simulate()` |
 | Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` |
 | CLI | `highuvlith simulate --config examples/sim.toml` |
 | GUI | `cargo run --release -p highuvlith-gui -- --preset f2 --cd 65 --pitch 180` |
 | Notebooks | `examples/notebooks/01_quickstart_aerial.ipynb` |
 
-**Same thing elsewhere:** Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](pipeline.md)
+**Same thing elsewhere:** Rust `LineSpace::new(65.0, 180.0).simulate()` · Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](pipeline.md)
 
 </div>
 
@@ -46,6 +47,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install maturin numpy
 maturin develop --release    # Rust core + Python package
 ```
+
+The Rust examples need this fork's `highuvlith-core` ([via-balaena/highuvlith](https://github.com/via-balaena/highuvlith)): clone it instead. Each is the body of a function returning `Result<(), Box<dyn std::error::Error>>`; `cargo run -p highuvlith-doc-examples -- --list` names every one by `path:line`, and `cargo run -p highuvlith-doc-examples -- <path:line>` runs it.
 
 Plotting helpers need matplotlib (`pip install matplotlib`); the optional extras declared
 in [`pyproject.toml`](../pyproject.toml) (`viz`, `interactive`, `notebook`, `hdf5`,
@@ -66,16 +69,25 @@ print(huv.__version__)
     0.2.0
     ```
 
-## First images in Python
+## First images
 
-Three examples build up from the one-liner to explicit objects; each prints a number that
-CI checks against the recorded output.
+Four examples build up from the one-liner to explicit objects, each in Rust and then in
+Python; each prints a number that CI checks against the recorded output.
 
 ### 1. Your first image
 
 The one-liner simulates a line/space pattern with the default 157 nm F₂ source and
 returns image metrics — contrast 0.455 and NILS 0.65 for 65 nm lines on a 180 nm pitch,
 the figure at the top of this page:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::simulate::LineSpace;
+
+let result = LineSpace::new(65.0, 180.0).simulate()?;
+let nils = result.nils.ok_or("no line prints")?;
+println!("Contrast: {:.3}, NILS: {nils:.2}", result.contrast);
+```
 
 <!-- verify-example -->
 ```python
@@ -106,7 +118,25 @@ decomposition once, so evaluating many focus or dose conditions afterwards is ch
 helpers size the field: `GridConfig(size, pixel_nm)` sets the pixel directly, so you must make
 the field a whole number of periods yourself (here 128 × 1.875 nm = 240 nm = two periods of
 120 nm), while `mask.commensurate_grid(size, target_pixel_nm)` — used in example 3 — picks the
-nearest pixel that makes the field commensurate for you.
+nearest pixel that makes the field commensurate for you. In Rust the pieces are a source such as `VuvSource::f2_laser`, `ProjectionOptics`, `Mask` and `GridConfig`, handed to `AerialImageEngine`, and `GridConfig::new(size, pixel_nm)` and `mask.commensurate_grid(size, target_pixel_nm)` size the field.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::{AerialImageEngine, ImagingSettings};
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.85)?;
+let mask = Mask::line_space(45.0, 120.0)?;
+let grid = GridConfig::new(128, 1.875)?; // 240 nm field = 2 periods (FFTs make it periodic)
+
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, ImagingSettings::default())?;
+let aerial = engine.compute(&mask, 0.0);
+println!("Contrast: {:.4}", engine.image_contrast(&aerial));
+```
 
 <!-- verify-example -->
 ```python
@@ -135,6 +165,22 @@ At 13.5 nm no lens material transmits, so an EUV source is imaged through a two-
 `commensurate_grid` helper keeps the field at whole periods:
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
+use highuvlith_core::source_models::lpp::LppSource;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let optics = SchwarzschildObjective::new(0.33)?;
+let mask = Mask::line_space(22.0, 44.0)?;
+let grid = mask.commensurate_grid(128, 1.0)?; // field = whole periods
+
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+println!("Contrast: {:.4}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -159,6 +205,32 @@ Once the engine is built, `compute_through_focus` evaluates the same image at se
 planes without redoing the decomposition. Conventional σ 0.7 illumination loses almost all of
 its contrast by ±500 nm of defocus, while an x-dipole matched to the pitch (σ_c = λ/(2·pitch·NA)
 ≈ 0.58) keeps most of it — the numbers the animation below prints at those three planes:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::{IlluminationShape, VuvSource};
+use highuvlith_core::types::GridConfig;
+
+let optics = ProjectionOptics { flare_fraction: 0.0, ..ProjectionOptics::new(0.75)? };
+let mask = Mask::line_space(90.0, 180.0)?;
+let grid = GridConfig::new(128, 360.0 / 128.0)?; // two periods, commensurate
+let sigma_c = 157.63 / (2.0 * 180.0 * 0.75); // λ / (2 · pitch · NA) ≈ 0.58
+let dipole = IlluminationShape::Dipole { sigma_center: sigma_c, sigma_radius: 0.1, orientation_deg: 0.0 };
+let sources = [
+    ("conventional σ 0.7", VuvSource::f2_laser(0.7)?),
+    ("x-dipole", VuvSource { illumination: dipole, ..VuvSource::f2_laser(0.7)? }),
+];
+for (name, source) in &sources {
+    let engine = AerialImageEngine::with_settings(source, &optics, grid.clone(), Default::default())?;
+    let planes = engine.compute_through_focus(&mask, &[-500.0, 0.0, 500.0]);
+    let contrasts: Vec<String> =
+        planes.iter().map(|p| format!("{:.2}", engine.image_contrast(p))).collect();
+    println!("{name} {}", contrasts.join(" "));
+}
+```
 
 <!-- verify-example -->
 ```python

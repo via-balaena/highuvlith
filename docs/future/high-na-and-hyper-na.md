@@ -402,6 +402,28 @@ The same 13.5 nm source through an ideal, unobscured EUV projection pupil at two
 Grids are commensurate: the field is 8 pitches wide.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?; // 13.5 nm, conventional sigma 0.9
+for na in [0.33, 0.55] {
+    let optics = EuvProjectionOptics::new(na, 0.0)?; // isotropic, unobscured
+    for pitch in [32.0, 24.0, 16.0] {
+        let mask = Mask::line_space(pitch / 2.0, pitch)?;
+        let grid = GridConfig::new(128, pitch / 16.0)?; // field = 8 pitches (commensurate)
+        let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+        let c = engine.image_contrast(&engine.compute(&mask, 0.0));
+        let k1 = pitch / 2.0 * na / 13.5;
+        println!("NA {na:.2}  pitch {pitch:4.0} nm  k1 {k1:.2}  contrast {c:.2}");
+    }
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -465,8 +487,29 @@ capping or roughness) and the single worst ray, not a full mask-3D calculation.
 ### TE, TM and unpolarized two-beam contrast
 
 The [vector pupil](../vector-imaging.md) reproduces the closed forms above. For orders
-along x, `"y"` is TE and `"x"` is TM; `p0=1` (the default) puts both orders at the
-pupil edge.
+along x, y polarization (`"y"`, `IlluminationPolarization::Y`) is TE and x is TM. Both orders
+sit at the pupil edge: in Python `p0=1`, the default, puts them there, and Rust's
+`two_beam_contrast` always does.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::optics::vector::{self, FilmInterface, IlluminationPolarization as P, VectorSettings};
+
+let polarized = |polarization: P| VectorSettings { polarization, ..Default::default() };
+for na in [0.33, 0.55, 0.75] {
+    let te = vector::two_beam_contrast(&polarized(P::Y), na)?; // E perpendicular to the plane of incidence
+    let tm = vector::two_beam_contrast(&polarized(P::X), na)?; // E in the plane of incidence
+    let un = vector::two_beam_contrast(&polarized(P::Unpolarized), na)?;
+    println!("NA {na:.2}:  TE {te:.3}  TM {tm:.3}  unpolarized {un:.3}");
+}
+// ArF immersion, NA 1.35 in water (n = 1.437), recorded inside a resist of index 1.7:
+let in_resist = VectorSettings {
+    image_index: 1.437,
+    film: Some(FilmInterface { n: 1.7, k: 0.0 }),
+    ..polarized(P::X)
+};
+println!("NA 1.35 water, TM in resist: {:.3}", vector::two_beam_contrast(&in_resist, 1.35)?);
+```
 
 <!-- verify-example -->
 ```python
@@ -500,6 +543,32 @@ through focus. The engine applies the exact non-paraxial defocus phase at every
 source point.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let focus = [0.0, 30.0, 60.0, 90.0]; // nm of defocus
+for (na, pitch) in [(0.33, 32.0), (0.55, 19.2)] {
+    // same k1 = 0.39
+    let optics = EuvProjectionOptics::new(na, 0.0)?;
+    let mask = Mask::line_space(pitch / 2.0, pitch)?;
+    let grid = GridConfig::new(128, pitch / 16.0)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+    let planes = engine.compute_through_focus(&mask, &focus);
+    let row: Vec<String> = focus
+        .iter()
+        .zip(&planes)
+        .map(|(z, image)| format!("{z:+4.0} nm {:.2}", engine.image_contrast(image)))
+        .collect();
+    println!("NA {na}: {}", row.join("  "));
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -527,6 +596,29 @@ faster with defocus, in line with the 2.8–2.9× DOF ratio in the table above.
 
 A 16 nm pitch (the High-NA "8 nm" half-pitch) through ideal, unobscured projection
 pupils. The 0.75 NA and 6.7 nm cases are hypothetical optics.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let pitch = 16.0;
+let mask = Mask::line_space(pitch / 2.0, pitch)?;
+let grid = GridConfig::new(128, pitch / 16.0)?; // field = 8 pitches (commensurate)
+let (sn, gd) = (LppSource::sn_13nm5(0.9)?, LppSource::gd_6nm7(0.9)?);
+for (source, na) in [(&sn, 0.33), (&sn, 0.55), (&sn, 0.75), (&gd, 0.33)] {
+    let optics = EuvProjectionOptics::new(na, 0.0)?;
+    let engine = AerialImageEngine::with_settings(source, &optics, grid.clone(), Default::default())?;
+    let c = engine.image_contrast(&engine.compute(&mask, 0.0));
+    let wavelength = source.wavelength_nm();
+    let k1 = pitch / 2.0 * na / wavelength;
+    println!("{wavelength:4.1} nm, NA {na:.2}: k1 = {k1:.2}, contrast {c:.2}");
+}
+```
 
 <!-- verify-example -->
 ```python
