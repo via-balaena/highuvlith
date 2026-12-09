@@ -121,6 +121,27 @@ NA 0.85 (a little beyond the 0.75–0.80 of the 157 nm tools actually built or p
 floor. With immersion it is 0.31.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let mask = Mask::line_space(45.0, 90.0)?;
+let grid = GridConfig::new(128, 1.40625)?; // 180 nm field = 2 periods
+let cases = [
+    ("F2 157 nm, dry NA 0.85", VuvSource::f2_laser(0.9)?, ProjectionOptics::new(0.85)?),
+    // NA 1.35 in water, n = 1.437
+    ("ArF 193 nm, water NA 1.35", VuvSource::arf_laser(0.9)?, ProjectionOptics::immersion_193i()),
+];
+for (label, source, optics) in &cases {
+    let engine = AerialImageEngine::with_settings(source, optics, grid.clone(), Default::default())?;
+    println!("{label}: contrast {:.3}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -195,6 +216,26 @@ ledger below is the form every chapter of this section uses; grades are copied f
 With CaF₂ only, the lens cannot be colour-corrected. Each picometre of bandwidth moves best
 focus (15 nm per pm in the default optics), so a broader line blurs the image. Compare the
 monochromatic and polychromatic images of 100 nm lines at NA 0.85 as the F₂ linewidth grows.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let optics = ProjectionOptics::new(0.85)?;
+let mask = Mask::line_space(100.0, 200.0)?;
+let grid = GridConfig::new(128, 3.125)?; // 400 nm field = 2 periods
+for bw_pm in [0.5, 1.1, 5.0] {
+    let source = VuvSource::new(157.63, 0.7, bw_pm, 7)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    let mono = engine.image_contrast(&engine.compute(&mask, 0.0));
+    let poly = engine.image_contrast(&engine.compute_polychromatic(&mask, 0.0, &source, &optics));
+    println!("{bw_pm:.1} pm FWHM: monochromatic {mono:.3}, polychromatic {poly:.3}");
+}
+```
 
 <!-- verify-example -->
 ```python

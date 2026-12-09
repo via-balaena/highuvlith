@@ -180,6 +180,24 @@ modulation at all. Each LELE exposure carries only every other line, at twice th
 (k₁ = 0.37), which a dry NA 0.93 lens can image.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let source = VuvSource::arf_laser(0.8)?;
+let optics = ProjectionOptics::new(0.93)?;
+let grid = GridConfig::new(256, 1.1875)?; // 304 nm field
+for (label, pitch) in [("target, 76 nm pitch", 76.0), ("one LELE exposure, 152 nm pitch", 152.0)] {
+    let mask = Mask::line_space(38.0, pitch)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    println!("{label}: contrast {:.3}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

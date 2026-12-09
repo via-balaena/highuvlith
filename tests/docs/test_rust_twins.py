@@ -30,7 +30,7 @@ from test_site_examples import NUM_RE, ROOT, TIMEOUT_S, Block, doc_files, run_bl
 
 MARKER_RE = re.compile(r"^[ \t]*<!--\s*(verify-example|example-skip:\s*\S.*)\s*-->\s*$")
 #: The fewest Rust examples with a Python twin the pages may hold.
-MIN_TWINS = 15
+MIN_TWINS = 23
 
 
 @dataclass

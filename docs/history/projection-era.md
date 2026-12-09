@@ -198,6 +198,30 @@ resolves 0.8 µm lines: the first diffraction orders of a 1.6 µm pitch fall at 
 NA 0.28 pupil. The 1994 i-line lens images them easily.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::{LithographySource, VuvSource};
+use highuvlith_core::types::GridConfig;
+
+let mask = Mask::line_space(800.0, 1600.0)?;
+let grid = GridConfig::new(128, 25.0)?; // 3.2 um field = 2 periods
+let tools = [
+    ("GCA DSW 4800 (1978)", VuvSource::hg_g_line(0.5)?, 0.28),
+    ("Nikon NSR-1505G4D (1987)", VuvSource::hg_g_line(0.5)?, 0.45),
+    ("Nikon NSR-2205i11D (1994)", VuvSource::hg_i_line(0.5)?, 0.63),
+];
+for (name, source, na) in &tools {
+    let optics = ProjectionOptics::new(*na)?;
+    let engine = AerialImageEngine::with_settings(source, &optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    let r = optics.rayleigh_resolution(source.wavelength_nm());
+    println!("{name}: 0.61 lambda/NA = {r:.0} nm, contrast at 1.6 um pitch = {contrast:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

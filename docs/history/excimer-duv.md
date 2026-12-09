@@ -252,6 +252,25 @@ contrast stays low because only the outer part of the disc contributes. A dipole
 source puts most of its light where it helps.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let mask = Mask::line_space(90.0, 180.0)?;
+let optics = ProjectionOptics::new(0.80)?;
+let grid = GridConfig::new(128, 2.8125)?; // 360 nm field = 2 periods
+for sigma in [0.3, 0.5, 0.7, 0.9] {
+    let source = VuvSource::krf_laser(sigma)?;
+    let engine = AerialImageEngine::with_settings(&source, &optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    println!("sigma = {sigma:.1}: contrast = {contrast:.3}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

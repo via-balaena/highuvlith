@@ -121,6 +121,22 @@ The optic of Kinoshita's and Bell Labs' first experiments, and of today's micro-
 at the 0.3-class NA of early EUV imaging research, on 30 nm lines and spaces.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.5)?;
+let optics = SchwarzschildObjective::new(0.3)?;
+let mask = Mask::line_space(30.0, 60.0)?;
+let grid = GridConfig::new(128, 1.875)?; // 240 nm field = 4 periods
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+println!("contrast: {:.3}", engine.image_contrast(&engine.compute(&mask, 0.0)));
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -331,6 +347,28 @@ story from there, and [beyond EUV](../future/beyond-euv.md) looks at wavelengths
 8 nm lines and spaces put k₁ at 0.20 for an NXE-class 0.33-NA pupil, below the single-exposure
 limit, and at 0.33 for High-NA. The High-NA preset assumes a central obscuration of 0.2 NA,
 and neither pupil is anamorphic.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::types::GridConfig;
+
+let source = LppSource::sn_13nm5(0.9)?;
+let mask = Mask::line_space(8.0, 16.0)?;
+let grid = GridConfig::new(128, 1.0)?; // 128 nm field = 8 periods
+let tools = [
+    ("NXE, NA 0.33", EuvProjectionOptics::nxe_033()),
+    ("High-NA, NA 0.55", EuvProjectionOptics::high_na_055()),
+];
+for (label, optics) in &tools {
+    let engine = AerialImageEngine::with_settings(&source, optics, grid.clone(), Default::default())?;
+    let contrast = engine.image_contrast(&engine.compute(&mask, 0.0));
+    println!("{label}: contrast of a 16 nm pitch = {contrast:.3}");
+}
+```
 
 <!-- verify-example -->
 ```python
