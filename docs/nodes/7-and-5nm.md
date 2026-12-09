@@ -213,9 +213,11 @@ subject of [the stochastic frontier](../future/stochastic-frontier.md) in the fu
 
 Take the aerial image of a 20 nm contact array at 30 and 60 mJ/cm² (intensities are relative
 to the clear field), convert intensity to photons with the source wavelength, and sample
-Poisson counts for many contacts. highuvlith's stochastic module runs the full version of
-this, per pixel and with Gamma-distributed dose jitter, and turns it into LER/LWR
-(`huv.compute_ler_lwr`); the grades are in the ledger below.
+Poisson counts for many contacts. Each line prints the Poisson 3σ, 300/√N in percent, and the
+spread of 20,000 sampled holes as a multiple of it. highuvlith's stochastic module runs the
+full version of this, per pixel and with Gamma-distributed dose jitter, and turns it into
+LER/LWR (`stochastic::compute_ler_lwr` in Rust, `huv.compute_ler_lwr` in Python); the grades
+are in the ledger below.
 
 <!-- verify-example -->
 ```rust
@@ -238,11 +240,16 @@ let peak = image.iter().cloned().fold(0.0, f64::max);
 let in_holes: f64 = image.iter().filter(|&&i| i > 0.5 * peak).sum(); // pixels inside the 4 holes
 for dose in [30.0, 60.0] {
     let mean = dose * per_nm2 * in_holes * 1.25 * 1.25 / 4.0; // photons per hole
-    // rand draws other samples than numpy does; the 3σ prints the same.
-    let n: Vec<f64> = Poisson::new(mean)?.sample_iter(StdRng::seed_from_u64(0)).take(20_000).collect();
+    let three_sigma = 300.0 / mean.sqrt(); // Poisson 3σ in %
+    // rand draws other samples than numpy does, so the sampled spread is printed
+    // only as a ratio to Poisson's 3σ, to one decimal.
+    let n: Vec<f64> = Poisson::new(mean)?.sample_iter(StdRng::seed_from_u64(0)).take(20_000).collect(); // 20,000 holes
     let average = n.iter().sum::<f64>() / n.len() as f64;
     let sd = (n.iter().map(|c| (c - average).powi(2)).sum::<f64>() / n.len() as f64).sqrt();
-    println!("{dose:.0} mJ/cm²: {mean:.0} photons/hole, 3σ = {:.1} %", 300.0 * sd / average);
+    println!(
+        "{dose:.0} mJ/cm²: {mean:.0} photons/hole, 3σ = 300/√N = {three_sigma:.1} %, sampling gives {:.1}× that",
+        300.0 * sd / average / three_sigma
+    );
 }
 ```
 
@@ -259,15 +266,17 @@ per_nm2 = 1e-17 / (1239.84193 / src.wavelength_nm * 1.602176634e-19)   # ≈ 0.6
 hole = img > 0.5 * img.max()                                 # pixels inside the 4 holes
 for dose in (30.0, 60.0):
     mean = dose * per_nm2 * img[hole].sum() * 1.25**2 / 4    # photons per hole
-    n = np.random.default_rng(0).poisson(mean, 20_000)
-    print(f"{dose:.0f} mJ/cm²: {mean:.0f} photons/hole, 3σ = {300 * n.std() / n.mean():.1f} %")
+    three_sigma = 300 / np.sqrt(mean)                         # Poisson 3σ in %
+    n = np.random.default_rng(0).poisson(mean, 20_000)        # 20,000 holes
+    print(f"{dose:.0f} mJ/cm²: {mean:.0f} photons/hole, 3σ = 300/√N = {three_sigma:.1f} %, "
+          f"sampling gives {300 * n.std() / n.mean() / three_sigma:.1f}× that")
 ```
 
 ???+ success "Output"
 
     ```text
-    30 mJ/cm²: 1897 photons/hole, 3σ = 6.9 %
-    60 mJ/cm²: 3794 photons/hole, 3σ = 4.9 %
+    30 mJ/cm²: 1897 photons/hole, 3σ = 300/√N = 6.9 %, sampling gives 1.0× that
+    60 mJ/cm²: 3794 photons/hole, 3σ = 300/√N = 4.9 %, sampling gives 1.0× that
     ```
 
 <figure markdown="span">

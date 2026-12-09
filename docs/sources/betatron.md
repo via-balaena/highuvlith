@@ -51,7 +51,7 @@ description: "The laser-wakefield betatron X-ray source: a planar-orbit, synchro
 | Grade | 🧪 Theoretical |
 | Compare with | [X-ray tube](xray-tube.md) · [Synchrotron](synchrotron.md) (bending-magnet S(y)) · [LPA-FEL](lpa-fel.md) (the same accelerator driving an undulator) |
 
-**Same thing elsewhere:** Python `SourceConfig.betatron()` · TOML `[source] type = "betatron"` · CLI `highuvlith sources --family betatron` · GUI Source panel
+**Same thing elsewhere:** Rust `BetatronSource::lwfa_100tw()` · Python `SourceConfig.betatron()` · TOML `[source] type = "betatron"` · CLI `highuvlith sources --family betatron` · GUI Source panel
 
 </div>
 
@@ -170,7 +170,26 @@ The preset is illustrative within the published ranges, not a specific machine; 
 
 ## Use it
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::betatron::BetatronSource;
+
+// energy MeV, density cm^-3, amplitude um, length mm, charge pC, rep rate Hz
+let src = BetatronSource::new(200.0, 1e19, 1.0, 3.0, 50.0, 10.0)?;
+let quantity = |name: &'static str| src.derived_quantity(name).ok_or(name);
+let (k, e_c) = (quantity("betatron_strength_k")?, quantity("critical_energy_kev")?);
+println!("{} {} keV {}", G(k, 3), G(e_c, 3), G(quantity("photons_per_shot")?, 3));
+let power = src.average_power_w().ok_or("average power")?;
+println!("{} nm {} W", G(src.wavelength_nm(), 3), G(power, 3)); // mean-energy wavelength, average power
+let bins = src.photon_spectrum(64); // [(E_keV, photons per shot)] over [0.1, 8] E_c
+let total: f64 = bins.iter().map(|&(_, n)| n).sum();
+let spectrum: Vec<(f64, f64)> = bins.iter().map(|&(e, n)| (e, n / total)).collect(); // photon fraction
+let flux = src.spectral_flux_density(1000.0, 64); // on-axis photons/s/mm^2/keV at 1 m
+```
 
 <!-- verify-example -->
 ```python

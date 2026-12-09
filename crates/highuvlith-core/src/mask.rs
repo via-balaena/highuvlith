@@ -244,6 +244,24 @@ pub enum SpectrumMethod {
     Raster,
 }
 
+impl SpectrumMethod {
+    /// `analytic`, `mixed` or `raster`: the name the front ends print.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Analytic => "analytic",
+            Self::Mixed => "mixed",
+            Self::Raster => "raster",
+        }
+    }
+}
+
+impl std::fmt::Display for SpectrumMethod {
+    /// Writes [`SpectrumMethod::name`].
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.name())
+    }
+}
+
 impl Mask {
     /// Line/space grating: bright field, opaque lines of width `cd_nm` on a
     /// `pitch_nm` period, one line centred at x = 0, lines running along y.
@@ -2584,5 +2602,13 @@ mod tests {
             row[n / 2] < row[0],
             "line centre darker than the space centre"
         );
+    }
+
+    #[test]
+    fn spectrum_methods_print_their_names() {
+        assert_eq!(SpectrumMethod::Analytic.to_string(), "analytic");
+        assert_eq!(SpectrumMethod::Mixed.to_string(), "mixed");
+        assert_eq!(SpectrumMethod::Raster.name(), "raster");
+        assert_eq!(format!("{:>8}|", SpectrumMethod::Raster), "  raster|");
     }
 }

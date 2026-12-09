@@ -167,6 +167,7 @@ highuvlith/
           cpu.rs                   #     CpuBackend over Fft2D
           parallel.rs              #     Rayon-or-serial map_range / fold_range / chunks
         io/image_export.rs         #   PNG / TIFF export (feature image-export)
+        io/printf.rs               #   numbers as C's printf %g and %e write them
       tests/
         analytical_validation.rs   #   closed forms: Fresnel, Brewster, AR, 3-beam image
         imaging_validation.rs      #   SOCS ≡ independent Abbe sum, resolution, DOF, determinism
@@ -174,6 +175,7 @@ highuvlith/
                                    #   multilayer pupil
         vector_pupil.rs            #   vector pupil closed forms (TE/TM, obliquity, film)
         line_space.rs              #   LineSpace: refusals, immersion, TE/TM, process window
+        printf.rs                  #   io::printf against Python's format, case by case
         vector_imaging.rs          #   engine-level vector imaging
         proptest_physics.rs        #   property tests on thin-film reflectance
         test_mnsl.rs               #   MNSL integration tests

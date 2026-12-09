@@ -57,6 +57,11 @@ in [`pyproject.toml`](../pyproject.toml) (`viz`, `interactive`, `notebook`, `hdf
 ### Check it worked
 
 <!-- verify-example -->
+```rust
+println!("{}", highuvlith_core::VERSION);
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

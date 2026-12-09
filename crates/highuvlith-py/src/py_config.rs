@@ -1,6 +1,6 @@
 use pyo3::prelude::*;
 
-use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType, SpectrumMethod};
+use highuvlith_core::mask::{LineOrientation, Mask, MaskFeature, MaskType};
 use highuvlith_core::optics::euv::EuvProjectionOptics;
 use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
 use highuvlith_core::optics::zone_plate::FresnelZonePlate;
@@ -2320,11 +2320,7 @@ impl PyMaskConfig {
     /// How `spectrum` evaluates this mask on `grid`: "analytic", "mixed" or
     /// "raster".
     fn spectrum_method(&self, grid: &PyGridConfig) -> &'static str {
-        match self.inner.spectrum_method(&grid.inner) {
-            SpectrumMethod::Analytic => "analytic",
-            SpectrumMethod::Mixed => "mixed",
-            SpectrumMethod::Raster => "raster",
-        }
+        self.inner.spectrum_method(&grid.inner).name()
     }
 
     /// Raise ValueError on invalid feature parameters.

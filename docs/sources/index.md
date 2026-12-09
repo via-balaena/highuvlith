@@ -288,6 +288,20 @@ Every family reports `derived_quantities()`: physics computed from its machine p
 <summary>Example: every derived quantity of the FLASH-class XFEL preset</summary>
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::{E, G};
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::xfel::XfelSource;
+
+let src = XfelSource::flash_13nm5();
+for q in src.derived_quantities() {
+    println!("{:32} {:12} {}", q.name, E(q.value, 4), q.unit);
+}
+let rho = src.derived_quantity("pierce_parameter_1d").ok_or("pierce_parameter_1d")?;
+println!("{}", G(rho, 3));
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

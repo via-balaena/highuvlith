@@ -368,8 +368,8 @@ LER and LWR are the 3σ spreads over realizations. It is therefore an edge-place
 linewidth statistic driven by photon and source statistics, not a full resist-stochastics
 simulation. The capability matrix grades the photon-statistics row ✅; the module header calls
 the overall model 🔶 Simplified, which is the more useful reading for LER numbers. The Monte Carlo
-is available from Rust (`compute_ler_lwr`); from Python, the photon arithmetic and the
-dose-limited throughput model are the handles, as below.
+is `compute_ler_lwr`, in Rust and from Python; the examples below work from the photon
+arithmetic and the dose-limited throughput model.
 
 ## Try it in highuvlith
 
@@ -378,6 +378,23 @@ dose-limited throughput model are the handles, as below.
 Incident photons per (half-pitch)² at 30 mJ/cm² from the Sn LPP preset's wavelength, then
 the fraction a 35 nm film absorbs for an organic-like (5 µm⁻¹) and a tin-like (15 µm⁻¹)
 resist. The 5.8 nm row is the hypothetical Hyper-NA point from the chart.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+
+let euv = LppSource::sn_13nm5(0.9)?;
+let e_photon_j = 1239.84193 / euv.wavelength_nm() * 1.602176634e-19;
+let per_nm2 = 30.0 * 1e-17 / e_photon_j; // incident photons/nm² at 30 mJ/cm²
+let film_um = 0.035; // 35 nm resist film
+for (label, hp) in [("NA 0.33, 13 nm", 13.0_f64), ("NA 0.55, 8 nm", 8.0), ("NA 0.75?, 5.8 nm", 5.8)] {
+    for (resist, alpha) in [("CAR ~5/um", 5.0_f64), ("MOR ~15/um", 15.0)] {
+        let n = per_nm2 * hp.powi(2) * (1.0 - (-alpha * film_um).exp());
+        println!("{label:17} {resist:11} {n:6.0} absorbed   3-sigma {:5.1} %", 300.0 / n.sqrt());
+    }
+}
+```
 
 <!-- verify-example -->
 ```python

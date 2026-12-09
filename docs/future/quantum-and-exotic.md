@@ -493,6 +493,20 @@ exposure times for the disputed cross-section range, plus the comparison with a
 production scanner.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::entangled::EntangledPhotonSource;
+
+// N = 2 NOON source at the F2 wavelength; the default pair rate is 1e6 pairs/s
+let src = EntangledPhotonSource::noon(157.63, 2, 1.0)?;
+for q in src.derived_quantities() {
+    println!("{:34} {:11} {}", q.name, G(q.value, 3), q.unit);
+}
+println!("one year = 3.16e7 s");
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -525,9 +539,27 @@ print("one year = 3.16e7 s")
 
 ### Exotic sources against 250 W
 
-Average power of three compact sources, from the simulator's presets (the Smith–Purcell
+Average power of four compact sources, from the simulator's presets (the Smith–Purcell
 number is an order-of-magnitude estimate with an assumed coupling), compared with
 250 W in band at intermediate focus.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::E;
+use highuvlith_core::source::{LithographySource, SourceKind};
+use highuvlith_core::source_models::{hhg::HhgSource, smith_purcell::SmithPurcellSource, sxrl::SxrlSource};
+
+let sources = [
+    ("Smith-Purcell, 30 keV / 10 nA", SourceKind::SmithPurcell(SmithPurcellSource::euv_13nm5()?)),
+    ("Ni-like Ag soft-X-ray laser", SourceKind::Sxrl(SxrlSource::ag_13nm9()?)),
+    ("Ne-like Ar capillary laser", SourceKind::Sxrl(SxrlSource::ar_46nm9()?)),
+    ("HHG in neon, harmonic 59", SourceKind::Hhg(HhgSource::ne_800nm_13nm5()?)),
+];
+for (name, src) in &sources {
+    let p = src.average_power_w().ok_or("average power")?;
+    println!("{name:32} {:6.2} nm {:9} W  x{:8} short", src.wavelength_nm(), E(p, 2), E(250.0 / p, 1));
+}
+```
 
 <!-- verify-example -->
 ```python

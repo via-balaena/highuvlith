@@ -51,7 +51,7 @@ description: "The Smith–Purcell free-electron grating source: exact dispersion
 | Grade | 🧪 Theoretical |
 | Compare with | [Inverse Compton](inverse-compton.md) · [SSMB](ssmb.md) · [Synchrotron](synchrotron.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.smith_purcell()` · TOML `[source] type = "smith_purcell"` · CLI `highuvlith sources --family smith_purcell` · GUI Source panel
+**Same thing elsewhere:** Rust `SmithPurcellSource::euv_13nm5()` · Python `SourceConfig.smith_purcell()` · TOML `[source] type = "smith_purcell"` · CLI `highuvlith sources --family smith_purcell` · GUI Source panel
 
 </div>
 
@@ -169,7 +169,24 @@ For the preset `euv_13nm5` (30 keV, β = 0.328, derived period 4.433 nm, m = 1, 
 
 ## Use it
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::smith_purcell::SmithPurcellSource;
+
+// 13.5 nm from 30 keV electrons, first order at 90 degrees, period derived
+let sp = SmithPurcellSource::for_wavelength(13.5, 30.0, 1, 90.0)?;
+let power = sp.average_power_w().ok_or("average power")?;
+println!("{:?} {} W", sp.wavelength_nm(), G(power, 3)); // estimate, assumed coupling
+let vdw = SmithPurcellSource::new(30.0, 0.335, 1, 90.0)?; // graphite-like lattice period
+println!("{} nm", G(vdw.wavelength_nm(), 3));
+let quantity = |name: &'static str| sp.derived_quantity(name).ok_or(name);
+let rate = quantity("photon_rate_per_na")?;
+println!("{} {} {}", G(rate, 3), G(quantity("ideal_coupling_power_w")?, 3), G(quantity("hvm_power_gap")?, 3));
+```
 
 <!-- verify-example -->
 ```python
