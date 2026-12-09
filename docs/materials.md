@@ -33,7 +33,7 @@ description: "The materials database: CXRO/Henke optical constants, NIST X-ray a
 | Materials database | 🔶 Simplified | VUV tables approximate; resist entries are stand-ins; no extrapolation | [Coverage](#refractive-index-coverage) |
 | EUV/BEUV multilayer mirrors | ✅ Implemented | abrupt layers at bulk densities, one roughness per interface | [Multilayer mirrors](#multilayer-mirrors) |
 
-**Same thing elsewhere:** Python `api.xray_optical_constants("Mo", [13.5])` · CLI `highuvlith materials --wavelength 13.5` · TOML `[optics.multilayer_pupil]`, `[deep] mode = "volumetric"` · GUI Optics panel (multilayer pupil) · physics → [Thin film](processes/thin-film.md)
+**Same thing elsewhere:** Rust `henke::Material::with_default_density("Mo")?.delta_beta(13.5)` · Python `api.xray_optical_constants("Mo", [13.5])` · CLI `highuvlith materials --wavelength 13.5` · TOML `[optics.multilayer_pupil]`, `[deep] mode = "volumetric"` · GUI Optics panel (multilayer pupil) · physics → [Thin film](processes/thin-film.md)
 
 </div>
 
