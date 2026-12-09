@@ -279,6 +279,24 @@ class TestExactSpectrum:
         assert np.count_nonzero(s) == 1
         assert mask.spectrum_method(huv.GridConfig(size=32, pixel_nm=2.0)) == "analytic"
 
+    def test_spectrum_method_names_the_mixed_and_raster_paths(self):
+        # The engine's own cases (mask.rs): a bow-tie polygon takes the mixed path,
+        # a triangle overlapping a rectangle the raster one.
+        grid = huv.GridConfig(size=64, pixel_nm=4.0)
+        bow = huv.MaskConfig.from_features(
+            [{"type": "polygon", "vertices": [(-40.0, -20.0), (40.0, 20.0), (40.0, -20.0), (-40.0, 20.0)]}],
+            dark_field=True,
+        )
+        assert bow.spectrum_method(grid) == "mixed"
+        both = huv.MaskConfig.from_features(
+            [
+                {"type": "polygon", "vertices": [(-30.0, -30.0), (30.0, -30.0), (-30.0, 30.0)]},
+                {"type": "rect", "x": 0.0, "y": 0.0, "w": 20.0, "h": 20.0},
+            ],
+            dark_field=True,
+        )
+        assert both.spectrum_method(grid) == "raster"
+
     def test_rect_matches_closed_form(self):
         # S[k] = N^2 c(m) exp(-i pi (mx + my)(N-1)/N), c = separable sinc product.
         n, p = 64, 4.0

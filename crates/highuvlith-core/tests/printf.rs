@@ -383,6 +383,9 @@ fn a_width_right_aligns_unless_the_format_says_otherwise() {
     assert_eq!(format!("{:>10}|", G(1234.5678, 4)), "      1235|");
     assert_eq!(format!("{:<10}|", G(1234.5678, 4)), "1235      |");
     assert_eq!(format!("{:^10}|", G(1234.5678, 4)), "   1235   |");
+    // An odd gap puts the extra fill on the right, as Python 3.12.16 wrote it.
+    assert_eq!(format!("{:^9}|", G(1234.5678, 4)), "  1235   |");
+    assert_eq!(format!("{:*^11}|", E(0.000_015, 2)), "*1.50e-05**|");
     assert_eq!(format!("{:*>10}|", E(0.000_015, 2)), "**1.50e-05|");
     assert_eq!(format!("{:3}|", E(0.000_015, 2)), "1.50e-05|"); // narrower than the text
     assert_eq!(format!("{}|", G(-0.0729, 3)), "-0.0729|");
