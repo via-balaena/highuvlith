@@ -48,7 +48,7 @@ description: "LIGA deep X-ray lithography in highuvlith: the bending-magnet or t
 | Hard X-ray tube (W / Mo / Cu / Rh, 5–300 kV) | 🔶 Simplified | Kramers continuum, empirical line yields | [Spectrum](#spectrum-and-absolute-flux) |
 | Laser-wakefield betatron X-rays | 🧪 Theoretical | relative synchrotron-like spectrum only | [Betatron](../sources/betatron.md) |
 
-**Same thing elsewhere:** Python `api.liga_edge_profile(dx_nm=10.0)` · CLI `deep --config examples/liga.toml` · TOML `[[deep.filters]]` · GUI LIGA depth dose · physics → [pipeline](../pipeline.md)
+**Same thing elsewhere:** Rust `deep_xray::fresnel_edge_profile_1d(&config, -3000.0, 3000.0, 10.0, &depths)` · Python `api.liga_edge_profile(dx_nm=10.0)` · CLI `deep --config examples/liga.toml` · TOML `[[deep.filters]]` · GUI LIGA depth dose · physics → [pipeline](../pipeline.md)
 
 </div>
 
@@ -204,7 +204,59 @@ Everything lives in [`crates/highuvlith-core/src/deep_xray.rs`](../../crates/hig
 
 ## Usage
 
-### Python
+### Rust and Python
+
+In Rust, a `DeepXrayConfig` from `pmma_default` with the fields the example changes, then `fresnel_sampling`, `expose_depth` and `fresnel_edge_profile_1d`; the run's warnings are the sampling's, then the exposure's. In Python, `api.simulate_liga` and `api.liga_edge_profile`:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::deep_xray::{
+    expose_depth, fresnel_edge_profile_1d, fresnel_sampling, BeamFilter, BendingMagnetBeamline,
+    DeepXrayConfig, XraySpectrum,
+};
+use highuvlith_core::materials::attenuation::Compound;
+use highuvlith_core::source_models::synchrotron::SynchrotronSource;
+use highuvlith_core::types::GridConfig;
+
+let src = SynchrotronSource::liga_bending_magnet(); // 2.5 GeV, 1.5 T, 200 mA
+let beamline = BendingMagnetBeamline::from_synchrotron(&src, 15.0, 5.0, 50.0) // 15 m, 5 mrad, 50 mm scan
+    .ok_or("not a bending magnet")?;
+beamline.validate()?;
+let al = BeamFilter::new(Compound::from_spec("Al")?, 20.0);
+let config = DeepXrayConfig {
+    filters: vec![al.clone()],
+    ..DeepXrayConfig::pmma_default(XraySpectrum::BendingMagnetBeamline(beamline))
+};
+let sampling = fresnel_sampling(&config, &GridConfig::new(128, 200.0)?);
+let r = expose_depth(&config);
+let time_s = r.exposure_time_estimate.ok_or("relative spectrum")?;
+let charge = r.exposure_charge_ma_h.ok_or("no ring current")?;
+println!("top/bottom {:.2}, {time_s:.0} s, {charge:.1} mA h", r.dose_ratio);
+let warnings: Vec<String> = sampling.warnings.iter().chain(&r.warnings).map(|w| format!("'{w}'")).collect();
+println!("[{}]", warnings.join(", ")); // here: the 200 nm pixel under-resolves the Fresnel scale
+
+// Fine sidewall analysis at 10 nm sampling (exact straight-edge Fresnel solution)
+let edge_config = DeepXrayConfig {
+    filters: vec![al],
+    ..DeepXrayConfig::pmma_default(XraySpectrum::BendingMagnet { critical_energy_kev: 6.23 })
+};
+let depths: Vec<f64> = (0..5).map(|k| k as f64 / 4.0 * edge_config.resist_thickness_um).collect();
+let p = fresnel_edge_profile_1d(&edge_config, -3000.0, 3000.0, 10.0, &depths)?;
+let edges: Vec<String> = p
+    .edge_positions_nm(2.5)
+    .iter()
+    .map(|x| x.map_or("None".into(), |x| format!("{x:.1}")))
+    .collect();
+println!("[{}] {:.4} deg", edges.join(", "), p.sidewall_angle_deg(2.5).ok_or("no sidewall")?);
+
+// Absolute flux-density table at the mask (e.g. an X-ray tube; contract C5)
+let table = XraySpectrum::from_flux_density(&[(7.999, 2.5e14), (8.001, 2.5e14)])?;
+let r2 = expose_depth(&DeepXrayConfig {
+    resist_thickness_um: 200.0,
+    membrane: BeamFilter::new(Compound::from_spec("Ti")?, 0.0),
+    ..DeepXrayConfig::pmma_default(table)
+});
+```
 
 <!-- verify-example -->
 ```python
