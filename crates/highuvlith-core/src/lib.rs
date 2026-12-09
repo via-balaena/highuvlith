@@ -59,6 +59,9 @@
 //! # }
 //! ```
 
+/// This crate's version, as its `Cargo.toml` states it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod aerial;
 pub mod compute;
 pub mod deep_xray;

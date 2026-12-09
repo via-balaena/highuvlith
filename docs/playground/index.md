@@ -173,6 +173,17 @@ line-width roughness estimates (see [research modules](../research-modules.md) a
 [stochastics rows](../capability-matrix.md#stochastics) of the matrix).
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::source_models::throughput::{photons_per_square, relative_shot_noise};
+
+for wavelength_nm in [13.5, 193.0] {
+    let n = photons_per_square(30.0, wavelength_nm, 20.0);
+    let noise = 100.0 * relative_shot_noise(30.0, wavelength_nm, 20.0);
+    println!("{wavelength_nm:5.1} nm: {n:8.0} photons in a 20 nm square at 30 mJ/cm2, 1-sigma {noise:.2} %");
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 

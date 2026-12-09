@@ -305,6 +305,21 @@ ArF preset sits at 193.37 nm, a little above the nominal 193 nm, so its count co
 out slightly higher than the tile above.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::source::{LithographySource, SourceKind, VuvSource};
+use highuvlith_core::source_models::lpp::LppSource;
+
+const HC_EV_NM: f64 = 1239.84193;
+const EV_J: f64 = 1.602176634e-19;
+let sources = [SourceKind::Vuv(VuvSource::arf_laser(0.7)?), SourceKind::Lpp(LppSource::sn_13nm5(0.9)?)];
+for source in &sources {
+    let e_photon = HC_EV_NM / source.wavelength_nm() * EV_J; // J per photon
+    let n = 30e-3 * 1e-14 / e_photon * 100.0; // 30 mJ/cm^2 on 10 x 10 nm
+    println!("{:6.2} nm: {n:6.0} photons, shot noise {:.1} %", source.wavelength_nm(), 100.0 / n.sqrt());
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
