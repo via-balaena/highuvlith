@@ -512,6 +512,22 @@ intermediate focus and the drive-laser watts needed per watt of in-band light. T
 numbers are a projection built on lab conversion efficiencies.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+
+for src in [LppSource::sn_13nm5(0.9)?, LppSource::gd_6nm7(0.9)?] {
+    let p_if = src.derived_quantity("in_band_power_at_if").unwrap_or(f64::NAN);
+    let per_watt = src.derived_quantity("drive_watts_per_if_watt").unwrap_or(f64::NAN);
+    let photons = 1e-17 / (1239.84193 / src.wavelength_nm() * 1.602176634e-19);
+    println!(
+        "{:4.1} nm: {p_if:6.1} W at IF, {per_watt:5.0} W of laser per IF watt, {photons:.3} photons/nm² per mJ/cm²",
+        src.wavelength_nm()
+    );
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -536,6 +552,26 @@ for src in (huv.SourceConfig.lpp_sn_13nm5(0.9), huv.SourceConfig.lpp_gd_6nm7(0.9
 Photon energy, photons per nm² per mJ/cm², and the average power each preset reports.
 The DUV numbers are laser output, the EUV numbers in-band power at intermediate focus;
 the Gd value is a projection built on lab conversion efficiencies.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::source::{LithographySource, SourceKind, VuvSource};
+use highuvlith_core::source_models::lpp::LppSource;
+
+let sources = [
+    ("KrF 248 nm", SourceKind::Vuv(VuvSource::krf_laser(0.7)?)),
+    ("ArF 193 nm", SourceKind::Vuv(VuvSource::arf_laser(0.7)?)),
+    ("F2 157 nm", SourceKind::Vuv(VuvSource::f2_laser(0.7)?)),
+    ("Sn LPP 13.5 nm", SourceKind::Lpp(LppSource::sn_13nm5(0.9)?)),
+    ("Gd LPP 6.7 nm", SourceKind::Lpp(LppSource::gd_6nm7(0.9)?)),
+];
+for (name, src) in &sources {
+    let e_ev = 1239.84193 / src.wavelength_nm(); // photon energy
+    let per_nm2 = 1e-17 / (e_ev * 1.602176634e-19); // photons/nm² per mJ/cm²
+    let p = src.average_power_w().ok_or("average power")?;
+    println!("{name:15} {e_ev:6.1} eV {per_nm2:6.2} /nm² per mJ/cm² {p:7.1} W");
+}
+```
 
 <!-- verify-example -->
 ```python

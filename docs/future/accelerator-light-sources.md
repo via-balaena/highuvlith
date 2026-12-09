@@ -462,6 +462,27 @@ their docstrings say so. The benchmark is the production tin source's in-band
 power at IF.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::{LithographySource, LpaFelSource, SourceKind};
+use highuvlith_core::source_models::{ics::IcsSource, lpp::LppSource, ssmb::SsmbSource, xfel::XfelSource};
+
+let presets = [
+    ("Sn LPP (production class)", SourceKind::Lpp(LppSource::sn_13nm5(0.9)?)),
+    ("FLASH-like SASE FEL", SourceKind::Xfel(XfelSource::flash_13nm5())),
+    ("CW-SC linac FEL (projection)", SourceKind::Xfel(XfelSource::cw_sc_13nm5())),
+    ("ERL-FEL (projection)", SourceKind::Xfel(XfelSource::erl_13nm5())),
+    ("SSMB 1 kW (projection)", SourceKind::Ssmb(SsmbSource::euv_1kw_13nm5()?)),
+    ("ICS design point", SourceKind::Ics(IcsSource::compact_euv_13nm5()?)),
+    ("LPA-FEL 25 nm (projection)", SourceKind::LpaFel(LpaFelSource::bella_target_25nm(0.7)?)),
+];
+for (name, src) in &presets {
+    let p = src.average_power_w().ok_or("average power")?;
+    println!("{name:30} {:5.1} nm {:10} W  {:9} x 250 W", src.wavelength_nm(), G(p, 4), G(p / 250.0, 2));
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -507,6 +528,28 @@ for the LPA-FEL target.
 
 `derived_quantities()` shows the physics behind a number. For SSMB the key input
 is the bunching factor, and the power scales as its square.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::ssmb::{SsmbRadiator, SsmbSource};
+
+let ssmb = SsmbSource::euv_1kw_13nm5()?;
+for q in ssmb.derived_quantities() {
+    println!("{:26} {:12} {}", q.name, G(q.value, 4), q.unit);
+}
+
+// 1 A, 100-period, K = 1.6 radiator; the power is derived from b (P ∝ b²)
+for b in [0.02, 0.05, 0.0729, 0.1, 0.1458] {
+    let radiator = SsmbRadiator { average_current_a: 1.0, peak_current_a: 1.0, bunching_factor: b, num_periods: 100, k: 1.6 };
+    // 400 MeV ring, 1053 nm modulation, 13.5 nm, 1 kW projection
+    let src = SsmbSource::new(400.0, 1053.0, 13.5, 1000.0)?.with_radiator(radiator)?;
+    let sigma = src.derived_quantity("microbunch_rms_length").ok_or("microbunch_rms_length")?;
+    let p = src.average_power_w().ok_or("average power")?;
+    println!("b = {b:<6}  P = {p:7.1} W   microbunch {sigma:.1} nm rms");
+}
+```
 
 <!-- verify-example -->
 ```python
