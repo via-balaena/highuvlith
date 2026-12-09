@@ -37,7 +37,7 @@ description: "One pupil contract, four optics: refractive dry and immersion lens
 | **FresnelZonePlate** | uniform first-order pupil, cutoff 1/(2Δr_N), strongly chromatic | 1–30 nm (EUV to soft X-ray) | ✅ Implemented | [zone plate](#fresnel-zone-plate) |
 | **MultilayerPupil** (opt-in) | angle-dependent Mo/Si or La/B amplitude and phase on the two reflective optics | 13.5 nm, 6.x nm | 🔶 Simplified | [multilayer pupil](#multilayer-pupil) |
 
-**Same thing elsewhere:** Python `OpticsConfig(numerical_aperture=0.75)` · CLI `highuvlith simulate` · TOML `[optics] type = "refractive"` · GUI Optics panel · physics → [Pipeline, Stage 2](pipeline.md#stage-2--optics)
+**Same thing elsewhere:** Rust `ProjectionOptics::new(0.75)` · Python `OpticsConfig(numerical_aperture=0.75)` · CLI `highuvlith simulate` · TOML `[optics] type = "refractive"` · GUI Optics panel · physics → [Pipeline, Stage 2](pipeline.md#stage-2--optics)
 
 </div>
 

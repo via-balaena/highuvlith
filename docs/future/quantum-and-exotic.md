@@ -539,7 +539,7 @@ print("one year = 3.16e7 s")
 
 ### Exotic sources against 250 W
 
-Average power of three compact sources, from the simulator's presets (the Smith–Purcell
+Average power of four compact sources, from the simulator's presets (the Smith–Purcell
 number is an order-of-magnitude estimate with an assumed coupling), compared with
 250 W in band at intermediate focus.
 

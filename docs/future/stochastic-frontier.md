@@ -368,8 +368,8 @@ LER and LWR are the 3σ spreads over realizations. It is therefore an edge-place
 linewidth statistic driven by photon and source statistics, not a full resist-stochastics
 simulation. The capability matrix grades the photon-statistics row ✅; the module header calls
 the overall model 🔶 Simplified, which is the more useful reading for LER numbers. The Monte Carlo
-is available from Rust (`compute_ler_lwr`); from Python, the photon arithmetic and the
-dose-limited throughput model are the handles, as below.
+is `compute_ler_lwr`, in Rust and from Python; the examples below work from the photon
+arithmetic and the dose-limited throughput model.
 
 ## Try it in highuvlith
 

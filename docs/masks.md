@@ -33,7 +33,7 @@ description: "The mask model: features and complex transmittance, the simulation
 | Antialiased rasterization | ✅ Implemented | exact area coverage; a 4 × 4 supersampled fallback for overlapping polygons | [Rasterization](#rasterization) |
 | Mask model and types | 🔶 Simplified | Kirchhoff thin mask: no mask 3-D, alternating PSM imaged as binary | [Mask model](#mask-model) |
 
-**Same thing elsewhere:** Python `MaskConfig.line_space(65.0, 180.0)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `[mask]`, `[grid]` · GUI Mask, grid, focus panel · physics → [Simulation pipeline](pipeline.md#stage-3--mask)
+**Same thing elsewhere:** Rust `Mask::line_space(65.0, 180.0)` · Python `MaskConfig.line_space(65.0, 180.0)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `[mask]`, `[grid]` · GUI Mask, grid, focus panel · physics → [Simulation pipeline](pipeline.md#stage-3--mask)
 
 </div>
 
