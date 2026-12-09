@@ -238,7 +238,7 @@ let peak = image.iter().cloned().fold(0.0, f64::max);
 let in_holes: f64 = image.iter().filter(|&&i| i > 0.5 * peak).sum(); // pixels inside the 4 holes
 for dose in [30.0, 60.0] {
     let mean = dose * per_nm2 * in_holes * 1.25 * 1.25 / 4.0; // photons per hole
-    // rand's generator draws other samples than numpy's: the 3σ agrees with Python's to the digit printed.
+    // rand draws other samples than numpy does; the 3σ prints the same.
     let n: Vec<f64> = Poisson::new(mean)?.sample_iter(StdRng::seed_from_u64(0)).take(20_000).collect();
     let average = n.iter().sum::<f64>() / n.len() as f64;
     let sd = (n.iter().map(|c| (c - average).powi(2)).sum::<f64>() / n.len() as f64).sqrt();

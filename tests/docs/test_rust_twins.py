@@ -6,9 +6,10 @@ block follows it directly, marker and fence at its indentation: the pairing
 must be marked ``verify-example``. Each pair is run: the Rust example
 by the program ``crates/highuvlith-doc-examples`` builds (``highuvlith-doc-examples
 <path:line>``), the Python one as ``test_site_examples.py`` runs it. Both must exit cleanly and
-print the same lines, the same text, and every number with its twin's digits to the same last
-place: 360 and 3.60e2 agree, 1 and 1.00 do not, nor 0.0897 and 0.0898. A port prints as many
-digits as its twin, so a number the two compute differently cannot hide in the coarser print.
+print the same lines, character for character but for trailing spaces and how an exponent is
+written: Python's 1.00e+16 and 1.5e-05 are Rust's 1.00e16 and 1.5e-5. A number written
+otherwise (360 and 3.60e2, 1 and 1.00) is another print, so the output recorded after the
+Python block is what both print.
 
 The program is the one at ``HUV_DOC_EXAMPLES``, else ``<CARGO_TARGET_DIR or target>/debug/
 highuvlith-doc-examples``, where ``cargo test -p highuvlith-doc-examples`` builds it. Without
@@ -26,12 +27,11 @@ import subprocess
 import tempfile
 import textwrap
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from test_site_examples import NUM_RE, ROOT, TIMEOUT_S, Block, doc_files, run_block
+from test_site_examples import ROOT, TIMEOUT_S, Block, doc_files, run_block
 
 MARKER_RE = re.compile(r"^[ \t]*<!--\s*(verify-example|example-skip:\s*\S.*)\s*-->\s*$")
 #: The fewest Rust examples with a Python twin the pages may hold.
@@ -119,23 +119,23 @@ def run_rust(rust_id: str) -> subprocess.CompletedProcess:
             return subprocess.CompletedProcess(exc.cmd, -1, exc.stdout or "", f"timed out after {TIMEOUT_S:.0f} s")
 
 
-def digits(token: str) -> tuple:
-    """The sign, the digits and the last place of a number as NUM_RE finds it."""
-    return tuple(Decimal(token).as_tuple())
+EXPONENT_RE = re.compile(r"(?<=\d)[eE]\+?(-?)0*(\d)")
+
+
+def as_rust_writes(line: str) -> str:
+    """``line`` without trailing spaces, a number's exponent written as Rust writes it."""
+    return EXPONENT_RE.sub(r"e\1\2", line.rstrip())
 
 
 def same_print(python_out: str, rust_out: str) -> str | None:
     """None if the outputs agree, else the first difference."""
-    p_lines, r_lines = python_out.strip().splitlines(), rust_out.strip().splitlines()
+    p_lines = [as_rust_writes(ln) for ln in python_out.strip("\n").splitlines()]
+    r_lines = [as_rust_writes(ln) for ln in rust_out.strip("\n").splitlines()]
     if len(p_lines) != len(r_lines):
         return f"{len(p_lines)} lines from Python, {len(r_lines)} from Rust"
     for n, (p, r) in enumerate(zip(p_lines, r_lines), 1):
-        p_norm, r_norm = " ".join(p.split()), " ".join(r.split())
-        if NUM_RE.sub("#", p_norm) != NUM_RE.sub("#", r_norm):
-            return f"line {n} differs in text:\n  python: {p}\n  rust:   {r}"
-        for a, b in zip(NUM_RE.findall(p_norm), NUM_RE.findall(r_norm)):
-            if digits(a) != digits(b):
-                return f"line {n}: {a} (Python) and {b} (Rust) are not the same digits to the same place"
+        if p != r:
+            return f"line {n} differs:\n  python: {p}\n  rust:   {r}"
     return None
 
 
@@ -191,17 +191,22 @@ def test_twins_pair_as_the_rust_parser_does():
     assert not same_code("a();\n", "a(); // changed\n")
 
 
-def test_numbers_compare_to_the_last_digit_printed():
-    assert same_print("Contrast: 0.0897", "Contrast: 0.0897") is None
+def test_prints_compare_as_written():
+    assert same_print("Contrast: 0.0897\n", "Contrast: 0.0897") is None
     assert same_print("Contrast: 0.0897", "Contrast: 0.0898") is not None
+    # Only a number's exponent may be written otherwise, as Rust writes it.
     assert same_print("a 1.5e-05", "a 1.5e-5") is None
-    assert same_print("360 W", "3.60e2 W") is None
     assert same_print("a 1.00e+16 s", "a 1.00e16 s") is None
-    # Python's %g drops trailing zeros: the port must print the twin's places, not more.
+    assert same_print("2e+00 and e+5", "2e0 and e+5") is None
+    assert same_print("a 1.00e+16 s", "a 1.90e16 s") is not None
+    # The same value written otherwise is another print: Python's %g drops trailing zeros.
+    assert same_print("360 W", "3.60e2 W") is not None
     assert same_print("a 1e+16 s", "a 1.00e16 s") is not None
-    assert same_print("a 1e+16 s", "a 1.90e16 s") is not None
     assert same_print("fraction 1", "fraction 1.00") is not None
     assert same_print("a 0.45", "a 0.450") is not None
     assert same_print("a -0.000", "a 0.000") is not None
+    # Spacing counts, but for trailing spaces.
+    assert same_print("a  1", "a 1") is not None
+    assert same_print("a 1  ", "a 1") is None
     assert same_print("a 1", "b 1") is not None
     assert same_print("a 1\nb 2", "a 1") is not None

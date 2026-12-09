@@ -78,7 +78,7 @@ What the test tiers pin:
 | Python | `tests/python/` | Bindings, the `api` helpers, per-family source physics, error mapping |
 | Stub drift | `tests/python/test_stub_drift.py` | `python/highuvlith/_native.pyi` lists every member of the compiled module |
 | Docs examples | `tests/docs/test_site_examples.py`, `crates/highuvlith-doc-examples` | Every verified Python and Rust example in `docs/` and `README.md` runs and prints its recorded output (numbers within a small tolerance) |
-| Rust ports of the Python examples | `tests/docs/test_rust_twins.py` | Each Rust example directly above a Python twin prints the same lines, text and numbers, to the last digit printed |
+| Rust ports of the Python examples | `tests/docs/test_rust_twins.py` | Each Rust example directly above a Python twin prints what its twin prints, but for how an exponent is written |
 | Docs consistency | `tests/docs/test_rosetta.py`, `crates/highuvlith-cli/tests/rosetta.rs`, `test_toml_keys.py`, `test_caption_badges.py` | The canonical run gives the same numbers in Rust, Python, the CLI and the reference page; every TOML key a page lists exists; every figure caption's `Model:` grade equals its matrix row |
 | CLI examples | `crates/highuvlith-cli/tests/examples.rs` | Every `examples/*.toml` runs end to end through the CLI |
 
@@ -119,7 +119,7 @@ the figure checks import the figure modules, so they run with the project venv a
 | docs-site · strict build | `HUV_DOCS_STRICT_NAV=1 NO_MKDOCS_2_WARNING=true mkdocs build --strict` | any warning fails: a nav entry without a page, a missing image, an unresolved anchor |
 | docs-site · visual QA | `python3 -m http.server 8793 --bind 127.0.0.1 --directory site &` then `node scripts/qa_site.mjs --site http://127.0.0.1:8793 --modes light,dark,print,phone --sample` | no horizontal scroll, no MathJax error, no broken image, one visible variant per light/dark pair, every clipped block has its overflow cue, every python fence has its marker (page-form findings warn until `HUV_QA_STRICT=1`) |
 | docs-examples · verified examples | `maturin develop --release && cargo build --release -p highuvlith-cli && pytest tests/docs/test_site_examples.py -q` | every `<!-- verify-example -->` block in `docs/` and `README.md` runs and prints its recorded output |
-| docs-examples · Rust examples | `cargo test -p highuvlith-doc-examples && pytest tests/docs/test_rust_twins.py -q` | every verified Rust block runs and prints its recorded output, and prints what its Python twin prints to the last digit |
+| docs-examples · Rust examples | `cargo test -p highuvlith-doc-examples && pytest tests/docs/test_rust_twins.py -q` | every verified Rust block runs and prints its recorded output, and prints what its Python twin prints, but for how an exponent is written |
 | docs-examples · figure registry | `python docs/figures/sim/make_all.py --check` | both variants of every simulator figure exist within their size caps, every listed page embeds the canonical block, every caption's `Model:` label resolves to a matrix row with the matrix's glyph, the legend blocks and the matrix tile map match the matrix, the readiness CSV matches the matrix |
 | docs-examples · assets | `python docs/figures/check_figures.py --check` | the same for the narrative, schematic and animated assets (`AssetSpec`): light/dark pairs, animated files with a still, pinned hashes of the GUI captures |
 | docs-examples · legend, map, readiness | `python docs/figures/reference/make_legend.py --check && python docs/figures/reference/make_matrix_map.py --check && python docs/figures/future/check_readiness.py` | the generated legend counts, the tile map and the readiness ladder are regenerated from the matrix and compared |
@@ -272,8 +272,9 @@ pytest tests/docs/test_rust_twins.py -q              # each Rust port against it
 - While a page still holds a Python example, its Rust port sits directly above it, both
   marked, and the output after the Python block is the output of both (as in `README.md`).
   `tests/docs/test_rust_twins.py` runs each pair and requires the same lines and text, with
-  every number printed to the same digits as its twin's (`360` and `3.60e2` agree, `1` and
-  `1.00` do not), so a port prints as many digits as its twin. It runs the
+  every number written as its twin writes it but for the exponent, which Rust writes without
+  `+` or leading zeros (`1.00e16` for Python's `1.00e+16`; `360` and `3.60e2` differ, and so
+  do `1` and `1.00`). It runs the
   program at `$HUV_DOC_EXAMPLES`, else `debug/highuvlith-doc-examples` under
   `$CARGO_TARGET_DIR` or `target`, so run `cargo test -p highuvlith-doc-examples` first.
 - Run `--update-outputs` only after a deliberate numeric or format change, and review the
