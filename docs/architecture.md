@@ -121,6 +121,8 @@ highuvlith/
         metrics.rs                 #   sub-pixel CD / ILS / NILS / MEEF, tone-aware periodic
         process.rs                 #   dose-aware process window: FEM, Bossung, ED window,
                                    #   EL-vs-DOF, batch_defocus
+        simulate.rs                #   LineSpace: one call from a line/space grating to its
+                                   #   image, contrast, CD, NILS and process window
         thinfilm.rs                #   transfer-matrix stack: R, T, r, t at any angle, exact
                                    #   in-film intensity S(z)
         resist.rs                  #   Dill exposure, Mack / threshold develop (depth-averaged
@@ -170,6 +172,7 @@ highuvlith/
         imaging_optics_presets.rs  #   immersion, EUV presets, clear-field normalization,
                                    #   multilayer pupil
         vector_pupil.rs            #   vector pupil closed forms (TE/TM, obliquity, film)
+        line_space.rs              #   LineSpace: refusals, immersion, TE/TM, process window
         vector_imaging.rs          #   engine-level vector imaging
         proptest_physics.rs        #   property tests on thin-film reflectance
         test_mnsl.rs               #   MNSL integration tests

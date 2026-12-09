@@ -1060,11 +1060,7 @@ impl PySourceConfig {
     /// Value of one derived quantity by name, or `None` if this source
     /// does not report it.
     fn derived_quantity(&self, name: &str) -> Option<f64> {
-        self.inner
-            .derived_quantities()
-            .into_iter()
-            .find(|q| q.name == name)
-            .map(|q| q.value)
+        self.inner.derived_quantity(name)
     }
 
     /// Dose-limited wafer throughput (simplified scanner model, 🔶) from

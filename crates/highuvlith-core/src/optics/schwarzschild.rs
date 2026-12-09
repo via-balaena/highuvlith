@@ -71,6 +71,22 @@ impl SchwarzschildObjective {
         }
     }
 
+    /// [`Self::euv_standard`] at another numerical aperture: 25 % obscuration, 4× reduction,
+    /// 0.67 per-mirror reflectivity and 3 % flare.
+    pub fn new(na: f64) -> crate::error::Result<Self> {
+        if !(na > 0.0 && na < 1.0) {
+            return Err(crate::error::LithographyError::InvalidParameter {
+                name: "numerical_aperture",
+                value: na,
+                reason: "must be in range (0, 1) and not NaN",
+            });
+        }
+        Ok(Self {
+            numerical_aperture: na,
+            ..Self::euv_standard()
+        })
+    }
+
     /// Create for BEUV at 6.7nm.
     pub fn beuv() -> Self {
         Self {

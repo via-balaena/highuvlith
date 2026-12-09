@@ -127,6 +127,14 @@ pub trait LithographySource: Send + Sync {
     fn derived_quantities(&self) -> Vec<DerivedQuantity> {
         Vec::new()
     }
+
+    /// The value of the derived quantity called `name`, if the model reports one.
+    fn derived_quantity(&self, name: &str) -> Option<f64> {
+        self.derived_quantities()
+            .into_iter()
+            .find(|q| q.name == name)
+            .map(|q| q.value)
+    }
 }
 
 /// A physical quantity a source model derives from its machine parameters
@@ -362,6 +370,43 @@ pub fn validate_sigma(sigma: f64) -> crate::error::Result<()> {
 }
 
 impl VuvSource {
+    /// A laser line at any wavelength: a Lorentzian of `bandwidth_pm` FWHM sampled at
+    /// `spectral_samples` wavelengths, conventional illumination of `sigma`, and the
+    /// F2 preset's pulse energy (10 mJ) and repetition rate (4 kHz).
+    pub fn new(
+        wavelength_nm: f64,
+        sigma: f64,
+        bandwidth_pm: f64,
+        spectral_samples: usize,
+    ) -> crate::error::Result<Self> {
+        let invalid = |name, value, reason| {
+            Err(crate::error::LithographyError::InvalidParameter {
+                name,
+                value,
+                reason,
+            })
+        };
+        if !(wavelength_nm.is_finite() && wavelength_nm > 0.0) {
+            return invalid(
+                "wavelength_nm",
+                wavelength_nm,
+                "must be positive and finite",
+            );
+        }
+        if !(bandwidth_pm.is_finite() && bandwidth_pm >= 0.0) {
+            return invalid("bandwidth_pm", bandwidth_pm, "must be finite and >= 0");
+        }
+        if spectral_samples < 1 {
+            return invalid("spectral_samples", 0.0, "must be at least 1");
+        }
+        Ok(Self {
+            wavelength_nm,
+            bandwidth_pm,
+            spectral_samples,
+            ..Self::f2_laser(sigma)?
+        })
+    }
+
     /// Create an F2 excimer laser source with default parameters.
     pub fn f2_laser(sigma: f64) -> crate::error::Result<Self> {
         validate_sigma(sigma)?;

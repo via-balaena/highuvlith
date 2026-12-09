@@ -2279,6 +2279,20 @@ impl AerialImageEngine {
         2.0 * (1.0 + sigma_max) * f_c
     }
 
+    /// The extremes and contrast of `image`, an image this engine computed, as the
+    /// frontends report them: [`crate::metrics::image_extremes`] for this engine's band
+    /// ([`Self::intensity_cutoff_per_nm`]), so between the pixels where the band allows and
+    /// the pixels' own otherwise.
+    pub fn image_extremes(&self, image: &Grid2D<f64>) -> crate::metrics::ImageExtremes {
+        crate::metrics::image_extremes(image, self.intensity_cutoff_per_nm())
+    }
+
+    /// The contrast `(I_max − I_min) / (I_max + I_min)` of `image`, an image this engine
+    /// computed, from [`Self::image_extremes`].
+    pub fn image_contrast(&self, image: &Grid2D<f64>) -> f64 {
+        self.image_extremes(image).contrast
+    }
+
     /// The engine's copy of the optics.
     pub fn optics(&self) -> &dyn OpticalSystem {
         self.optics.as_ref()

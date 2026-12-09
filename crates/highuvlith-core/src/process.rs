@@ -470,6 +470,17 @@ fn focus_images(engine: &AerialImageEngine, mask: &Mask, focuses: &[f64]) -> Vec
 }
 
 impl ProcessWindow {
+    /// The grade of the process window [`Self::compute`] and
+    /// [`Self::compute_threshold_model`] build, as `docs/capability-matrix.md` grades
+    /// models: 🔶, simplified.
+    pub const STATUS: &'static str = "🔶";
+
+    /// What that process window leaves out.
+    pub const NOTES: [&'static str; 2] = [
+        "constant-threshold resist: a point clears where dose x intensity >= E_th; no blur, diffusion or development",
+        "rectangular process windows only (no ellipse); CD on the y = 0 cut",
+    ];
+
     /// Compute the process window by sweeping dose and focus through the
     /// engine (legacy signature, now dose-aware).
     ///

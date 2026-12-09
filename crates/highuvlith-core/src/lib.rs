@@ -81,6 +81,7 @@ pub mod process;
 pub mod ptychography;
 pub mod quantum;
 pub mod resist;
+pub mod simulate;
 pub mod source;
 pub mod source_models;
 pub mod sraf;
