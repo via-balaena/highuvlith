@@ -271,7 +271,8 @@ pytest tests/docs/test_rust_twins.py -q              # each Rust port against it
 - While a page still holds a Python example, its Rust port sits directly above it, both
   marked, and the output after the Python block is the output of both (as in `README.md`).
   `tests/docs/test_rust_twins.py` runs each pair and requires the same lines and text, with
-  every number equal to its twin's within one unit in the last place printed. It runs the
+  every number printed to the same digits as its twin's (`360` and `3.60e2` agree, `1` and
+  `1.00` do not), so a port prints as many digits as its twin. It runs the
   program at `$HUV_DOC_EXAMPLES`, else `debug/highuvlith-doc-examples` under
   `$CARGO_TARGET_DIR` or `target`, so run `cargo test -p highuvlith-doc-examples` first.
 - Run `--update-outputs` only after a deliberate numeric or format change, and review the
@@ -351,7 +352,7 @@ Checklist before you open the pull request:
 - [ ] the same-PR honesty updates are done: module header, matrix row, page Status line, roadmap, captions
 - [ ] `_native.pyi` covers new bindings
 - [ ] new TOML keys are documented in [docs/configuration.md](docs/configuration.md) and on the family's page
-- [ ] if you touched docs: the strict build, the math linter, `check_docs_badges.py`, lychee and the verified examples pass (`scripts/docs_gates.sh . --examples`)
+- [ ] if you touched docs: the strict build, the math linter, `check_docs_badges.py`, lychee and the verified examples pass (`cargo test -p highuvlith-doc-examples`, then `scripts/docs_gates.sh . --examples`)
 - [ ] if you touched a figure: the generator and its outputs are committed together and `make_all.py --check` passes
 - [ ] a corrected number goes to the matrix audit log
 

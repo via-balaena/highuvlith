@@ -17,8 +17,10 @@
 #                                                ("skip (script absent)" until tokens.py lands)
 #   5   docs/figures/sim/make_all.py --check     (both registries, captions, pages; tolerant until INT)
 #   5b  docs/figures/check_figures.py --check    (standalone form; skipped when absent)
-#   6   --examples: pytest tests/docs            (verify-examples + caption/toml/rosetta tests; the
-#                                                compiled extension is copied from the mirror if absent)
+#   6   --examples: pytest tests/docs            (verify-examples, the Rust twins + caption/toml/rosetta
+#                                                tests; the compiled extension is copied from the mirror
+#                                                if absent; the twins need the program `cargo test -p
+#                                                highuvlith-doc-examples` builds, from the pages as they are)
 #   7   --qa: serve the built site and run scripts/qa_site.mjs --sample in light/dark/print/phone
 #                                                (page-form asserts warn unless HUV_QA_STRICT=1)
 #   8   --figures: LOCAL ONLY — refused when CI is set — regenerate every generator on the figure

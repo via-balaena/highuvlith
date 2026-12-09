@@ -1,8 +1,9 @@
 //! The documentation's Rust examples as one program.
 //!
 //! `highuvlith-doc-examples <path:line>` runs the example whose fence opens on that line, and
-//! `highuvlith-doc-examples --list` prints every example's `path:line`. An example that returns
-//! an error exits 1 with the error on stderr; one that panics exits 101.
+//! `highuvlith-doc-examples --list` prints every example's `path:line`, and
+//! `highuvlith-doc-examples --source <path:line>` the code that example was compiled from. An
+//! example that returns an error exits 1 with the error on stderr; one that panics exits 101.
 
 use std::process::ExitCode;
 
@@ -17,6 +18,16 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        [flag, id] if flag == "--source" => match SOURCES.iter().find(|(name, _)| name == id) {
+            Some((_, code)) => {
+                print!("{code}");
+                ExitCode::SUCCESS
+            }
+            None => {
+                eprintln!("no Rust example opens on {id}; --list prints them");
+                ExitCode::from(2)
+            }
+        },
         [id] => match EXAMPLES.iter().find(|(name, _)| name == id) {
             Some((_, example)) => match example() {
                 Ok(()) => ExitCode::SUCCESS,
@@ -31,7 +42,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            eprintln!("usage: highuvlith-doc-examples <path:line> | --list");
+            eprintln!("usage: highuvlith-doc-examples <path:line> | --source <path:line> | --list");
             ExitCode::from(2)
         }
     }

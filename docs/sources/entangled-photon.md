@@ -212,10 +212,10 @@ import highuvlith as huv
 
 src = huv.SourceConfig.entangled_noon(wavelength_nm=157.63, n=2, fidelity=0.9,
                                       pair_rate_hz=1e6)
-print(f"{src.derived_quantity('exposure_time_bound'):.3g} s")              # DEFAULT, a lower bound
-print(f"{src.derived_quantity('exposure_time_bound_tight'):.3g} s")
-print(f"{src.derived_quantity('exposure_time_claims_optimistic'):.3g} s")  # ~320 years for 1 cm^2
-print(f"{src.derived_quantity('hvm_rate_over_flux_ceiling'):.3g}")
+print(f"{src.derived_quantity('exposure_time_bound'):.2e} s")              # DEFAULT, a lower bound
+print(f"{src.derived_quantity('exposure_time_bound_tight'):.2e} s")
+print(f"{src.derived_quantity('exposure_time_claims_optimistic'):.2e} s")  # ~320 years for 1 cm^2
+print(f"{src.derived_quantity('hvm_rate_over_flux_ceiling'):.2e}")
 
 optics = huv.OpticsConfig(numerical_aperture=0.75)
 mask = huv.MaskConfig.line_space(cd_nm=90.0, pitch_nm=180.0)
@@ -230,9 +230,9 @@ quantum = huv.quantum_aerial_image(               # explicit opt-in: classical I
 ???+ success "Output"
 
     ```text
-    1e+16 s
-    1e+18 s
-    1e+10 s
+    1.00e+16 s
+    1.00e+18 s
+    1.00e+10 s
     5.32e+04
     ```
 

@@ -129,7 +129,8 @@ fn all_rust_blocks() -> Vec<blocks::Block> {
     blocks::doc_files(&root)
         .into_iter()
         .flat_map(|file| {
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let text = std::fs::read_to_string(&file)
+                .unwrap_or_else(|e| panic!("read {} as UTF-8: {e}", file.display()));
             blocks::extract(&blocks::relative(&root, &file), &text, "rust")
         })
         .collect()

@@ -199,6 +199,7 @@ highuvlith/
     highuvlith-doc-examples/       #   unpublished: runs the docs' Rust examples
       build.rs                     #   every verified Rust block -> one function of a program
       src/blocks.rs                #   the docs parser (markers, recorded outputs, Python twins)
+      src/main.rs                  #   the program: --list, --source <path:line>, <path:line>
       tests/doc_examples.rs        #   each example runs and prints its recorded output
   python/highuvlith/               # api.py (one-call wrappers), viz/, io/, mnsl.py,
                                    # interactive.py, _validation.py, _native.pyi (type stubs)

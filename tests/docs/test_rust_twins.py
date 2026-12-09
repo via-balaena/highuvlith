@@ -1,15 +1,19 @@
 """While a docs page holds a Python example beside its Rust port, the two print the same.
 
 A Rust block marked ``<!-- verify-example -->`` has a Python twin when a classified Python
-block at its indentation follows it directly. Each pair is run: the Rust example
+block follows it directly, marker and fence at its indentation: the pairing
+``crates/highuvlith-doc-examples/src/blocks.rs`` uses to find the output the two share. A twin
+must be marked ``verify-example``. Each pair is run: the Rust example
 by the program ``crates/highuvlith-doc-examples`` builds (``highuvlith-doc-examples
 <path:line>``), the Python one as ``test_site_examples.py`` runs it. Both must exit cleanly and
-print the same lines, the same text, and every number equal to its twin's to the digits printed:
-within one unit in the last printed place of the coarser of the two.
+print the same lines, the same text, and every number with its twin's digits to the same last
+place: 360 and 3.60e2 agree, 1 and 1.00 do not, nor 0.0897 and 0.0898. A port prints as many
+digits as its twin, so a number the two compute differently cannot hide in the coarser print.
 
 The program is the one at ``HUV_DOC_EXAMPLES``, else ``<CARGO_TARGET_DIR or target>/debug/
 highuvlith-doc-examples``, where ``cargo test -p highuvlith-doc-examples`` builds it. Without
-it the test fails rather than skips.
+it the test fails rather than skips, and so it does when the program was built from another
+version of the block (``--source`` prints the code it was compiled from).
 
 Block ids (``path:line``) count lines as the Rust program does: split at ``\\n``.
 """
@@ -22,6 +26,7 @@ import subprocess
 import tempfile
 import textwrap
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -36,7 +41,9 @@ MIN_TWINS = 41
 @dataclass
 class Twin:
     rust_id: str
+    rust_code: str
     python: Block
+    python_marker: str
 
 
 def fence(line: str, lang: str) -> str | None:
@@ -52,15 +59,27 @@ def closing(lines: list[str], start: int, indent: str) -> int:
     return j
 
 
-def python_block(path: Path, lines: list[str], i: int, indent: str) -> Block:
+def leading(line: str) -> str:
+    return line[: len(line) - len(line.lstrip(" \t"))]
+
+
+def body(lines: list[str], i: int, indent: str) -> tuple[int, str]:
+    """The closing line of the fence opened on line ``i``, and its code, dedented."""
     j = closing(lines, i, indent)
-    body = [ln[len(indent):] if ln.startswith(indent) else ln.lstrip() for ln in lines[i + 1 : j]]
-    return Block(path, i + 1, j, indent, "verify", textwrap.dedent("\n".join(body)) + "\n")
+    text = [ln[len(indent):] if ln.startswith(indent) else ln.lstrip() for ln in lines[i + 1 : j]]
+    return j, textwrap.dedent("\n".join(text)) + "\n"
+
+
+def same_code(a: str, b: str) -> bool:
+    """The same lines, ignoring trailing spaces and blank lines at either end."""
+    return [ln.rstrip() for ln in a.strip("\n").splitlines()] == [ln.rstrip() for ln in b.strip("\n").splitlines()]
 
 
 def twins(path: Path) -> list[Twin]:
-    lines = path.read_text(encoding="utf-8").split("\n")
-    rel = path.relative_to(ROOT).as_posix()
+    return twins_in(path, path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8").split("\n"))
+
+
+def twins_in(path: Path, rel: str, lines: list[str]) -> list[Twin]:
     found = []
     for i, line in enumerate(lines):
         indent = fence(line, "rust")
@@ -69,12 +88,12 @@ def twins(path: Path) -> list[Twin]:
         k = closing(lines, i, indent) + 1
         while k < len(lines) and not lines[k].strip():
             k += 1
-        if (
-            k + 1 < len(lines)
-            and MARKER_RE.match(lines[k])
-            and fence(lines[k + 1], "python") == indent
-        ):
-            found.append(Twin(f"{rel}:{i + 1}", python_block(path, lines, k + 1, indent)))
+        marker = MARKER_RE.match(lines[k]) if k + 1 < len(lines) else None
+        if marker and leading(lines[k]) == indent and fence(lines[k + 1], "python") == indent:
+            _, rust_code = body(lines, i, indent)
+            end, python_code = body(lines, k + 1, indent)
+            python = Block(path, k + 2, end, indent, "verify", python_code)
+            found.append(Twin(f"{rel}:{i + 1}", rust_code, python, marker.group(1).strip()))
     return found
 
 
@@ -100,11 +119,9 @@ def run_rust(rust_id: str) -> subprocess.CompletedProcess:
             return subprocess.CompletedProcess(exc.cmd, -1, exc.stdout or "", f"timed out after {TIMEOUT_S:.0f} s")
 
 
-def last_place(token: str) -> float:
-    """One unit in the last printed place of a number as NUM_RE finds it."""
-    mantissa, _, exponent = token.lower().partition("e")
-    decimals = len(mantissa.partition(".")[2])
-    return 10.0 ** ((int(exponent) if exponent else 0) - decimals)
+def digits(token: str) -> tuple:
+    """The sign, the digits and the last place of a number as NUM_RE finds it."""
+    return tuple(Decimal(token).as_tuple())
 
 
 def same_print(python_out: str, rust_out: str) -> str | None:
@@ -117,9 +134,8 @@ def same_print(python_out: str, rust_out: str) -> str | None:
         if NUM_RE.sub("#", p_norm) != NUM_RE.sub("#", r_norm):
             return f"line {n} differs in text:\n  python: {p}\n  rust:   {r}"
         for a, b in zip(NUM_RE.findall(p_norm), NUM_RE.findall(r_norm)):
-            # One unit, and a hair more for the subtraction's own rounding.
-            if abs(float(a) - float(b)) > max(last_place(a), last_place(b)) * (1 + 1e-9):
-                return f"line {n}: {a} (Python) and {b} (Rust) differ by more than the last digit printed"
+            if digits(a) != digits(b):
+                return f"line {n}: {a} (Python) and {b} (Rust) are not the same digits to the same place"
     return None
 
 
@@ -139,6 +155,15 @@ def test_the_program_is_built():
 
 @pytest.mark.parametrize("twin", _TWINS, ids=[t.rust_id for t in _TWINS])
 def test_rust_prints_what_python_prints(twin: Twin):
+    assert twin.python_marker == "verify-example", (
+        f"the Python twin of {twin.rust_id} is marked {twin.python_marker!r}: "
+        "a Rust port is compared with a verified Python example"
+    )
+    built = subprocess.run([str(program()), "--source", twin.rust_id], capture_output=True, text=True)
+    assert built.returncode == 0 and same_code(built.stdout, twin.rust_code), (
+        f"{program()} was built from another version of {twin.rust_id}: "
+        f"rebuild it with `cargo test -p highuvlith-doc-examples`\n{built.stderr}"
+    )
     rust = run_rust(twin.rust_id)
     assert rust.returncode == 0, f"{twin.rust_id} failed:\n{rust.stderr[-4000:]}"
     python = run_block(twin.python)
@@ -150,12 +175,33 @@ def test_rust_prints_what_python_prints(twin: Twin):
     )
 
 
+def test_twins_pair_as_the_rust_parser_does():
+    page = [
+        "<!-- verify-example -->", "```rust", "a();", "```", "",
+        "  <!-- verify-example -->", "```python", "a()", "```",
+        "<!-- verify-example -->", "```rust", "b();", "```",
+        "<!-- example-skip: a sketch -->", "```python", "b()", "```",
+    ]
+    found = twins_in(Path("page.md"), "page.md", page)
+    # The first pair's marker is indented past the Rust block's: no twin, as in blocks.rs.
+    assert [(t.rust_id, t.rust_code, t.python.code, t.python_marker) for t in found] == [
+        ("page.md:11", "b();\n", "b()\n", "example-skip: a sketch")
+    ]
+    assert same_code("a();\n  b();\n", "\na();  \n  b();\n\n")
+    assert not same_code("a();\n", "a(); // changed\n")
+
+
 def test_numbers_compare_to_the_last_digit_printed():
-    assert last_place("0.4545") == pytest.approx(1e-4)
-    assert last_place("1.23e-05") == pytest.approx(1e-7)
-    assert last_place("349") == 1.0
-    assert same_print("Contrast: 0.0897", "Contrast: 0.0898") is None
-    assert same_print("Contrast: 0.0897", "Contrast: 0.0899") is not None
+    assert same_print("Contrast: 0.0897", "Contrast: 0.0897") is None
+    assert same_print("Contrast: 0.0897", "Contrast: 0.0898") is not None
     assert same_print("a 1.5e-05", "a 1.5e-5") is None
+    assert same_print("360 W", "3.60e2 W") is None
+    assert same_print("a 1.00e+16 s", "a 1.00e16 s") is None
+    # Python's %g drops trailing zeros: the port must print the twin's places, not more.
+    assert same_print("a 1e+16 s", "a 1.00e16 s") is not None
+    assert same_print("a 1e+16 s", "a 1.90e16 s") is not None
+    assert same_print("fraction 1", "fraction 1.00") is not None
+    assert same_print("a 0.45", "a 0.450") is not None
+    assert same_print("a -0.000", "a 0.000") is not None
     assert same_print("a 1", "b 1") is not None
     assert same_print("a 1\nb 2", "a 1") is not None

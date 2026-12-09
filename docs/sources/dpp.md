@@ -173,9 +173,9 @@ use highuvlith_core::source_models::dpp::DppSource;
 let source = DppSource::sn_13nm5(0.9)?; // or DppSource::xe_13nm5
 let quantity = |name: &'static str| source.derived_quantity(name).ok_or(name);
 let power_at_if = source.average_power_w().ok_or("no power model")?;
-println!("{:.2e} W into 2 pi at the source, {power_at_if:.2e} W at IF", quantity("in_band_power_2pi_w")?);
+println!("{:.0} W into 2 pi at the source, {power_at_if:.1} W at IF", quantity("in_band_power_2pi_w")?);
 println!(
-    "etendue fraction {:.2e}, gap to 250 W: {:.2e} x",
+    "etendue fraction {:.2}, gap to 250 W: {:.2} x",
     quantity("etendue_usable_fraction")?,
     quantity("hvm_power_gap")?
 );
@@ -194,7 +194,7 @@ src = huv.SourceConfig.dpp_sn_13nm5(sigma=0.9)   # or .dpp_xe_13nm5()
 dq = {name: value for name, value, *_ in src.derived_quantities()}
 print(f"{dq['in_band_power_2pi_w']:.3g} W into 2 pi at the source, "
       f"{src.average_power_w:.3g} W at IF")
-print(f"etendue fraction {dq['etendue_usable_fraction']:.3g}, "
+print(f"etendue fraction {dq['etendue_usable_fraction']:.2f}, "
       f"gap to 250 W: {dq['hvm_power_gap']:.3g} x")
 
 optics = huv.OpticsConfig.schwarzschild(numerical_aperture=0.33)
@@ -207,7 +207,7 @@ aerial = engine.compute_aerial_image(focus_nm=0.0)
 
     ```text
     360 W into 2 pi at the source, 34.4 W at IF
-    etendue fraction 1, gap to 250 W: 7.27 x
+    etendue fraction 1.00, gap to 250 W: 7.27 x
     ```
 
 ## TOML keys
