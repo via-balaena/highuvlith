@@ -108,8 +108,8 @@ fn the_rosetta_table_s_rust_row_quotes_the_engine_s_numbers() {
         cells[4],
         run.contrast
     );
-    let cd = cells[5].trim_end_matches(" nm");
-    assert!(cd == "—" || agrees(cd, run.cd_nm.unwrap()), "CD {cd}");
+    // The example the row points to prints no CD; the CLI transcript's is checked above.
+    assert_eq!(cells[5], "—", "the Rust row's CD");
     assert!(
         agrees(cells[6], run.nils.unwrap()),
         "NILS {} vs {:?}",
