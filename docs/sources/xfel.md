@@ -35,7 +35,7 @@ description: "Linac-driven free-electron lasers as EUV sources: the SASE bandwid
 | Gain length and saturation | 🔶 Simplified | 1D + the Ming Xie fit (≈ 10–20 % inside its range) | [Full formulas](#key-equations) |
 | Wafers per hour from the FEL output | 🔶 Simplified | ten 0.70 mirrors and a 0.65 mask, lumped overheads (the ERL sits at the ceiling) | [throughput](index.md#dose-limited-throughput) |
 
-**Same thing elsewhere:** Python `SourceConfig.xfel_flash_13nm5()` · TOML `[source] type = "xfel"` · CLI `highuvlith sources --family xfel` · GUI Source panel · physics → [Stochastics in the pipeline](../pipeline.md#stage-1--source)
+**Same thing elsewhere:** Rust `XfelSource::flash_13nm5()` · Python `SourceConfig.xfel_flash_13nm5()` · TOML `[source] type = "xfel"` · CLI `highuvlith sources --family xfel` · GUI Source panel · physics → [Stochastics in the pipeline](../pipeline.md#stage-1--source)
 
 </div>
 
@@ -176,9 +176,44 @@ The HVM requirement band at intermediate focus is ~250 W rising to ~1 kW ([LPP](
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs):
+Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `XfelSource`'s presets in [`xfel.rs`](../../crates/highuvlith-core/src/source_models/xfel.rs) and the scanner model in [`throughput.rs`](../../crates/highuvlith-core/src/source_models/throughput.rs):
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+use highuvlith_core::source_models::xfel::XfelSource;
+
+let quantity = |s: &XfelSource, name: &str| s.derived_quantity(name).ok_or(format!("no {name}"));
+let power = |s: &XfelSource| s.average_power_w().ok_or("no average power");
+let sase = XfelSource::flash_13nm5();
+println!(
+    "FLASH-class: {} pm (2 rho lambda), rms {}, {} W, 3D gain length {} m",
+    G(sase.bandwidth_pm(), 3),
+    G(sase.shot_to_shot_rms(), 3),
+    G(power(&sase)?, 3),
+    G(quantity(&sase, "gain_length_3d")?, 3)
+);
+let seeded = XfelSource::fermi_seeded_13nm5();
+println!("FERMI-class: {} pm seeded, rms {}", G(seeded.bandwidth_pm(), 3), G(seeded.shot_to_shot_rms(), 3));
+let erl = XfelSource::erl_13nm5(); // projection
+let cw = XfelSource::cw_sc_13nm5(); // projection
+let cw_mev = cw.machine.map(|m| m.electron_energy_mev).ok_or("no machine")?;
+println!(
+    "ERL {} W from {} W of beam power; CW-SC {} W at {} MeV",
+    G(power(&erl)?, 3),
+    G(quantity(&erl, "beam_power_average")?, 3),
+    G(power(&cw)?, 3),
+    G(cw_mev, 3)
+);
+// Simplified dose-limited model
+let tp = wafer_throughput(&erl, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+let pulses = tp.pulses_per_point.ok_or("no repetition rate")?;
+println!("{} wph, {} pulses per point", G(tp.wafers_per_hour, 3), G(pulses, 3));
+```
 
 <!-- verify-example -->
 ```python

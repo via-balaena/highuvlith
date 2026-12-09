@@ -51,7 +51,7 @@ description: "The inverse-Compton-scattering source: exact kinematics and a phot
 | Grade | 🧪 Theoretical |
 | Compare with | [SSMB](ssmb.md) · [Sn LPP](lpp.md) (the 250 W benchmark) · [XFEL](xfel.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.ics_compact_euv_13nm5()` · TOML `[source] type = "ics"` · CLI `highuvlith sources --family ics` · GUI Source panel
+**Same thing elsewhere:** Rust `IcsSource::compact_euv_13nm5()` · Python `SourceConfig.ics_compact_euv_13nm5()` · TOML `[source] type = "ics"` · CLI `highuvlith sources --family ics` · GUI Source panel
 
 </div>
 
@@ -177,9 +177,28 @@ No EUV ICS lithography source exists, and no production-scale EUV-lithography IC
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs): `ics()` without collision arguments keeps the stored 1 nJ × 10 kHz; with any collision argument `collection_half_angle_mrad` defaults to the 2 % band; an impossible upshift (laser shorter than the target) raises.
+Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `IcsSource::compact_euv_13nm5` and `IcsSource::for_wavelength` in [`ics.rs`](../../crates/highuvlith-core/src/source_models/ics.rs), where `with_collision` takes an `IcsCollision`. `ics()` without collision arguments keeps the stored 1 nJ × 10 kHz; with any collision argument `collection_half_angle_mrad` defaults to the 2 % band; an impossible upshift (laser shorter than the target) raises.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::ics::{IcsCollision, IcsSource};
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let src = IcsSource::compact_euv_13nm5()?; // derived yield, 2 % band, 100 MHz
+println!("{:?} {} MeV", src.wavelength_nm(), G(src.electron_energy_mev, 3)); // both from kinematics
+println!("{} W in band", G(src.average_power_w().ok_or("average power")?, 3));
+println!("{}", G(src.derived_quantity("hvm_power_gap").ok_or("hvm_power_gap")?, 3));
+// Halving both spots quadruples the yield
+let spots = IcsCollision { electron_spot_um: 5.0, laser_spot_um: 5.0, ..IcsCollision::high_average_power_design() };
+let tight = IcsSource::compact_euv_13nm5()?.with_collision(spots)?;
+println!("{} W", G(tight.average_power_w().ok_or("average power")?, 3));
+let tp = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+println!("{} wph", G(tp.wafers_per_hour, 3));
+```
 
 <!-- verify-example -->
 ```python

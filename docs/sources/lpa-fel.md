@@ -50,7 +50,7 @@ description: "The laser-plasma-accelerator FEL source: resonance, 1D / Ming-Xie 
 | Grade | 🔶 Simplified |
 | Compare with | [XFEL](xfel.md) · [Synchrotron](synchrotron.md) · [Betatron](betatron.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.lpa_fel_bella_25nm(sigma=0.7)` · TOML `[source] type = "lpa_fel"` · CLI `highuvlith sources --family lpa_fel` · GUI Source panel
+**Same thing elsewhere:** Rust `LpaFelSource::bella_target_25nm(0.7)` · Python `SourceConfig.lpa_fel_bella_25nm(sigma=0.7)` · TOML `[source] type = "lpa_fel"` · CLI `highuvlith sources --family lpa_fel` · GUI Source panel
 
 </div>
 
@@ -189,9 +189,32 @@ BELLA ran > 8 h and ~15,000 shots without an operator (some lay coverage reporte
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factory names from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); a custom machine's K must put the resonance within 5 % of the set-point (K = 1.6724 at 20 mm and 500 MeV resonates at 25 nm) or `ValueError` is raised, and missing beam fields take the illustrative LPA defaults (1 kA, 0.5 µm, 1 %, β = 1 m).
+Factory names from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `LpaFelSource::bella_target_25nm` and `LpaFelSource::new` in [`source.rs`](../../crates/highuvlith-core/src/source.rs), where `with_machine` takes the undulator and the beam; a custom machine's K must put the resonance within 5 % of the set-point (K = 1.6724 at 20 mm and 500 MeV resonates at 25 nm) or `ValueError` is raised (in Rust, `with_machine` returns the error), and missing beam fields take the illustrative LPA defaults (1 kA, 0.5 µm, 1 %, β = 1 m).
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::{LithographySource, LpaFelSource, SourceKind};
+use highuvlith_core::source_models::physics::{ElectronBeamParams, UndulatorParams};
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let fel = SourceKind::LpaFel(LpaFelSource::bella_target_25nm(0.7)?); // 500 MeV design projection
+println!("{} {:?} {} pm", fel.kind_label(), fel.wavelength_nm(), G(fel.bandwidth_pm(), 3)); // 2 rho lambda
+println!("{} W {}", G(fel.average_power_w().ok_or("average power")?, 3), G(fel.shot_to_shot_rms(), 3));
+let quantity = |s: &SourceKind, name: &str| s.derived_quantity(name).ok_or(format!("no {name}"));
+println!("{}", G(quantity(&fel, "energy_spread_over_rho")?, 3)); // > 1: no gain
+println!("{} m", G(quantity(&fel, "saturation_length_3d")?, 3)); // vs a 4 m undulator
+
+// The same beam with a 0.1 % energy spread
+let undulator = UndulatorParams { period_mm: 20.0, k: 1.6724, num_periods: 200 };
+let beam = ElectronBeamParams { peak_current_a: 1000.0, norm_emittance_um: 0.5, energy_spread_rel: 1e-3, beta_m: 1.0 };
+let cool = SourceKind::LpaFel(LpaFelSource::new(25.0, 0.6)?.with_machine(undulator, Some(beam))?);
+println!("{}", G(quantity(&cool, "energy_spread_over_rho")?, 3));
+let tp = wafer_throughput(&fel, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+println!("{} wph", G(tp.wafers_per_hour, 3));
+```
 
 <!-- verify-example -->
 ```python

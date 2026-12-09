@@ -357,7 +357,19 @@ N_p &= \frac{f_\text{rep} h}{v}
 \end{aligned}
 ```
 
-with dose D, slit length W across the scan, field length H, slit height h, and N_p the pulses per exposure point (which averages single-pulse jitter down by 1/√N_p; feed it to `StochasticParams::from_source_multi_pulse`). From Python:
+with dose D, slit length W across the scan, field length H, slit height h, and N_p the pulses per exposure point (which averages single-pulse jitter down by 1/√N_p; feed it to `StochasticParams::from_source_multi_pulse`). In Rust and in Python:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let src = LppSource::sn_13nm5(0.9)?;
+let r = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+let pulses = r.pulses_per_point.ok_or("no repetition rate")?;
+println!("{} wph, {} W at the wafer, {} pulses per point", G(r.wafers_per_hour, 3), G(r.power_at_wafer_w, 3), G(pulses, 3));
+```
 
 <!-- verify-example -->
 ```python

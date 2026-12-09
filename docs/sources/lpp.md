@@ -35,7 +35,7 @@ description: "The tin laser-produced plasma that lights production EUV scanners,
 | Wafers per hour from the IF power | 🔶 Simplified | ten 0.70 mirrors and a 0.65 mask, lumped overheads | [throughput](index.md#dose-limited-throughput) |
 | Pulse-to-pulse jitter, plasma hydrodynamics, debris, collector lifetime | not modelled | out of scope (`shot_to_shot_rms = 0`) | [What the model does](#what-the-model-does) |
 
-**Same thing elsewhere:** Python `SourceConfig.lpp_sn_13nm5(sigma=0.9)` · TOML `[source] type = "lpp"` · CLI `highuvlith sources --family lpp` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
+**Same thing elsewhere:** Rust `LppSource::sn_13nm5(0.9)` · Python `SourceConfig.lpp_sn_13nm5(sigma=0.9)` · TOML `[source] type = "lpp"` · CLI `highuvlith sources --family lpp` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
 
 </div>
 
@@ -174,9 +174,49 @@ The HVM band for charts is therefore ~250 W → ~1 kW at IF. Each 13.5 nm photon
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs):
+Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `LppSource`'s presets in [`lpp.rs`](../../crates/highuvlith-core/src/source_models/lpp.rs) and the scanner model in [`throughput.rs`](../../crates/highuvlith-core/src/source_models/throughput.rs):
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::io::printf::G;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::{LppDriveLaser, LppSource};
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let src = LppSource::sn_13nm5(0.9)?; // NXE:3400B chain, CO2 drive
+let tm = LppSource::sn_with_drive_laser(0.9, LppDriveLaser::Thulium2um)?; // projected 4.5 % CE
+let gd = LppSource::gd_6nm7(0.9)?; // 13.6 W at IF (projection)
+let power = |s: &LppSource| s.average_power_w().ok_or("average power");
+let margin = src.derived_quantity("etendue_margin").ok_or("etendue_margin")?;
+println!(
+    "{} W at IF, etendue margin {}; 2 um drive {} W; Gd {} W",
+    G(power(&src)?, 3),
+    G(margin, 3),
+    G(power(&tm)?, 3),
+    G(power(&gd)?, 3)
+);
+// Simplified scanner models: Mo/Si mirrors for Sn, La/B mirrors and mask at 0.641 for Gd
+let r = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+let rg = wafer_throughput(&gd, &ThroughputParams::beuv_la_b_like(30.0)).ok_or("no average power")?;
+let pulses = r.pulses_per_point.ok_or("no repetition rate")?;
+println!(
+    "{} W at the wafer, {} wph, {} pulses per point; Gd through La/B: {} wph",
+    G(r.power_at_wafer_w, 3),
+    G(r.wafers_per_hour, 3),
+    G(pulses, 3),
+    G(rg.wafers_per_hour, 3)
+);
+let mask = Mask::line_space(27.0, 81.0)?;
+let optics = EuvProjectionOptics::nxe_033(); // NA 0.33 EUV projection pupil
+let grid = mask.commensurate_grid(128, 2.0)?;
+let engine = AerialImageEngine::with_settings(&src, &optics, grid, Default::default())?;
+let _aerial = engine.compute(&mask, 0.0);
+```
 
 <!-- verify-example -->
 ```python

@@ -22,7 +22,7 @@
 > - The Python side of his guide passes too, with the Python packages `uv.lock` pins: pytest over `tests/python/`, where no test may skip; ruff, with the rules it checked by default before 0.16.0, which `pyproject.toml` now names; mypy; and the six example notebooks.
 > - So does every docs check in his `scripts/docs_gates.sh`, in strict mode and with the docs examples (`tests/docs/`), but two: `--qa`, which drives a browser, and `--figures`, which the script keeps off CI. No gate may skip, and no test in them but one, by design (the fork's `scripts/check_skips.py` reads their logs). For the docs checks to pass, `docs/masks-and-metrics.md`, which `mkdocs.yml` already redirected to `docs/masks.md`, is gone, and so are 11 images that no page shows and the figure registry doesn't list; the architecture figure lists `incoherent.rs`.
 > - Two of his docs checks are mended. The link check read any count of errors ending in 0, such as lychee's "10 Errors", as none; it now takes lychee's exit status too. The playground's size budget measured `playground.js` against `main`'s copy wherever there is a `main` branch, which on `main` is the file itself; it now measures against the 38 434 bytes the test records. The file was 5 bytes over that. Its header, like two other scripts' headers, pointed to `docs-refactor/impl/G0b.md`, a file the repository doesn't have; without that pointer it is 41 bytes under.
-> - 60 of the docs' Python examples have a Rust port directly above them, which `crates/highuvlith-doc-examples` runs and `tests/docs/test_rust_twins.py` holds to what the Python prints: the first step of dropping the Python package.
+> - 72 of the docs' Python examples have a Rust port directly above them, which `crates/highuvlith-doc-examples` runs and `tests/docs/test_rust_twins.py` holds to what the Python prints: the first step of dropping the Python package.
 >
 > Why the fork, in the words of Jon, who started it (2026-12-05): "I want to make it extremely legit, and the author gets the credit for the original repo but we make the fork ours." And, said first of his own inverse-lithography crate, whose parts this fork is to take in: "The idea is to make this a diamonded/overbuilt harness."
 
@@ -369,6 +369,23 @@ x 0.088
 
 <details>
 <summary>5. Source power and throughput</summary>
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let src = LppSource::sn_13nm5(0.9)?;
+println!("{:.0} W in band at intermediate focus", src.average_power_w().ok_or("average power")?);
+for q in src.derived_quantities().iter().take(3) {
+    println!("  {} = {} {}", q.name, G(q.value, 4), q.unit);
+}
+// Illustrative EUV scanner defaults
+let tp = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+println!("{:.0} wafers/h, {:.2} W at the wafer", tp.wafers_per_hour, tp.power_at_wafer_w);
+```
 
 <!-- verify-example -->
 ```python
