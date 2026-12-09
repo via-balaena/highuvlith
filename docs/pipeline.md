@@ -57,10 +57,10 @@ graph LR
 
 | Stage | Grade | Dominant approximation | Details page |
 |---|---|---|---|
-| 1 · Source sampling | ✅ Implemented | adaptive rotated lattice (≤ 0.04 σ, ≳ 200 cells, area-weighted edges); residual contrast error ≲ 0.003 partially coherent, ≲ 0.02 at σ ≈ 0.05; Gaussian–Schell coherence → σ heuristic for beam sources | [Stage 1](#stage-1--source) · [Sources](sources/index.md) |
+| 1 · Source sampling | ✅ Implemented | adaptive rotated lattice (≤ 0.04 σ, ≳ 200 cells, area-weighted edges); residual contrast error ≲ 0.003 over a KrF σ sweep, ≲ 0.004 on the DMD stepper's lines, ≲ 0.02 at σ ≈ 0.05; Gaussian–Schell coherence → σ heuristic for beam sources | [Stage 1](#stage-1--source) · [Sources](sources/index.md) |
 | 2 · Optics pupil | ✅ Implemented (🔶 EUV projection optics) | scalar pupil; exact plane-wave defocus phase in the image-space medium (n = 1 dry, the immersion index otherwise); the EUV projection optics are an isotropic wafer-side pupil | [Stage 2](#stage-2--optics) · [Optical systems](optics.md) |
 | 3 · Mask spectrum | ✅ Implemented (🔶 mask model) | exact closed-form thin-mask spectrum on a periodic, commensurate field; Kirchhoff, no mask 3-D | [Stage 3](#stage-3--mask) · [Masks](masks.md) |
-| 4 · Aerial image | ✅ Implemented (🔶 flare, narrow-band polychromatic) | exact factorized TCC with truncation reported as captured energy; defocus in the pupil per source point; per-wavelength TCCs; flare a uniform fraction of the mean intensity | [Stage 4](#stage-4--aerial-image) |
+| 4 · Aerial image | ✅ Implemented (🔶 flare, narrow-band polychromatic) | exact factorized TCC, truncated by default where the [truncation bound](#truncation-bound) reaches 1e-3; defocus in the pupil per source point; per-wavelength TCCs; flare a uniform fraction of the mean intensity | [Stage 4](#stage-4--aerial-image) |
 | 5 · Thin film | ✅ Implemented | 1-D stratified transfer matrix; oblique-TM in-film intensity is the tangential field | [Thin film](processes/thin-film.md) |
 | 6 · Resist | 🔶 Simplified (✅ 3-D development) | depth-averaged dose and centre-row develop (2-D path) or separable I_aer × S(z) with 3-D development (volumetric path) | [Stage 6](#stage-6--resist) · [Resist models](processes/resist-models.md) |
 | 7 · Metrics | ✅ Implemented | sub-pixel crossings; the process window 🔶 is a constant-threshold resist | [Metrics & process window](metrics-and-process-window.md) |
@@ -87,13 +87,14 @@ The sampler probes σ ∈ [−2, 2]² on a 129² lattice (step 1/32 σ), doublin
 - **Peaked fills** (Gaussian FEL/HHG/ICS fills): a graded cell carrying more than 1/200 of the total is split (up to 8 × 8, three levels), so no point carries much more than 1/200 of the intensity.
 - **Symmetry:** the lattice is laid out in the box's fundamental domain (octant for a square symmetric box) and mirrored, so symmetric fills get exactly symmetric point sets; cells cut by a mirror line are clipped, each piece a point at its own centroid.
 
-Why rotated: with an axis-aligned grid a whole column of points crosses a straight edge at once — the pupil cutoff of a diffraction order sweeping over the source as σ or the pitch changes, or the σ boundary itself — and results move in steps. On the rotated lattice no row of points is parallel to an axis or a diagonal, so edges pass the points one mirror pair at a time. Measured against fine-quadrature numpy Abbe references (`tests/imaging_source_sampling.rs`):
+Why rotated: with an axis-aligned grid a whole column of points crosses a straight edge at once — the pupil cutoff of a diffraction order sweeping over the source as σ or the pitch changes, or the σ boundary itself — and results move in steps. On the rotated lattice no row of points is parallel to an axis or a diagonal, so edges pass the points one mirror pair at a time. Measured against fine-quadrature numpy Abbe references, and on the DMD stepper against the exact disk image (`tests/imaging_source_sampling.rs`):
 
 | Sweep | Largest contrast error, default sampling | Before (axis-aligned grid) |
 |---|---|---|
 | KrF 90/180 nm, NA 0.8, σ 0.60–0.85 (k₁ onset at σ 0.724) | 0.0031, monotone | 0.011 (blip at σ 0.74) |
 | 13.5 nm, NA 0.33, Gaussian σ_g 0.05, pitch 36–42 nm | 0.019, monotone | 0.11 (stair steps) |
 | 13.5 nm, NA 0.33, disk σ 0.05, pitch 36–42 nm | 0.019, monotone | 0.056 |
+| DMD stepper: 400 nm, NA 0.25, 1:1 lines of 1–4 mirrors (pitch 1.08–4.32 µm), disks σ 0.5, 1 and 1.9 | 0.0037 (σ 1.9, 1-mirror lines); 6.2e-3 of the clear field at a pixel (σ 1.9, 3-mirror lines) | — |
 
 Point counts: σ = 0.7 disk ≈ 1180 points, σ = 1 ≈ 2250, annulus 0.5–0.9 ≈ 1310, x-dipole 0.7/0.15 ≈ 260, small disks ≈ 290, Gaussian σ_g ≤ 0.05 ≈ 760. The residual error is ordinary discretization error of either sign, not a bias that the rule removes everywhere: the line-end bias of a fragment-OPC run (F2, NA 0.75, σ 0.6) is 9.9 nm at default sampling, 10.2 nm with the old grid and 10.1 nm converged. `ImagingSettings::source_points_per_axis = Some(n)` replaces the lattice with a plain n × n midpoint grid over the box (weights = sampled intensity, no edge weighting) — use a large n for convergence checks; `Some(1)` = coherent. A source smaller than 10⁻³ of the mask-frequency step collapses to one coherent point at its intensity centroid.
 
@@ -128,7 +129,7 @@ The engine consumes a mask only through its spectrum: `AerialImageEngine::comput
 
 | Variant | Grade | Dominant approximation | Details |
 |---|---|---|---|
-| TCC / SOCS image | ✅ Implemented | exact factorized TCC; truncation reported as captured energy; randomized eigensolver above the dense limits | [Abbe / Hopkins](#abbe--hopkins-imaging-with-a-factorized-tcc) |
+| TCC / SOCS image | ✅ Implemented | exact factorized TCC; truncation reported as captured energy and as a bound on its error at any pixel; randomized eigensolver past the dense limit, for a fixed count only | [Abbe / Hopkins](#abbe--hopkins-imaging-with-a-factorized-tcc) |
 | Defocus | ✅ Implemented | in the pupil per source point (`Exact`); the legacy `KernelPhase` 🔶 kept for comparison | [Defocus](#defocus--inside-the-pupil-per-source-point) |
 | Per-wavelength imaging | ✅ Implemented | `compute_multiwavelength` rebuilds the TCC at every spectral sample | [Spectral imaging](#spectral-imaging) |
 | Narrow-band polychromatic | 🔶 Simplified | `compute_polychromatic`: focus shift per sample, TCC at the centre λ | [Spectral imaging](#spectral-imaging) |
@@ -181,18 +182,38 @@ Where the light sits inside the pupil matters as much as how much of it there is
 
 ### SOCS eigendecomposition
 
-$\mathrm{TCC} = \sum_k \lambda_k u_k u_k^H$ and $I(\mathbf x) = \sum_k \lambda_k |\mathcal F^{-1}[u_k M](\mathbf x)|^2$ (Sum Of Coherent Systems). With $n_f$ support frequencies and $n_c$ columns:
+$\mathrm{TCC} = \sum_k \lambda_k u_k u_k^H$ and $I(\mathbf x) = \sum_k \lambda_k |\mathcal F^{-1}[u_k M](\mathbf x)|^2$ (Sum Of Coherent Systems). With $n_f$ the mask frequencies of the support that some source point steers into the pupil and $n_c$ the columns of $A$ that are not all zero, the two dense problems are $n_f \times n_f$ (the TCC) and $n_c \times n_c$ (the Gram matrix):
 
 | Problem | Method (`DecompositionMethod`) |
 |---|---|
-| `min(n_f, n_c) ≤ 320`, or `≤ 1536` when `max_kernels + 16 ≥ min(n_f, n_c)/3` | **Dense**: Hermitian eigendecomposition of the smaller Gram matrix — the TCC itself as the Gram of the rows of $A$ when $n_f \le n_c$ (`DenseTcc`), else $G = A^H A$ ($n_c \times n_c$) with $u_k = A v_k/\sqrt{\lambda_k}$ (`DenseGram`) |
-| larger | **Randomized** subspace iteration on $A$ (`Randomized`): Gaussian range finder with `max_kernels + 16` columns, 3 power iterations re-orthonormalized after every product, Rayleigh–Ritz; deterministic seed. Error of kernel k ≈ $(\lambda_{l+1}/\lambda_k)^{7}$ relative |
+| `min(n_f, n_c) ≤ 1536` | **Dense**: Hermitian eigendecomposition of the TCC itself as the Gram of the rows of $A$ (`DenseTcc`) when the support's disk holds no more frequencies than $A$ has columns, else of $G = A^H A$ with $u_k = A v_k/\sqrt{\lambda_k}$ (`DenseGram`); where only one of the two is at most 1536 across, that one ([accuracy_target.rs](../crates/highuvlith-core/tests/accuracy_target.rs): a dipole whose disk holds more than 1536 frequencies is made over the 928 it reaches) |
+| both larger | With a fixed `max_kernels`: **Randomized** subspace iteration on $A$ (`Randomized`): Gaussian range finder with `max_kernels + 16` columns, 3 power iterations re-orthonormalized after every product, Rayleigh–Ritz; deterministic seed. Error of kernel k ≈ $(\lambda_{l+1}/\lambda_k)^{7}$ relative. Its kernels are approximations, so its sets report no truncation bound and a mirrored mask need not image to the mirrored image: 48 kernels of a σ = 1 disk on a 19.44 µm field (1861 frequencies, 2248 columns) give images 1.1e-4 of the peak apart ([kernel_solvers.rs](../crates/highuvlith-core/tests/kernel_solvers.rs)). Anything else is refused (`LithographyError::AccuracyRequestTooLarge`): an accuracy asked, or every kernel with no count |
 
 The dense Hermitian eigensolver ([math/linalg.rs](../crates/highuvlith-core/src/math/linalg.rs)) is Householder tridiagonalization, a diagonal phase transform to a real tridiagonal, and the implicit QL iteration; it reconstructs the TCC to ~1e-14.
 
-Kernels are kept up to `max_kernels` (the `new(…, max_kernels)` argument; `ImagingSettings` default 48) or until they capture `kernel_energy_fraction` of $\mathrm{tr}(\mathrm{TCC}) = \lVert A \rVert_F^2$ (default 1.0 = no energy cut). A cut never splits a (near-)degenerate eigenspace — that would break the symmetry of symmetric sources — and eigenvalues below $10^{-12}\lambda_{\max}$ count as zero. Every kernel set reports its **captured energy fraction** $\sum_{k<K}\lambda_k / \mathrm{tr}(\mathrm{TCC})$ and, in `KernelDiagnostics::captured_clear_field`, what the retained kernels image a clear mask to, $\sum_{k<K}\lambda_k \lvert u_k(0)\rvert^2 / \mathrm{TCC}(0,0)$ (1 when every kernel is kept). A σ = 1.9 disk (λ 400 nm, NA 0.25) on an 8.64 µm field, with the default 48 kernels, keeps about 0.91 of the trace and captures a clear field of about 0.93. Their limit is imaged exactly by the [incoherent imager](#incoherent-limit). The fraction is a conservative proxy: on a 1.28 µm field (λ 100 nm, NA 0.5, σ 0.7, ≈ 370 support frequencies) 16 / 48 / 128 kernels capture 94 / 97 / 98.9 % of the trace with maximum image errors of 5e-3 / 2e-3 / 1.2e-3 (clear field = 1); the clear-field error is bounded by $\mathrm{tr}(\mathrm{TCC})\cdot(1 - \text{captured})$. Keeping all kernels reproduces the direct Abbe sum to ~1e-12.
+By default each kernel set keeps the fewest leading kernels whose [truncation bound](#truncation-bound) is at most `ImagingSettings::max_truncation_error` (1e-3): every pixel within 1e-3 of the image with every kernel kept, relative to the clear field ([accuracy_target.rs](../crates/highuvlith-core/tests/accuracy_target.rs)). That bounds truncation alone: the source sampling adds its own error, up to 6.2e-3 of the clear field at a pixel on the DMD stepper's lines ([Stage 1](#stage-1--source)). `kernel_energy_fraction` below 1 also keeps kernels until they capture that fraction of $\mathrm{tr}(\mathrm{TCC}) = \lVert A \rVert_F^2$ (default 1.0 asks for nothing). A dense solver meets either request, and a set past the dense limit is refused: the target needs the largest eigenvalue left out, which only a dense solver computes, and with no count the randomized solver would work on every column of $A$. A fixed count instead is `max_kernels` with `max_truncation_error: None`, as `AerialImageEngine::new(…, max_kernels)` sets; a dense solver makes it up to the same limit, and the randomized one past it. `with_settings` refuses a count given with a request, since the count could stop a set short of it at a focus plane built after construction, where no error can be returned. A cut never splits a (near-)degenerate eigenspace — that would break the symmetry of symmetric sources — and eigenvalues below $10^{-12}\lambda_{\max}$ count as zero. Every kernel set reports its **captured energy fraction** $\sum_{k<K}\lambda_k / \mathrm{tr}(\mathrm{TCC})$ and, in `KernelDiagnostics::captured_clear_field`, what the retained kernels image a clear mask to, $\sum_{k<K}\lambda_k \lvert u_k(0)\rvert^2 / \mathrm{TCC}(0,0)$ (1 when every kernel is kept). A σ = 1.9 disk (λ 400 nm, NA 0.25) on an 8.64 µm field keeps 0.912 of the trace with 48 kernels and captures a clear field of 0.944; the default keeps 757 kernels there and a clear field within 1e-3 of 1 ([overfilled_source_sampling.rs](../crates/highuvlith-core/tests/overfilled_source_sampling.rs)). Their limit is imaged exactly by the [incoherent imager](#incoherent-limit). The fraction is a conservative proxy: on a 1.28 µm field (λ 100 nm, NA 0.5, σ 0.7, ≈ 370 support frequencies) 16 / 48 / 128 kernels capture 94 / 97 / 98.9 % of the trace with maximum image errors of 5e-3 / 2e-3 / 1.2e-3 (clear field = 1); the clear-field error is bounded by $\mathrm{tr}(\mathrm{TCC})\cdot(1 - \text{captured})$. Keeping all kernels reproduces the direct Abbe sum to ~1e-12.
 
 **Memory guard.** $A$ holds $n_f \times n_c$ complex entries; above 1 GiB the constructor returns `LithographyError::PupilSamplingTooDense` (its `max` field is the largest support that fits for this source sampling). Coarsen the grid, shrink the field, or reduce `source_points_per_axis`. For a fill much wider than the pupil, [`IncoherentImager`](#incoherent-limit) computes the σ → ∞ limit without a TCC.
+
+### Truncation bound
+
+A kernel set made by a dense solver reports, in `KernelDiagnostics::truncation_error_bound`, a bound on how far any pixel of an image can differ from the image with every kernel kept, for any mask whose transmission is at most 1 in magnitude: the largest eigenvalue left out, $\lambda_K$ for a set of $K$ kernels (in the image's units: divided by the clear field when the image is). The image at a pixel is a quadratic form in the mask spectrum,
+
+```math
+I(\mathbf x) = \sum_k \lambda_k \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2 ,
+\qquad a_{\mathbf x}(\mathbf f) = \overline{M(\mathbf f)\, e^{2\pi i \mathbf f\cdot\mathbf x}} / N^2 ,
+```
+
+so leaving out the kernels from $K$ on changes it by
+
+```math
+\sum_{k \ge K} \lambda_k \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2
+\;\le\; \lambda_K \sum_{k \ge K} \left|\langle \mathbf a_{\mathbf x}, u_k \rangle\right|^2
+\;\le\; \lambda_K \lVert \mathbf a_{\mathbf x} \rVert^2
+\;\le\; \lambda_K ,
+```
+
+by Bessel's inequality (the $u_k$ are orthonormal) and Parseval's theorem: $\lVert \mathbf a_{\mathbf x}\rVert^2 = \sum_{\mathbf f} |M(\mathbf f)|^2/N^4$ is at most the field's mean $|t|^2 \le 1$, whether the spectrum is the DFT of a pixel map (`compute_from_transmittance`) or the exact Fourier-series coefficients of shapes times $N^2$ ([`Mask::spectrum`](../crates/highuvlith-core/src/mask.rs), whose raster route mixes transmissions of magnitude at most 1). Vector imaging has the same form, summed over field columns; flare scales the image by $1 - \varphi$ and adds its average, which for $\varphi$ in [0, 1] widens no difference. Among spectra of unit norm, the class the proof covers, the bound is attained: a spectrum equal to the first eigenvector left out, $M = N^2 \overline{u_K}$, puts exactly $\lambda_K$ into the pixel at the origin, which the truncated set images dark. That spectrum's transmission is above 1 in magnitude somewhere, in every case the test builds, so it is not a mask of $|t| \le 1$, and how close such a mask comes to the bound is unknown. It needs exact eigenpairs, so the two dense solvers report it to rounding (with every kernel kept, it is the largest eigenvalue counted as zero) and the randomized solver reports none. On the DMD stepper (NA 0.25, 400 nm, σ 0.5, 1 and 1.9) every image checked stayed within it ([`tests/truncation_bound.rs`](../crates/highuvlith-core/tests/truncation_bound.rs)); on the 90 images of a 4.32 µm field of 33.75 nm pixels (random mirror patterns and binary and 6 % attenuated lines, 8, 24 and 48 kernels, in focus and 1.6 µm out) it was 2.4 to 175 times the largest difference seen.
 
 ### Defocus — inside the pupil, per source point
 
@@ -269,14 +290,14 @@ Uniform stray light 🔶: the image is blended as $I \leftarrow (1-\phi) I + \ph
 | Operation | 128² | 256² | 512² |
 |---|---|---|---|
 | Engine creation, VUV (source sampling + in-focus kernels) | 0.60 ms | 1.9 ms | — |
-| Engine creation, EUV (≈ 355 support frequencies × 1176 source points at 256²) | 3.6 ms | 24 ms | — |
+| Engine creation, EUV (349 mask frequencies × 1176 source points at 256²) | 3.6 ms | 24 ms | — |
 | One image, cached kernels, VUV | 0.56 ms | 2.7 ms | 21 ms |
 | One image, cached kernels, EUV | — | 3.0 ms | — |
 | 21-plane focus sweep, exact defocus, kernels rebuilt per plane (VUV / EUV) | — | 34 ms / 307 ms | — |
 | 21-plane focus sweep, legacy `KernelPhase` (VUV) | — | 28 ms | — |
 | Exact per-λ imaging, 5-line comb, kernels rebuilt per line (EUV) | 11 ms | 97 ms | — |
 
-The adaptive sampler costs ≈ 0.3 ms per engine; images from cached kernels are unaffected by the source-point count.
+The adaptive sampler costs ≈ 0.3 ms per engine; images from cached kernels are unaffected by the source-point count. Until 2026-12-08 the solver rule, unchanged since this table was committed, sent the EUV 256² kernel sets, and the comb's at 12.2 nm, to the randomized solver; a dense solver makes them now, and these rows have not been measured again.
 
 </details>
 
@@ -345,8 +366,9 @@ The imaging engine's own settings (`ImagingSettings` in Rust; keyword arguments 
 
 | Field | Unit | Consumed by | Status |
 |---|---|---|---|
-| `max_kernels` | count | SOCS truncation (default 48; the Python wrappers pick fewer for small problems) | live |
-| `kernel_energy_fraction` | 0–1 | energy cut on the eigenvalue sum (default 1.0 = none) | live |
+| `max_kernels` | count | a fixed SOCS truncation, with no accuracy target (default `usize::MAX`: none) | live |
+| `max_truncation_error` | image units | accuracy target: the fewest kernels whose truncation bound is at most it (default `Some(1e-3)`) | live |
+| `kernel_energy_fraction` | 0–1 | keep kernels until they capture this fraction of the eigenvalue sum (default 1.0 asks for nothing); with a target too, the set meets both | live |
 | `source_points_per_axis` | count | plain n × n midpoint grid instead of the adaptive lattice; `1` = coherent | live |
 | `defocus_model` | enum | `Exact` (default) or the legacy `KernelPhase` 🔶 | live |
 | `imaging_model` | enum | `Scalar` or `Vector(VectorSettings)` | live |
@@ -381,7 +403,7 @@ print(f"{d['num_kernels']} kernels capture {d['captured_energy_fraction']:.4f} o
 
 ### CLI and TOML
 
-`highuvlith simulate --config examples/sim.toml` runs the same stages from a TOML file; the `[source]`, `[optics]`, `[mask]`, `[grid]` and `[process]` tables map one-to-one onto the stages above, and `[imaging]` carries the engine settings of the coverage table (`max_kernels`, `kernel_energy_fraction`, `defocus_model`, the `[imaging.vector]` sub-table). Keys are documented on the [configuration page](configuration.md); the transcript of the canonical run is on the [CLI page](cli.md).
+`highuvlith simulate --config examples/sim.toml` runs the same stages from a TOML file; the `[source]`, `[optics]`, `[mask]`, `[grid]` and `[process]` tables map one-to-one onto the stages above, and `[imaging]` carries the engine settings of the coverage table (`max_kernels`, `max_truncation_error`, `kernel_energy_fraction`, `defocus_model`, the `[imaging.vector]` sub-table). Keys are documented on the [configuration page](configuration.md); the transcript of the canonical run is on the [CLI page](cli.md).
 
 ## Limits
 
@@ -408,7 +430,7 @@ print(f"{d['num_kernels']} kernels capture {d['captured_energy_fraction']:.4f} o
 | The per-λ sum equals the weighted sum of single-line engines; narrow-band per-λ matches `compute_polychromatic` | `multiwavelength_equals_weighted_sum_of_single_line_engines`, `narrow_band_multiwavelength_matches_polychromatic` | 1e-12 / < 1e-4 |
 | Contract C1: `compute` equals the kernel sum in both normalization modes | `kernels_reproduce_compute`, `absolute_mode_is_relative_times_clear_field` | 1e-12 |
 | Through-focus batches equal single calls; concurrent use is deterministic; the 1 GiB memory guard fires | `through_focus_batch_matches_single_calls`, `concurrent_use_is_deterministic`, the `PupilSamplingTooDense` test | bit-identical |
-| Source sampling error against fine-quadrature Abbe references over σ and pitch sweeps | [tests/imaging_source_sampling.rs](../crates/highuvlith-core/tests/imaging_source_sampling.rs) | ≤ 0.0031 (KrF σ sweep), ≤ 0.019 (σ ≈ 0.05 pitch sweeps), monotone |
+| Source sampling error against fine-quadrature Abbe references over σ and pitch sweeps, and against the exact disk image on the DMD stepper | [tests/imaging_source_sampling.rs](../crates/highuvlith-core/tests/imaging_source_sampling.rs) | ≤ 0.0031 (KrF σ sweep), ≤ 0.019 (σ ≈ 0.05 pitch sweeps), monotone; 0.0037 in contrast and 6.2e-3 at a pixel (DMD stepper) |
 | Gram/products vs naive; eigen-reconstruction on random, degenerate, diagonal, block-coupled and rank-deficient-with-noise matrices; randomized eigenpairs on a known decaying spectrum | [math/linalg.rs](../crates/highuvlith-core/src/math/linalg.rs) unit tests | ~1e-14 reconstruction |
 | Standing-wave node spacing λ/(2n); Fresnel reflectance, Brewster angle, quarter-wave AR | `test_intensity_profile_standing_wave_period`, the analytical validation suite, property-based tests | analytic |
 

@@ -110,6 +110,26 @@ fn run_example(name: &str) {
             stderr.contains(&format!("a clear mask images to {captured:.4}")),
             "{name}:\n{stderr}"
         );
+        // The truncation bound, a bound on how far any pixel can differ from
+        // the every-kernel image: in the JSON and on stderr, or null where
+        // the randomized solver made the set (no example's set;
+        // simulate_says_when_a_set_has_no_bound makes one).
+        match json["truncation_error_bound"].as_f64() {
+            Some(bound) => {
+                assert!(bound >= 0.0, "{name}: bound {bound}");
+                assert!(
+                    stderr.contains(&format!("every pixel is within {bound:.3e} of the image")),
+                    "{name}:\n{stderr}"
+                );
+            }
+            None => {
+                assert!(json["truncation_error_bound"].is_null(), "{name}");
+                assert!(
+                    stderr.contains("no bound on the truncation error"),
+                    "{name}:\n{stderr}"
+                );
+            }
+        }
         // Contrast between the pixels where the grid holds the image: that of
         // the extremes reported, above the pixels' own (by 8.5e-6 at the
         // least among the examples run here, sim_entangled's), and printed
@@ -229,7 +249,7 @@ fn sweep_writes_bossung_and_ed_window() {
 /// The sweep `docs/cli.md` shows: over ±150 nm the line is in spec from end
 /// to end, so the depth of focus at size is printed "≥ 300.0 nm" with a line
 /// saying to widen the scan, while the DOF@5 %EL rectangle ends inside it.
-/// Over ±1000 nm the same interval (at −200 nm no swept dose prints) has
+/// Over ±300 nm the same interval (at −200 nm no swept dose prints) has
 /// no "≥".
 #[test]
 fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
@@ -253,14 +273,14 @@ fn sweep_marks_a_depth_of_focus_the_scan_cut_short() {
     let cut = sweep("-150,150,7", "cut.json");
     assert!(cut.contains("  DOF (at size):  ≥ 300.0 nm\n"), "{cut}");
     assert!(
-        cut.contains("  DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm"),
+        cut.contains("  DOF @ 5% EL:    258.4 nm (focus -128.1…130.3 nm"),
         "{cut}"
     );
     assert!(
         cut.contains("  ≥: in spec at an end of the focus scan (-150.0…150.0 nm)"),
         "{cut}"
     );
-    let wide = sweep("-1000,1000,41", "wide.json");
+    let wide = sweep("-300,300,13", "wide.json");
     assert!(wide.contains("  DOF (at size):  300.0 nm\n"), "{wide}");
     assert!(!wide.contains('≥'), "{wide}");
     let json: serde_json::Value =
@@ -315,6 +335,56 @@ fn simulate_says_why_its_contrast_is_the_pixels() {
         )),
         "{stderr}"
     );
+}
+
+#[test]
+fn simulate_says_when_a_set_has_no_bound() {
+    // No example reaches the randomized solver, so `run_example` never
+    // checks its line. This runs `simulate` on sim.toml with a fixed count
+    // of 8 on a 3.6 µm field sampled 48 source points across: more points
+    // than the dense limit of 1536 (the run prints how many), and more mask
+    // frequencies, so the randomized solver makes the set and it has no
+    // bound.
+    let dir = scratch_dir();
+    let text = std::fs::read_to_string(examples_dir().join("sim.toml")).unwrap();
+    let mut doc: toml::Table = text.parse().unwrap();
+    let grid = doc["grid"].as_table_mut().unwrap();
+    grid.insert("size".into(), toml::Value::Integer(64));
+    grid.insert("pixel_nm".into(), toml::Value::Float(56.25));
+    let mut imaging = toml::Table::new();
+    imaging.insert("max_kernels".into(), toml::Value::Integer(8));
+    imaging.insert("source_points_per_axis".into(), toml::Value::Integer(48));
+    doc.insert("imaging".into(), toml::Value::Table(imaging));
+    let config = dir.join("no-bound.toml");
+    std::fs::write(&config, toml::to_string(&doc).unwrap()).unwrap();
+    let out = dir.join("no-bound.json");
+    let (_, stderr) = run(&[
+        "simulate",
+        "--config",
+        config.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]);
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert!(json["truncation_error_bound"].is_null(), "{json}");
+    assert_eq!(json["num_kernels"], 8, "{json}");
+    let points: usize = stderr
+        .lines()
+        .find_map(|l| l.strip_prefix("Engine:  8 SOCS kernels ("))
+        .and_then(|l| l.split(", ").nth(1))
+        .and_then(|l| l.strip_suffix(" source points"))
+        .unwrap_or_else(|| panic!("{stderr}"))
+        .parse()
+        .unwrap();
+    assert!(points > 1536, "{points} source points");
+    assert!(
+        stderr.contains(
+            "Kernels: no bound on the truncation error (the randomized eigensolver made this set)"
+        ),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("every pixel is within"), "{stderr}");
 }
 
 #[test]

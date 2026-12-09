@@ -321,14 +321,15 @@ which is how `simulate --dose` and the `sweep` dose axis move the edge. Python: 
 | Key | Type | Default | Validation / meaning |
 |---|---|---|---|
 | `defocus_model` | string | `"exact"` | `exact` (defocus inside the pupil per source point) or `kernel_phase` (legacy approximation, valid only for on-axis near-coherent fills) |
-| `max_kernels` | integer | 20 | ≥ 1 SOCS kernels per kernel set |
-| `kernel_energy_fraction` | float | 1.0 | (0, 1]; stop once the kernels capture this fraction of the TCC trace |
+| `max_kernels` | integer | absent | ≥ 1: a fixed number of SOCS kernels per kernel set. Absent, each set keeps the fewest kernels that meet `max_truncation_error`. Not with `max_truncation_error`, nor with `kernel_energy_fraction` below 1 |
+| `max_truncation_error` | float | 1e-3 | > 0 and finite: the largest [truncation bound](pipeline.md#truncation-bound) a kernel set may have (a bound on how far any pixel can differ from the image with every kernel kept), in the image's units: relative to the clear field, unless `normalization = "absolute"` or the configuration is dark field. A set larger than the dense eigensolver's limit (1536) is refused: use a smaller field there, or give `max_kernels`, whose set the randomized solver makes, approximate and with no truncation bound |
+| `kernel_energy_fraction` | float | 1.0 | (0, 1]; also keep kernels until they capture this fraction of the TCC trace |
 | `source_points_per_axis` | integer | adaptive | ≥ 1 (1 = single coherent point) |
 | `spectrum` | string | `"monochromatic"` | `monochromatic`, `narrow_band` (focus shift per spectral sample, center-λ kernels, 🔶), `per_wavelength` (TCC rebuilt per sample, ✅). Read by `simulate` and `sweep`; `deep` volumetric and `optimize` require `monochromatic`. |
 | `normalization` | string | `"clear_field"` | `clear_field` (clear mask = 1) or `absolute` (relative to the incident illumination; includes mirror reflectivity / transmission) |
 | `vector` | table | absent (scalar) | `[imaging.vector]`, below |
 
-Python: the same settings are the keywords of `SimulationEngine(source, optics, mask, resist=None, grid=None, max_kernels=30, defocus_model="exact", kernel_energy_fraction=1.0, source_points_per_axis=None, vector=None, normalization="clear_field")` — note the engine's Python default of 30 kernels against the CLI's 20; `spectrum` selects `compute_aerial_image`, `compute_polychromatic` or `compute_multiwavelength`. Grades copied from the [capability matrix](capability-matrix.md#core-imaging):
+Python: the same settings are the keywords of `SimulationEngine(source, optics, mask, resist=None, grid=None, max_kernels=None, defocus_model="exact", kernel_energy_fraction=1.0, source_points_per_axis=None, vector=None, normalization="clear_field", kernel_cache_capacity=32, max_truncation_error=None)` — `max_kernels=None` with `max_truncation_error=None` is the 1e-3 target, as in the CLI; `spectrum` selects `compute_aerial_image`, `compute_polychromatic` or `compute_multiwavelength`. Grades copied from the [capability matrix](capability-matrix.md#core-imaging):
 
 <!-- huv-table: key -->
 | Setting | Grade (matrix) |

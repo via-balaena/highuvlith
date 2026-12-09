@@ -387,10 +387,11 @@ CLI · TOML: `[process]` and the `[deep]` resist keys in [configuration](configu
 ### `SimulationEngine`
 
 ```text
-SimulationEngine(source, optics, mask, resist=None, grid=None, max_kernels=30,
+SimulationEngine(source, optics, mask, resist=None, grid=None, max_kernels=None,
                  defocus_model="exact", kernel_energy_fraction=1.0,
                  source_points_per_axis=None, vector=None,
-                 normalization="clear_field", kernel_cache_capacity=32)
+                 normalization="clear_field", kernel_cache_capacity=32,
+                 max_truncation_error=None)
 ```
 
 The engine builds the factorized Hopkins TCC and its SOCS kernels once, then evaluates many masks and focus planes. Kernel sets are cached per (focus, λ). Scalar Hopkins imaging and exact non-paraxial defocus are ✅ Implemented. Keyword arguments:
@@ -399,8 +400,9 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 
 | Keyword | Meaning |
 |---|---|
-| `max_kernels` | Upper bound on the number of SOCS kernels. |
-| `kernel_energy_fraction` | Stop once this fraction of the TCC trace is captured (≤ 1). |
+| `max_kernels` | A fixed number of SOCS kernels per kernel set. `None` (the default): each set keeps the fewest kernels that meet `max_truncation_error`. Giving both raises `ValueError`. |
+| `max_truncation_error` | The largest [truncation bound](pipeline.md#truncation-bound) a kernel set may have (a bound on how far any pixel can differ from the image with every kernel kept), in the image's units; `None` = 1e-3 when `max_kernels` is not given. A set larger than the dense eigensolver's limit (1536) is refused: use a smaller field there, or give `max_kernels`, whose set the randomized solver makes, approximate and with no truncation bound. |
+| `kernel_energy_fraction` | Also keep kernels until this fraction of the TCC trace is captured (≤ 1; below 1, not with `max_kernels`). |
 | `source_points_per_axis` | `None` = adaptive source sampling (≥ 24 cells across the fill), or a fixed count. |
 | `defocus_model` | `"exact"` (defocus inside the pupil at every source point, the default) or `"kernel_phase"` (legacy fast approximation). |
 | `vector` | `None` for scalar imaging, or a [`VectorSettings`](python-api-modules.md#vector-imaging) for polarized imaging (✅ Implemented). |
@@ -421,7 +423,7 @@ The engine builds the factorized Hopkins TCC and its SOCS kernels once, then eva
 | `measure_cd(…)` | float (nm) | With `dose_to_clear_mj_cm2`, the threshold is E_th / dose. |
 | `image_contrast(focus_nm=0, mask=None)` | float | (I_max − I_min)/(I_max + I_min), as `AerialImageResult.image_contrast()` gives it: between the pixels where the grid holds the engine's band, else of the pixels. |
 | `compute_resist_profile(…)` | `ResistProfileResult` | 🔶 Simplified 2D resist. |
-| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
+| `kernel_eigenvalues(focus_nm=0)`, `kernels(focus_nm=0)`, `num_kernels()`, `captured_energy_fraction()`, `imaging_diagnostics(focus_nm=0)` | arrays / dict | Kernel diagnostics: `num_kernels`, `captured_energy_fraction`, `captured_clear_field` (what the kept kernels image a clear mask to; 1 with every kernel kept), `truncation_error_bound` (a bound on how far any pixel can differ from the image with every kernel kept; `None` from the randomized eigensolver; [pipeline.md](pipeline.md#truncation-bound)), `num_frequencies`, `num_columns`, `support_exceeds_nyquist`, `clear_field_intensity`, `normalized`, …. |
 | `source_points()`, `spectral_samples()` | arrays / list | `(sx, sy, weight)` source sampling; `(λ, weight)` samples. |
 | `wavelength_nm`, `numerical_aperture`, `source`, `optics`, `mask`, `resist`, `grid` | properties | |
 
@@ -452,7 +454,7 @@ nils_periodic(threshold=0.3, tone="dark", width_nm=None)
 
 ### `BatchSimulator`
 
-`BatchSimulator(source, optics, mask, grid=None, max_kernels=30, <same imaging keywords as SimulationEngine>)` runs sweeps over one engine: `batch_defocus(focuses)` → `[(focus_nm, intensity ndarray), …]`; `process_window(doses, focuses, cd_threshold=0.3, cd_target_nm=65, cd_tolerance_pct=10)`; `process_window_threshold(doses, focuses, dose_to_clear_mj_cm2, cd_target_nm=65, cd_tolerance_pct=10)`.
+`BatchSimulator(source, optics, mask, grid=None, max_kernels=None, <same imaging keywords as SimulationEngine>)` runs sweeps over one engine: `batch_defocus(focuses)` → `[(focus_nm, intensity ndarray), …]`; `process_window(doses, focuses, cd_threshold=0.3, cd_target_nm=65, cd_tolerance_pct=10)`; `process_window_threshold(doses, focuses, dose_to_clear_mj_cm2, cd_target_nm=65, cd_tolerance_pct=10)`.
 
 CLI: [`simulate`](cli.md#simulate) · TOML: `[imaging]`, `[grid]` in [configuration](configuration.md) · physics: [Simulation pipeline](pipeline.md).
 
@@ -530,7 +532,7 @@ Defined in `highuvlith.api` and re-exported at top level. The line/space helpers
 
 ```text
 simulate_line_space(cd_nm, pitch_nm, *, wavelength_nm=157.63, na=0.75, sigma=0.7, focus_nm=0,
-                    dose_mj_cm2=30, grid_size=256, pixel_nm=1.0, with_resist=False, max_kernels=20,
+                    dose_mj_cm2=30, grid_size=256, pixel_nm=1.0, with_resist=False, max_kernels=None,
                     immersion=False, imaging="scalar", polarization="unpolarized",
                     polarization_angle_deg=0, illumination=None, source=None)
     # immersion: True = water (n = 1.437) or an index value; imaging="vector" with
@@ -540,10 +542,10 @@ simulate_contact_hole(diameter_nm, pitch_x_nm, pitch_y_nm=None, *, <the same key
 sweep_focus(cd_nm=65, pitch_nm=180, *, <the same keywords>, focus_min=-300, focus_max=300, focus_steps=21)
 compare_illumination(cd_nm, pitch_nm, illuminations=None, *, source=None, wavelength_nm=157.63, na=0.75,
                     immersion=False, imaging="scalar", polarization="unpolarized", focus_nm=0,
-                    focuses_nm=None, grid_size=128, pixel_nm=2.0, max_kernels=20)
+                    focuses_nm=None, grid_size=128, pixel_nm=2.0, max_kernels=None)
 process_window(cd_nm, pitch_nm, *, source=None, wavelength_nm=157.63, na=0.75, sigma=0.7,
                     illumination=None, immersion=False, dose_to_clear_mj_cm2=None, doses_mj_cm2=None,
-                    focuses_nm=None, cd_tolerance_pct=10, grid_size=128, pixel_nm=2.0, max_kernels=20)
+                    focuses_nm=None, cd_tolerance_pct=10, grid_size=128, pixel_nm=2.0, max_kernels=None)
 ```
 
 </details>

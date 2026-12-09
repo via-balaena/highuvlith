@@ -55,8 +55,8 @@ fn engine(
         ..ProjectionOptics::new(na).unwrap()
     };
     let settings = ImagingSettings {
-        max_kernels: 256,
         kernel_energy_fraction: 1.0 - 1e-12,
+        max_truncation_error: None,
         source_points_per_axis: Some(31),
         imaging_model: match model {
             Some(v) => ImagingModel::Vector(v),

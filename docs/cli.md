@@ -126,6 +126,7 @@ Focus:   0.0 nm
 Dose:    30.00 mJ/cm² (nominal 30.00) → printing threshold I = 0.3000
 Engine:  9 SOCS kernels (1.0000 of the TCC trace), 1176 source points
 Kernels: a clear mask images to 1.0000 of the clear field (1 with every kernel kept)
+Kernels: every pixel is within 0.000e0 of the image with every kernel kept
 Spectrum: monochromatic
 Results:
   Contrast:  0.4545 (between the pixels; at the pixels 0.4545)
@@ -144,7 +145,7 @@ Results:
 | `pattern`, `mask`, `cd_nm`, `pitch_nm`, `tone` | the mask (`tone` is the feature tone the metrics use) |
 | `grid_size`, `pixel_nm`, `field_nm` | the grid actually used (after the commensurate note) |
 | `focus_nm`, `dose_mj_cm2`, `nominal_dose_mj_cm2`, `threshold` | the condition; `threshold` is the printing intensity after the dose scaling |
-| `spectrum`, `num_kernels`, `captured_energy_fraction`, `captured_clear_field`, `num_source_points` | engine diagnostics; `captured_clear_field` is what the kept kernels image a clear mask to at this focus (1 with every kernel kept, below 1 when the set is truncated) |
+| `spectrum`, `num_kernels`, `captured_energy_fraction`, `captured_clear_field`, `truncation_error_bound`, `num_source_points` | engine diagnostics; `captured_clear_field` is what the kept kernels image a clear mask to at this focus (1 with every kernel kept, below 1 when the set is truncated); `truncation_error_bound` is a bound on how far any pixel can differ from the image with every kernel kept, for a mask of transmission at most 1, in the image's units (null where the randomized eigensolver made the set; [pipeline.md](pipeline.md#truncation-bound)) |
 | `clear_field_intensity`, `normalized`, `dark_field_imaging` | the normalisation the intensities use |
 | `contrast`, `i_max`, `i_min`, `printed_cd_nm` (null where the feature at the field centre does not print), `nils`, `ils_per_nm` | the results; `contrast`, `i_max` and `i_min` are the image's between its pixels where the grid holds the engine's band, else the pixels' own |
 | `contrast_between_pixels`, `contrast_of_pixels`, `contrast_pixels_only_reason` | whether `contrast` is between the pixels (a bool), the contrast of the pixels' values alone, and why `contrast` is the pixels' own (null where it is between them) |
@@ -162,6 +163,7 @@ Recorded sample (`--output sim.json`, `derived_quantities` and `compute_ms` elid
  "contrast": 0.45452950240459605,
  "contrast_between_pixels": true,
  "contrast_of_pixels": 0.45449527716901045,
+ "contrast_pixels_only_reason": null,
  "dark_field_imaging": false,
  "dose_mj_cm2": 30.0,
  "field_nm": 180.0,
@@ -188,6 +190,7 @@ Recorded sample (`--output sim.json`, `derived_quantities` and `compute_ms` elid
  "spectrum": "monochromatic",
  "threshold": 0.3,
  "tone": "dark",
+ "truncation_error_bound": 0.0,
  "wavelength_nm": 157.63
 }
 ```
@@ -225,13 +228,13 @@ One aerial image is computed per focus (through `compute_through_focus`); every 
 
 ```text
 Sweep: 7 focuses × 5 doses (7 aerial images, spectrum monochromatic; constant-threshold resist, E_th = 9.000 mJ/cm² = 0.3 × 30 mJ/cm²)
-Engine: 20 SOCS kernels
+Engine: 21 SOCS kernels
 Process window (target CD 80.0 nm ± 10%, dark feature):
-  Best focus:     -14.1 nm
-  Dose-to-size:   31.38 mJ/cm²
+  Best focus:     0.0 nm
+  Dose-to-size:   31.23 mJ/cm²
   DOF (at size):  ≥ 300.0 nm
-  EL (best focus): 12.5 %
-  DOF @ 5% EL:    258.3 nm (focus -128.1…130.1 nm, dose 30.59…32.16 mJ/cm²)
+  EL (best focus): 12.7 %
+  DOF @ 5% EL:    258.4 nm (focus -128.1…130.3 nm, dose 30.48…32.04 mJ/cm²)
   ≥: in spec at an end of the focus scan (-150.0…150.0 nm), so the depth of focus may be longer than this; widen --focus-range
 ```
 

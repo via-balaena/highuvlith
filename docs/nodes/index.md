@@ -266,7 +266,7 @@ for label, pitch in cases.items():
 ???+ success "Output"
 
     ```text
-    7 nm-class metal pitch   pitch   40 nm  contrast 0.76
+    7 nm-class metal pitch   pitch   40 nm  contrast 0.75
     5 nm-class metal pitch   pitch   28 nm  contrast 0.33
     a literal 7 nm pitch     pitch    7 nm  contrast 0.00
     ```

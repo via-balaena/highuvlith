@@ -219,7 +219,7 @@ A_{f s} = \sqrt{w_s}\; P\!\left(\frac{f + s}{f_c};\, z, \lambda\right), \qquad
 I(x) = \frac{1}{I_{\mathrm{clear}}} \sum_k \lambda_k \left| \mathcal{F}^{-1}\!\left[ u_k(f)\, M(f) \right](x) \right|^2
 ```
 
-with `f_c = NA/λ`, mask frequencies kept out to `|f| ≤ (1 + σ_max)·f_c`, `M(f)` the exact mask spectrum and `I_clear = TCC(0,0)` (omitted in absolute mode). `A` has one row per kept mask frequency and one column per source point (three or six per point in vector mode): for the EUV benchmark scene of the pipeline page, `imaging_diagnostics()` reports ≈ 355 support frequencies × 1 176 source points on a one-period 256² grid, so the engine decomposes the 355 × 355 TCC rather than the 1 176 × 1 176 Gram matrix. The figure shows every piece of the product for the canonical run.
+with `f_c = NA/λ`, mask frequencies kept out to `|f| ≤ (1 + σ_max)·f_c`, `M(f)` the exact mask spectrum and `I_clear = TCC(0,0)` (omitted in absolute mode). `A` has one row per kept mask frequency and one column per source point (three or six per point in vector mode): for the EUV benchmark scene of the pipeline page, `imaging_diagnostics()` reports 349 mask frequencies reached × 1 176 source points on a 256² grid of 1 nm pixels, so the engine decomposes the 349 × 349 TCC rather than the 1 176 × 1 176 Gram matrix. The figure shows every piece of the product for the canonical run.
 
 <figure markdown="span">
 
@@ -239,14 +239,14 @@ A Python call `SimulationEngine(source, optics, mask, grid, …)` followed by `c
 
 #### Decomposition choice
 
-`KernelBuilder::build` keeps the mask frequencies with `|f| ≤ (1 + σ_max) NA/λ`, fills `A[f, s] = √w_s · P((f + s)/f_c, z, λ)` (vector mode via `field_columns`), guards `A` at 1 GiB, and picks the solver by size:
+`KernelBuilder::build` keeps the mask frequencies with `|f| ≤ (1 + σ_max) NA/λ`, fills `A[f, s] = √w_s · P((f + s)/f_c, z, λ)` (vector mode via `field_columns`), guards `A` at 1 GiB, and picks the solver by the size of the two dense problems, the TCC over the `n_f` mask frequencies some source point steers into the pupil and the Gram matrix of the `n_c` columns that are not all zero:
 
 | `min(n_f, n_c)` | Method |
 |---|---|
-| ≤ 320, or ≤ 1536 when `max_kernels + 16 ≥ min(n_f, n_c)/3` | dense eigensolution of the smaller Gram matrix — the TCC itself when `n_f ≤ n_c`, else `AᴴA` with `u_k = A v_k / √λ_k` — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
-| larger | randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed) |
+| ≤ 1536, whether a count or an accuracy (`max_truncation_error`, the default, or `kernel_energy_fraction` < 1) is asked | dense eigensolution — the TCC itself when the support's disk holds no more frequencies than `A` has columns, else `AᴴA` with `u_k = A v_k / √λ_k`, or whichever of the two is the one at most 1536 across — by the in-tree `math::linalg::HermitianEigen` (Householder tridiagonalization + implicit QL) |
+| larger | with a fixed `max_kernels`: randomized subspace iteration (`max_kernels + 16` columns, 3 power iterations, fixed seed), whose kernels are approximations, with no truncation bound ([kernel_solvers.rs](../crates/highuvlith-core/tests/kernel_solvers.rs)). Anything else, an accuracy asked or every kernel with no count, is refused (`AccuracyRequestTooLarge`; [accuracy_target.rs](../crates/highuvlith-core/tests/accuracy_target.rs)) |
 
-`nalgebra`'s `SymmetricEigen` returned wrong eigenvectors for some complex Hermitian inputs and is not used. `kernel_energy_fraction` and `max_kernels` truncate the SOCS sum, and the captured energy `Σλ_k / ‖A‖_F²` is reported with every kernel set (`imaging_diagnostics()` in Python).
+`nalgebra`'s `SymmetricEigen` returned wrong eigenvectors for some complex Hermitian inputs and is not used. `max_truncation_error` (the default, 1e-3), `kernel_energy_fraction` or a fixed `max_kernels` truncate the SOCS sum; the captured energy `Σλ_k / ‖A‖_F²` and, from a dense solver, the [truncation bound](pipeline.md#truncation-bound) are reported with every kernel set (`imaging_diagnostics()` in Python).
 
 #### Focus and wavelength
 

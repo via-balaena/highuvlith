@@ -25,9 +25,9 @@ pub struct PyBatchSimulator {
 impl PyBatchSimulator {
     #[new]
     #[pyo3(signature = (
-        source, optics, mask, grid=None, max_kernels=30, defocus_model="exact",
+        source, optics, mask, grid=None, max_kernels=None, defocus_model="exact",
         kernel_energy_fraction=1.0, source_points_per_axis=None, vector=None,
-        normalization="clear_field", kernel_cache_capacity=32
+        normalization="clear_field", kernel_cache_capacity=32, max_truncation_error=None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -36,18 +36,20 @@ impl PyBatchSimulator {
         optics: PyOpticsConfig,
         mask: PyMaskConfig,
         grid: Option<PyGridConfig>,
-        max_kernels: usize,
+        max_kernels: Option<usize>,
         defocus_model: &str,
         kernel_energy_fraction: f64,
         source_points_per_axis: Option<usize>,
         vector: Option<PyVectorSettings>,
         normalization: &str,
         kernel_cache_capacity: usize,
+        max_truncation_error: Option<f64>,
     ) -> PyResult<Self> {
         let grid_config = grid.map(|g| g.inner).unwrap_or_default();
         crate::py_config::warn_if_incommensurate(&mask.inner, &grid_config)?;
         let settings = crate::py_simulation::imaging_settings(
             max_kernels,
+            max_truncation_error,
             defocus_model,
             kernel_energy_fraction,
             source_points_per_axis,

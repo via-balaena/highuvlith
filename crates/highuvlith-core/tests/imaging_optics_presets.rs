@@ -72,6 +72,7 @@ fn conventional_06(x: f64, y: f64) -> f64 {
 fn all_kernels() -> ImagingSettings {
     ImagingSettings {
         max_kernels: 100_000,
+        max_truncation_error: None,
         kernel_energy_fraction: 1.0,
         ..Default::default()
     }
@@ -243,6 +244,7 @@ fn vector_imaging_inherits_the_immersion_index() {
     let optics = ProjectionOptics::immersion_193i();
     let vector = |vs: VectorSettings| ImagingSettings {
         max_kernels: 16,
+        max_truncation_error: None,
         source_points_per_axis: Some(7),
         imaging_model: ImagingModel::Vector(vs),
         ..Default::default()
@@ -319,6 +321,7 @@ fn te_tm_zero_columns_are_dropped() {
         grid,
         ImagingSettings {
             max_kernels: 16,
+            max_truncation_error: None,
             source_points_per_axis: Some(9),
             imaging_model: ImagingModel::Vector(VectorSettings {
                 polarization: IlluminationPolarization::Te,
@@ -440,6 +443,7 @@ fn near_coherent_beam_inside_an_obscuration_is_dark_field() {
         grid,
         ImagingSettings {
             max_kernels: 16,
+            max_truncation_error: None,
             normalization: ImageNormalization::Absolute,
             ..Default::default()
         },
@@ -666,6 +670,7 @@ fn absolute_mode_is_relative_times_clear_field() {
             grid.clone(),
             ImagingSettings {
                 max_kernels: 12,
+                max_truncation_error: None,
                 normalization,
                 ..Default::default()
             },

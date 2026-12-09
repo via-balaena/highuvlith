@@ -213,7 +213,7 @@ for optics in (huv.OpticsConfig.euv_nxe(), huv.OpticsConfig.euv_high_na()):
 
 ```text
 euv_projection NA 0.33: contrast 0.000
-euv_projection NA 0.55: contrast 0.447
+euv_projection NA 0.55: contrast 0.442
 ```
 
 <picture>
@@ -526,7 +526,7 @@ Validation is layered; every tier pins something the one above it cannot:
 | Docs tooling | 42 MkDocs-hook tests, 18 playground-physics tests (Node), 31 math-linter tests |
 <!-- /TEST-COUNTS -->
 
-Performance, measured with `cargo bench -p highuvlith-core` ([`benches/aerial_benchmark.rs`](crates/highuvlith-core/benches/aerial_benchmark.rs); criterion, release build, 20 SOCS kernels) on an Apple M3 Pro (11 cores) shared with other build jobs — treat the numbers as ±20 %. VUV = F₂, σ 0.7, NA 0.75, 2 nm pixels; EUV = 13.5 nm, σ 0.7, Schwarzschild NA 0.33, 1 nm pixels. Measured on 2026-09-30 when the exact engine was merged; later additions (clear-field normalization, vector and multilayer options) were not re-benchmarked.
+Performance, measured with `cargo bench -p highuvlith-core` ([`benches/aerial_benchmark.rs`](crates/highuvlith-core/benches/aerial_benchmark.rs); criterion, release build, 20 SOCS kernels) on an Apple M3 Pro (11 cores) shared with other build jobs — treat the numbers as ±20 %. VUV = F₂, σ 0.7, NA 0.75, 2 nm pixels; EUV = 13.5 nm, σ 0.7, Schwarzschild NA 0.33, 1 nm pixels. Measured on 2026-09-30 when the exact engine was merged; later additions (clear-field normalization, vector and multilayer options) were not re-benchmarked. Nor was the change of 2026-12-08 that has a dense solver make a fixed count's kernels up to 1536 mask frequencies: until then the solver rule, unchanged since this table was committed, sent the EUV 256² kernel sets, and the comb's at 12.2 nm, to the randomized solver.
 
 | Operation | Time |
 |---|---|

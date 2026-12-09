@@ -150,6 +150,14 @@ pub fn simulate(
         "Kernels: a clear mask images to {:.4} of the clear field (1 with every kernel kept)",
         diagnostics.captured_clear_field
     );
+    match diagnostics.truncation_error_bound {
+        Some(bound) => eprintln!(
+            "Kernels: every pixel is within {bound:.3e} of the image with every kernel kept"
+        ),
+        None => eprintln!(
+            "Kernels: no bound on the truncation error (the randomized eigensolver made this set)"
+        ),
+    }
     let dark_field = matches!(
         engine.settings().normalization,
         ImageNormalization::ClearField
@@ -256,6 +264,7 @@ pub fn simulate(
         "spectrum": spectrum,
         "captured_energy_fraction": engine.captured_energy_fraction(),
         "captured_clear_field": diagnostics.captured_clear_field,
+        "truncation_error_bound": diagnostics.truncation_error_bound,
         "clear_field_intensity": engine.clear_field_intensity(focus),
         "normalized": diagnostics.normalized,
         "dark_field_imaging": dark_field,

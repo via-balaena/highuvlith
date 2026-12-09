@@ -94,16 +94,16 @@ for pitch_nm in (70.0, 78.0, 100.0):
 
     ```text
     pitch  70.0 nm: contrast 0.000
-    pitch  78.0 nm: contrast 0.017
-    pitch 100.0 nm: contrast 0.353
+    pitch  78.0 nm: contrast 0.019
+    pitch 100.0 nm: contrast 0.350
     ```
 
 <!-- huv-table: stack -->
 | Case (193 nm, NA 1.35, σ 0.9) | Toy (this page) | Engine (recorded above) |
 |---|---|---|
 | 70 nm pitch, k₁ = 0.24 | below the 0.263 cutoff: nothing images | contrast 0.000 |
-| 78 nm pitch, k₁ = 0.27 (2R at the ASML k₁) | above the cutoff: an image forms | contrast 0.017 — resolvable in principle, far too faint to print |
-| 100 nm pitch, k₁ = 0.35 | an image forms | contrast 0.353 |
+| 78 nm pitch, k₁ = 0.27 (2R at the ASML k₁) | above the cutoff: an image forms | contrast 0.019 — resolvable in principle, far too faint to print |
+| 100 nm pitch, k₁ = 0.35 | an image forms | contrast 0.350 |
 
 ## Photon shot noise
 

@@ -99,6 +99,18 @@ fn finite_segments(points: impl IntoIterator<Item = (f64, f64)>) -> Vec<Vec<[f64
 }
 
 /// Closed outline of a process rectangle (focus × dose).
+/// The aerial view's truncation row: the kernel set's bound, or why there
+/// is none. The captured clear field is `None` exactly when the diagnostics
+/// could not be built; with them built, a set with no bound is the
+/// randomized eigensolver's.
+fn truncation_text(bound: Option<f64>, captured_clear_field: Option<f64>) -> String {
+    match (bound, captured_clear_field) {
+        (Some(b), _) => format!("{b:.2e} at any pixel"),
+        (None, Some(_)) => "\u{2014} (randomized eigensolver: no bound)".to_string(),
+        (None, None) => "\u{2014}".to_string(),
+    }
+}
+
 fn rect_outline(r: &highuvlith_core::process::ProcessRectangle) -> Vec<[f64; 2]> {
     vec![
         [r.focus_min_nm, r.dose_min_mj_cm2],
@@ -285,6 +297,10 @@ impl LithApp {
                     Some(c) => format!("{c:.4} (1 with every kernel kept)"),
                     None => "\u{2014}".to_string(),
                 },
+            ),
+            (
+                "Truncation error at most".to_string(),
+                truncation_text(r.truncation_error_bound, r.captured_clear_field),
             ),
             (
                 "Clear field (absolute)".to_string(),
@@ -1335,6 +1351,19 @@ mod tests {
         ]);
         assert_eq!(segs, vec![vec![[0.0, 1.0]], vec![[2.0, 2.0], [3.0, 3.0]]]);
         assert!(finite_segments(vec![(0.0, f64::NAN)]).is_empty());
+    }
+
+    #[test]
+    fn the_truncation_row_says_why_there_is_no_bound() {
+        assert_eq!(
+            truncation_text(Some(1.2e-4), Some(0.99)),
+            "1.20e-4 at any pixel"
+        );
+        assert_eq!(
+            truncation_text(None, Some(0.99)),
+            "\u{2014} (randomized eigensolver: no bound)"
+        );
+        assert_eq!(truncation_text(None, None), "\u{2014}");
     }
 
     #[test]
