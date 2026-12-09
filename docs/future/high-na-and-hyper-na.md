@@ -487,8 +487,9 @@ capping or roughness) and the single worst ray, not a full mask-3D calculation.
 ### TE, TM and unpolarized two-beam contrast
 
 The [vector pupil](../vector-imaging.md) reproduces the closed forms above. For orders
-along x, `"y"` is TE and `"x"` is TM; `p0=1` (the default) puts both orders at the
-pupil edge.
+along x, y polarization (`"y"`, `IlluminationPolarization::Y`) is TE and x is TM. Both orders
+sit at the pupil edge: in Python `p0=1`, the default, puts them there, and Rust's
+`two_beam_contrast` always does.
 
 <!-- verify-example -->
 ```rust

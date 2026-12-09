@@ -193,7 +193,7 @@ preset describes its line.
 
 ### Try it in highuvlith
 
-`OpticsConfig.rayleigh_resolution` uses the classical k₁ = 0.61. The 1978 lens barely
+`rayleigh_resolution` (of Python's `OpticsConfig` and Rust's `ProjectionOptics`) uses the classical k₁ = 0.61. The 1978 lens barely
 resolves 0.8 µm lines: the first diffraction orders of a 1.6 µm pitch fall at the edge of its
 NA 0.28 pupil. The 1994 i-line lens images them easily.
 

@@ -245,10 +245,12 @@ Process modules ([volumetric.rs](../crates/highuvlith-core/src/volumetric.rs), [
 | Analytical validation | [tests/analytical_validation.rs](../crates/highuvlith-core/tests/analytical_validation.rs) | Fresnel reflectance, Brewster angle, quarter-wave AR, defocus symmetry, energy conservation, coherent three-beam image |
 | Imaging validation | [tests/imaging_validation.rs](../crates/highuvlith-core/tests/imaging_validation.rs) | SOCS against an independent Abbe sum, resolution limits, depth of focus, per-λ imaging, determinism |
 | Vector physics | [tests/vector_pupil.rs](../crates/highuvlith-core/tests/vector_pupil.rs), [tests/vector_imaging.rs](../crates/highuvlith-core/tests/vector_imaging.rs) | Two-beam TE/TM closed forms, obliquity energy statement, film entrance, engine-level vector contrast |
+| One-call runs | [tests/line_space.rs](../crates/highuvlith-core/tests/line_space.rs) | `simulate::LineSpace`: its image and metrics, refusals, immersion, TE/TM and process window; a test ported from the Python package's names the one it replaces |
 | Property-based | [tests/proptest_physics.rs](../crates/highuvlith-core/tests/proptest_physics.rs) | Reflectance ∈ [0, 1] over random stacks, monotonicity |
 | Python integration | [tests/python/](../tests/python) | Binding round trips, API wrappers, error mapping (`conftest.py` fixtures) |
 | Stub drift guard | `tests/python/test_stub_drift.py` | `_native.pyi` lists every member of the compiled extension |
 | Docs examples | `tests/docs/test_site_examples.py`, `crates/highuvlith-doc-examples` | every `<!-- verify-example -->` block (Python or Rust) on the site and in the README runs and its recorded output matches; `tests/docs/test_rust_twins.py`: each Rust port prints what its Python twin prints |
+| Docs consistency | `tests/docs/test_rosetta.py`, [crates/highuvlith-cli/tests/rosetta.rs](../crates/highuvlith-cli/tests/rosetta.rs) | the canonical run's numbers agree across the Python package, the engine, the CLI and the reference page's Rosetta table |
 
 Keep tests fast: small grids, a Rust test well under ~3 s in a debug build, a Python test under ~5 s. Run the gauntlet before a PR (CI runs the same):
 

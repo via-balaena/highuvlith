@@ -73,6 +73,7 @@ What the test tiers pin:
 | Analytical validation | `crates/highuvlith-core/tests/analytical_validation.rs` | Closed forms: Fresnel/Brewster/quarter-wave, the coherent three-beam image through focus |
 | Imaging validation | `crates/highuvlith-core/tests/imaging_validation.rs` | SOCS against an independent Abbe summation, resolution limits, focus behaviour, determinism |
 | Vector imaging | `crates/highuvlith-core/tests/vector_pupil.rs`, `vector_imaging.rs` | TE/TM two-beam closed forms, energy statements, film entrance, engine-level vector images |
+| One-call runs | `crates/highuvlith-core/tests/line_space.rs` | `simulate::LineSpace`: its image and metrics, refusals, immersion, TE/TM and process window; a test ported from the Python package's names the one it replaces |
 | Property-based | `crates/highuvlith-core/tests/proptest_physics.rs` | Physical bounds over random inputs |
 | Python | `tests/python/` | Bindings, the `api` helpers, per-family source physics, error mapping |
 | Stub drift | `tests/python/test_stub_drift.py` | `python/highuvlith/_native.pyi` lists every member of the compiled module |
@@ -259,8 +260,8 @@ pytest tests/docs/test_rust_twins.py -q              # each Rust port against it
 - The recorded output is the next non-blank block after the fence. On docs pages it is a
   `???+ success "Output"` admonition (`???` when longer than six lines) holding an indented
   ```` ```text ```` fence; in `README.md` it is a bare ```` ```text ```` fence with no lead-in
-  line. Nothing is ever placed between a fence and its output, and the rule holds inside
-  `<details>` too.
+  line. Nothing is ever placed between a fence and its output but a Rust port's Python twin
+  (below), and the rule holds inside `<details>` too.
 - Build the extension in **release** mode: each example has a 60 s limit, and at least one
   (the volumetric-exposure example) takes longer than that in a debug build. To run them
   against a debug build anyway, raise the limit with `HUV_EXAMPLE_TIMEOUT=300`.

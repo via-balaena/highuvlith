@@ -92,7 +92,7 @@ Every grade in this table is copied from the [capability matrix](../capability-m
 
 ## The canonical run
 
-One case threads this whole section: **65 nm lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, σ 0.7** — the contents of `examples/sim.toml`. Python, the CLI, the TOML file and the GUI run it below; `tests/docs/test_rosetta.py` asserts that the Python numbers equal the CLI transcript on the [CLI page](../cli.md).
+One case threads this whole section: **65 nm lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, σ 0.7** — the contents of `examples/sim.toml`. Rust, Python, the CLI, the TOML file and the GUI run it below; `tests/docs/test_rosetta.py` asserts that the Python numbers equal the CLI transcript on the [CLI page](../cli.md), and `crates/highuvlith-cli/tests/rosetta.rs` that the Rust engine's do.
 
 <div class="huv-physics huv-physics--single" markdown>
 
@@ -106,12 +106,13 @@ One case threads this whole section: **65 nm lines on a 180 nm pitch, F₂ 157.6
 
 | Front end | One command | Where it is documented |
 |---|---|---|
+| Rust | `simulate::LineSpace::new(65.0, 180.0).simulate()` | [Getting started](../getting-started.md#first-images) |
 | Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` | [Python API](../python-api.md) |
 | CLI | `highuvlith simulate --config examples/sim.toml` | [CLI](../cli.md) · [TOML configuration](../configuration.md) |
 | GUI | `cargo run --release -p highuvlith-gui -- --preset f2 --cd 65 --pitch 180` | [GUI](../gui.md) |
 | Notebooks | `examples/notebooks/01_quickstart_aerial.ipynb` | six notebooks, executed headlessly in CI |
 
-**Same thing elsewhere:** Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](../pipeline.md)
+**Same thing elsewhere:** Rust `LineSpace::new(65.0, 180.0).simulate()` · Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](../pipeline.md)
 
 </div>
 
@@ -186,7 +187,7 @@ cargo run --release -p highuvlith-gui -- --preset f2 --cd 65 --pitch 180
 
 </div>
 
-The Python wrapper and the CLI both snap the 256-pixel grid to a commensurate 0.703 nm pixel (one pitch per field), keep 9 SOCS kernels capturing the whole TCC trace from 1 176 source points, and apply the preset's 2 % flare — which is why the four front ends agree to the printed digits. The [pipeline page](../pipeline.md) shows how this one image is built from source points, mask orders and kernels.
+The Python wrapper and the CLI both snap the 256-pixel grid to a commensurate 0.703 nm pixel (one pitch per field), keep 9 SOCS kernels capturing the whole TCC trace from 1 176 source points, and apply the preset's 2 % flare — which is why the four front ends agree to the printed digits. `crates/highuvlith-cli/tests/rosetta.rs` holds the Rust `LineSpace`'s numbers to the CLI's. The [pipeline page](../pipeline.md) shows how this one image is built from source points, mask orders and kernels.
 
 ## The wings
 

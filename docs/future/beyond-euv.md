@@ -421,7 +421,7 @@ continuum and the theoretical [betatron](../sources/betatron.md), graded in the 
 A 20 nm pitch is below the 13.5 nm resolution limit of an NA 0.33 objective with σ = 0.9:
 the first diffraction orders fall outside the pupil ($\lambda/[\mathrm{NA}(1+\sigma)] = 21.5$ nm).
 At 6.7 nm the same ideal optics print it (contrast about 0.76 against 0.00). No BEUV
-projection lens exists; the pupil here is the generic, unobscured `euv_projection`.
+projection lens exists; the pupil here is the generic, unobscured `euv_projection` (`EuvProjectionOptics::new(0.33, 0.0)` in Rust).
 
 <!-- verify-example -->
 ```rust

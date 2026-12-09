@@ -287,7 +287,7 @@ print(f"TE contrast just inside the resist: {image.image_contrast():.3f}")
     TE contrast just inside the resist: 0.202
     ```
 
-`VectorSettings` takes the same fields as keyword arguments: `polarization="unpolarized"|"x"|"y"|"te"|"tm"|"linear"`, `angle_deg`, `image_index`, `obliquity`, `reduction`, `film_n`, `film_k`; it also has `validate(na)`.
+In Python, `VectorSettings` takes the same fields as keyword arguments: `polarization="unpolarized"|"x"|"y"|"te"|"tm"|"linear"`, `angle_deg`, `image_index`, `obliquity`, `reduction`, `film_n`, `film_k`; it also has `validate(na)`.
 
 ### CLI and TOML
 
@@ -316,7 +316,7 @@ film = { n = 1.7, k = 0.03 }   # optional: image just inside the resist
 
 ### Helpers
 
-The pupil-level helpers evaluate the vector model directly without building an imaging engine. `highuvlith._native` exposes `vector_pupil_field` and `vector_pupil_map` (complex arrays `(states, 3)` and `(states, 3, n, n)`), `radiometric_factor` and `fresnel_coefficients`; `highuvlith.api` adds `pupil_polarization_map(...)`, which returns the field plus `intensity` and `longitudinal_fraction` maps, and `vector_two_beam_contrast(...)`:
+The pupil-level helpers evaluate the vector model directly without building an imaging engine. `highuvlith._native` exposes `vector_pupil_field` and `vector_pupil_map` (complex arrays `(states, 3)` and `(states, 3, n, n)`), `radiometric_factor` and `fresnel_coefficients`; `highuvlith.api` adds `pupil_polarization_map(...)`, which returns the field plus `intensity` and `longitudinal_fraction` maps, and `vector_two_beam_contrast(...)`. In Rust they are `optics::vector::pupil_polarization_map`, whose map has `intensity()` and `longitudinal_fraction()`, and `optics::vector::two_beam_contrast`:
 
 <!-- verify-example -->
 ```rust

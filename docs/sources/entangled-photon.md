@@ -177,7 +177,7 @@ There is no entangled-photon lithography machine. The table contrasts demonstrat
 
 ### Rust and Python
 
-The two-step form — classical image, then an explicit quantum post-step — mirrors the physics honestly. Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); the post-step `highuvlith.quantum_aerial_image` lives in [`py_volumetric.rs`](../../crates/highuvlith-py/src/py_volumetric.rs).
+The two-step form — classical image, then an explicit quantum post-step — mirrors the physics honestly. Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); the post-step `highuvlith.quantum_aerial_image` lives in [`py_volumetric.rs`](../../crates/highuvlith-py/src/py_volumetric.rs). In Rust they are `EntangledPhotonSource::noon` ([`entangled.rs`](../../crates/highuvlith-core/src/source_models/entangled.rs)) and `quantum::compute_quantum_aerial_image` ([`quantum.rs`](../../crates/highuvlith-core/src/quantum.rs)).
 
 <!-- verify-example -->
 ```rust

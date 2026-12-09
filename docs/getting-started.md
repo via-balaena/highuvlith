@@ -1,12 +1,12 @@
 ---
-description: "Build highuvlith from source and run the canonical 65 nm / 180 nm aerial image from Python, the command line, the desktop GUI and the notebooks, with every snippet verified in CI."
+description: "Build highuvlith from source and run the canonical 65 nm / 180 nm aerial image from Rust, Python, the command line, the desktop GUI and the notebooks, with every snippet verified in CI."
 ---
 
 # Getting started
 
-**Status:** ✅ Implemented — build-and-run steps for the Python, CLI, GUI and notebook front ends; every snippet on this page is a verified example that runs in CI against the public API · [matrix](capability-matrix.md#frontends-and-infrastructure)
+**Status:** ✅ Implemented — build-and-run steps for the Rust crate and the Python, CLI, GUI and notebook front ends; every snippet on this page is a verified example that runs in CI against the public API · [matrix](capability-matrix.md#frontends-and-infrastructure)
 
-<p class="huv-lead">highuvlith is one Rust physics engine with four ways in: a Python package, a command-line tool driven by TOML files, an egui desktop app and Jupyter notebooks. This page takes a developer from a clone to a first aerial image in each of them, on one canonical run whose numbers every front end reproduces. It does not explain the physics and it does not grade anything.</p>
+<p class="huv-lead">highuvlith is one Rust physics engine, used as a Rust crate or through four ways in: a Python package, a command-line tool driven by TOML files, an egui desktop app and Jupyter notebooks. This page takes a developer from a clone to a first aerial image in each of them, on one canonical run whose numbers every front end reproduces. It does not explain the physics and it does not grade anything.</p>
 
 The [simulation pipeline](pipeline.md) explains what each stage computes; keep the
 [capability matrix](capability-matrix.md) open alongside for what the engine does and does not
@@ -24,12 +24,13 @@ compute.
 
 | Front end | One command |
 |---|---|
+| Rust | `simulate::LineSpace::new(65.0, 180.0).simulate()` |
 | Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` |
 | CLI | `highuvlith simulate --config examples/sim.toml` |
 | GUI | `cargo run --release -p highuvlith-gui -- --preset f2 --cd 65 --pitch 180` |
 | Notebooks | `examples/notebooks/01_quickstart_aerial.ipynb` |
 
-**Same thing elsewhere:** Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](pipeline.md)
+**Same thing elsewhere:** Rust `LineSpace::new(65.0, 180.0).simulate()` · Python `simulate_line_space(65.0, 180.0, na=0.75)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `examples/sim.toml` · GUI `--preset f2 --cd 65 --pitch 180` · physics → [Simulation pipeline](pipeline.md)
 
 </div>
 
@@ -46,6 +47,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install maturin numpy
 maturin develop --release    # Rust core + Python package
 ```
+
+The Rust examples need this fork's `highuvlith-core` ([via-balaena/highuvlith](https://github.com/via-balaena/highuvlith)): clone it instead. Each is the body of a function returning `Result<(), Box<dyn std::error::Error>>`; `cargo run -p highuvlith-doc-examples -- --list` names every one by `path:line`, and `cargo run -p highuvlith-doc-examples -- <path:line>` runs it.
 
 Plotting helpers need matplotlib (`pip install matplotlib`); the optional extras declared
 in [`pyproject.toml`](../pyproject.toml) (`viz`, `interactive`, `notebook`, `hdf5`,
@@ -115,7 +118,7 @@ decomposition once, so evaluating many focus or dose conditions afterwards is ch
 helpers size the field: `GridConfig(size, pixel_nm)` sets the pixel directly, so you must make
 the field a whole number of periods yourself (here 128 × 1.875 nm = 240 nm = two periods of
 120 nm), while `mask.commensurate_grid(size, target_pixel_nm)` — used in example 3 — picks the
-nearest pixel that makes the field commensurate for you.
+nearest pixel that makes the field commensurate for you. In Rust the pieces are a source such as `VuvSource::f2_laser`, `ProjectionOptics`, `Mask` and `GridConfig`, handed to `AerialImageEngine`, and `GridConfig::new(size, pixel_nm)` and `mask.commensurate_grid(size, target_pixel_nm)` size the field.
 
 <!-- verify-example -->
 ```rust

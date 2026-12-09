@@ -228,6 +228,7 @@ let (nils, cd) = (result.nils.ok_or("no line prints")?, result.cd_nm.ok_or("no l
 println!("Contrast {:.3}, NILS {nils:.2}, CD {cd:.2} nm", result.contrast);
 
 let scan = FocusExposure { focuses_nm: vec![-200.0, -100.0, 0.0, 100.0, 200.0], ..Default::default() };
+// The Python package's process_window grid: 128 pixels of 2 nm.
 let pw = LineSpace { grid_size: 128, pixel_nm: 2.0, ..line_space }.process_window(&scan)?;
 let dose_to_size = pw.dose_to_size().ok_or("no dose prints the target CD")?;
 println!("best focus {:.1} nm, dose-to-size {dose_to_size:.2} mJ/cm2", pw.best_focus());

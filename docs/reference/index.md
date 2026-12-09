@@ -88,7 +88,7 @@ Every capability is graded in the [capability matrix](../capability-matrix.md#st
 
 ## The Rosetta table
 
-One run threads the README, [getting started](../getting-started.md), the [Python API](../python-api.md), the [CLI](../cli.md) and the [Simulator index](../simulator/index.md): 65 nm opaque lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, conventional illumination σ 0.7, the 0.3 printing threshold — exactly [`examples/sim.toml`](../../examples/sim.toml). The numbers below are recorded outputs (the Python line from the executed getting-started example, the CLI line from the transcript on the CLI page); `tests/docs/test_rosetta.py` asserts that Python and the CLI agree within the example runner's tolerances and that this table quotes the same numbers.
+One run threads the README, [getting started](../getting-started.md), the [Python API](../python-api.md), the [CLI](../cli.md) and the [Simulator index](../simulator/index.md): 65 nm opaque lines on a 180 nm pitch, F₂ 157.63 nm, NA 0.75, conventional illumination σ 0.7, the 0.3 printing threshold — exactly [`examples/sim.toml`](../../examples/sim.toml). The numbers below are recorded outputs (the Rust and Python lines from the executed getting-started example, the CLI line from the transcript on the CLI page); `tests/docs/test_rosetta.py` asserts that Python and the CLI agree within the example runner's tolerances and that this table quotes the same numbers, and `crates/highuvlith-cli/tests/rosetta.rs` that the Rust row quotes the engine's.
 
 <!-- rosetta:start -->
 <!-- huv-table: stack -->
