@@ -679,6 +679,131 @@ pub fn field_columns(
     }
 }
 
+/// The image-side field `(E_x, E_y, E_z)` of one unit-amplitude order at pupil point
+/// `(px, py)` (units of NA), lit from source point `(sx, sy)` (σ units): one triple per
+/// incoherent illumination state, as [`field_columns`] fills them.
+pub fn order_field(
+    settings: &VectorSettings,
+    na: f64,
+    px: f64,
+    py: f64,
+    sx: f64,
+    sy: f64,
+) -> Result<Vec<[Complex64; 3]>> {
+    settings.validate(na)?;
+    let mut out = vec![Complex64::new(0.0, 0.0); columns_per_source_point(settings)];
+    field_columns(
+        Complex64::new(1.0, 0.0),
+        px,
+        py,
+        sx,
+        sy,
+        na,
+        settings,
+        &mut out,
+    );
+    Ok(out.chunks_exact(3).map(|e| [e[0], e[1], e[2]]).collect())
+}
+
+/// Fringe contrast of two orders at the pupil's edge, `(±1, 0)`, lit from source point
+/// `(0.5, 0)`: `2·|Σ E₁·E₂*| / Σ(|E₁|² + |E₂|²)`, summed over the incoherent states.
+///
+/// The orders lie along x, so [`IlluminationPolarization::Y`] is TE and
+/// [`IlluminationPolarization::X`] is TM. Closed forms, with `sin θ = NA / image_index`
+/// (inside a film, θ is the refracted angle): TE → 1, TM → `|cos 2θ|`, unpolarized →
+/// `cos²θ`. The obliquity factor is common to both orders and cancels.
+pub fn two_beam_contrast(settings: &VectorSettings, na: f64) -> Result<f64> {
+    let e1 = order_field(settings, na, 1.0, 0.0, 0.5, 0.0)?;
+    let e2 = order_field(settings, na, -1.0, 0.0, 0.5, 0.0)?;
+    let (mut cross, mut power) = (Complex64::new(0.0, 0.0), 0.0);
+    for (a, b) in e1.iter().flatten().zip(e2.iter().flatten()) {
+        cross += a * b.conj();
+        power += a.norm_sqr() + b.norm_sqr();
+    }
+    Ok(if power > 0.0 {
+        2.0 * cross.norm() / power
+    } else {
+        0.0
+    })
+}
+
+/// The image-side field over the whole pupil for one source point.
+#[derive(Debug, Clone)]
+pub struct PupilPolarizationMap {
+    /// Pupil coordinates along each axis (units of NA): `n` points from −1 to 1.
+    pub coords: Vec<f64>,
+    /// `field[[state, component, iy, ix]]`: components `E_x, E_y, E_z`; the states are
+    /// mutually incoherent, their weights folded in as amplitudes. Zero outside the pupil.
+    pub field: ndarray::Array4<Complex64>,
+}
+
+impl PupilPolarizationMap {
+    /// Total `|E|²` at each pupil point, summed over states and components.
+    pub fn intensity(&self) -> ndarray::Array2<f64> {
+        self.field
+            .map(|e| e.norm_sqr())
+            .sum_axis(ndarray::Axis(0))
+            .sum_axis(ndarray::Axis(0))
+    }
+
+    /// `|E_z|² / |E|²` at each pupil point; 0 where there is no field.
+    pub fn longitudinal_fraction(&self) -> ndarray::Array2<f64> {
+        let ez = self
+            .field
+            .index_axis(ndarray::Axis(1), 2)
+            .map(|e| e.norm_sqr())
+            .sum_axis(ndarray::Axis(0));
+        let mut fraction = self.intensity();
+        fraction.zip_mut_with(&ez, |total, &z| {
+            *total = if *total > 0.0 { z / *total } else { 0.0 }
+        });
+        fraction
+    }
+}
+
+/// [`order_field`] on an `n`×`n` grid over the pupil (`n` in 2..=2049), lit from source
+/// point `(sx, sy)`.
+pub fn pupil_polarization_map(
+    settings: &VectorSettings,
+    na: f64,
+    n: usize,
+    sx: f64,
+    sy: f64,
+) -> Result<PupilPolarizationMap> {
+    settings.validate(na)?;
+    if !(2..=2049).contains(&n) {
+        return Err(LithographyError::InvalidParameter {
+            name: "n",
+            value: n as f64,
+            reason: "must be in [2, 2049]",
+        });
+    }
+    let coords: Vec<f64> = (0..n)
+        .map(|i| -1.0 + 2.0 * i as f64 / (n - 1) as f64)
+        .collect();
+    let cols = columns_per_source_point(settings);
+    let mut field = ndarray::Array4::from_elem((cols / 3, 3, n, n), Complex64::new(0.0, 0.0));
+    let mut out = vec![Complex64::new(0.0, 0.0); cols];
+    for (iy, &py) in coords.iter().enumerate() {
+        for (ix, &px) in coords.iter().enumerate() {
+            field_columns(
+                Complex64::new(1.0, 0.0),
+                px,
+                py,
+                sx,
+                sy,
+                na,
+                settings,
+                &mut out,
+            );
+            for (k, value) in out.iter().enumerate() {
+                field[[k / 3, k % 3, iy, ix]] = *value;
+            }
+        }
+    }
+    Ok(PupilPolarizationMap { coords, field })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
