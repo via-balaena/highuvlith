@@ -49,7 +49,7 @@ description: "The z-resolved resist path: the separable volumetric latent image 
 | 3D development (fast marching) | ✅ Implemented | static rate field, first-order upwind | [Tier 2](#development-tier-2-fast-marching) |
 | 3D development (level set) | ✅ Implemented (🔶 phenomenological rate modifiers) | first-order front; separable rate factors | [Tier 3](#development-tier-3-level-set) |
 
-**Same thing elsewhere:** Python `api.simulate_volumetric(...)` · CLI `deep --config examples/volumetric.toml` · TOML `[deep] develop = "level_set"` · GUI volume viewer · physics → [pipeline](../pipeline.md)
+**Same thing elsewhere:** Rust `volumetric::expose_volumetric(...)`, `apply_peb`, `develop_level_set` · Python `api.simulate_volumetric(...)` · CLI `deep --config examples/volumetric.toml` · TOML `[deep] develop = "level_set"` · GUI volume viewer · physics → [pipeline](../pipeline.md)
 
 </div>
 
@@ -278,9 +278,65 @@ Everything lives in [`crates/highuvlith-core/src/volumetric.rs`](../../crates/hi
 
 ## Usage
 
-### Python
+### Rust and Python
 
-`expose_volumetric`, `develop_fast_marching`, `height_map_from_times` and `VolumetricResult` are at package top level; the bake and level-set functions live in `highuvlith.api`. The example runs exposure → bake → fast marching → level set and the one-call `simulate_volumetric`, printing the mean remaining height of the one-call run and in how many slices the centre feature has a developed CD:
+In Rust every step is a function of `volumetric` (`expose_volumetric`, `peb_diffuse_3d_anisotropic`, `apply_peb`, `develop_fast_marching_with`, `develop_level_set`, `height_map_from_times`, `developed_indicator`, `development_rate_volume`), with `metrics::cd_at_z` for the CD per slice; the Rust example writes Python's one-call run out step by step, as the CLI does. In Python, `expose_volumetric`, `develop_fast_marching`, `height_map_from_times` and `VolumetricResult` are at package top level, and the bake and level-set functions and the one-call `simulate_volumetric` live in `highuvlith.api`. The examples run exposure → bake → fast marching → level set and then the one-call chain, printing the mean remaining height of that run and in how many slices the centre feature has a developed CD:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::metrics::cd_at_z;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::resist::{CarParams, DiffusionBoundary, PebDiffusion, ResistParams};
+use highuvlith_core::source::{LithographySource, VuvSource};
+use highuvlith_core::thinfilm::FilmStack;
+use highuvlith_core::types::GridConfig;
+use highuvlith_core::volumetric::{
+    self, DeveloperDepletion, DevelopmentOptions, LevelSetConfig, PebModel, SurfaceInhibition,
+    VolumetricExposureConfig, VolumetricLatentImage,
+};
+
+let resist = ResistParams::vuv_fluoropolymer(); // 150 nm thick
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.75)?;
+let mask = Mask::line_space(64.0, 128.0)?;
+let stack = FilmStack::default(); // default: 150 nm resist on Si
+let engine = AerialImageEngine::new(&source, &optics, GridConfig::new(256, 1.0)?, 20)?;
+let exposure = VolumetricExposureConfig { dose_mj_cm2: 30.0, nz: 64, n_defocus_planes: 8, dose_steps: 5, ..Default::default() };
+let vol = volumetric::expose_volumetric(&engine, &mask, &stack, &resist, source.wavelength_nm(), &exposure)?;
+let mut baked = VolumetricLatentImage { pac: vol.pac.clone() };
+volumetric::peb_diffuse_3d_anisotropic(&mut baked, &PebDiffusion::anisotropic(20.0, 10.0))?; // exact anisotropic Gaussian
+// CAR bake: volumetric::apply_peb(&mut baked, &PebModel::ChemicallyAmplified(CarParams { quencher_initial: 0.15, ..CarParams::default() }))?;
+
+// Static rate: fast marching, with a less soluble surface layer.
+let options = DevelopmentOptions {
+    surface_inhibition: Some(SurfaceInhibition::new(0.3, 15.0)?),
+    lateral_boundary: DiffusionBoundary::Periodic,
+};
+let times = volumetric::develop_fast_marching_with(&baked, &resist, 1.0, 150.0 / 64.0, &options)?;
+// Moving boundary with developer ageing.
+let ageing = LevelSetConfig { depletion: DeveloperDepletion::Exponential { time_constant_s: 40.0 }, ..LevelSetConfig::new(60.0) };
+let ls = volumetric::develop_level_set(&baked, &resist, &options, &ageing)?;
+let height = volumetric::height_map_from_times(&ls.arrival_times, ls.dev_time_s);
+let developed_cds = cd_at_z(&volumetric::developed_indicator(&ls.arrival_times, ls.dev_time_s), 0.5); // per slice, top to bottom
+let rate = volumetric::development_rate_volume(&baked, &resist, options.surface_inhibition.as_ref())?;
+
+// The same chain as one run: exposure -> CAR bake -> level-set development.
+let engine = AerialImageEngine::new(&source, &optics, GridConfig::new(128, 2.0)?, 20)?;
+let exposure = VolumetricExposureConfig { dose_mj_cm2: 30.0, nz: 32, n_defocus_planes: 4, ..Default::default() };
+let mut latent = volumetric::expose_volumetric(&engine, &mask, &stack, &resist, source.wavelength_nm(), &exposure)?;
+volumetric::apply_peb(&mut latent, &PebModel::ChemicallyAmplified(CarParams::default()))?; // pac: the protected fraction
+let res = volumetric::develop_level_set(&latent, &resist, &options, &LevelSetConfig::new(30.0))?;
+let developed_cd_nm = cd_at_z(&volumetric::developed_indicator(&res.arrival_times, 30.0), 0.5);
+let h = volumetric::height_map_from_times(&res.arrival_times, 30.0).data;
+let defined = developed_cd_nm.iter().filter(|cd| cd.is_some()).count();
+println!(
+    "mean remaining height {:.1} nm; developed CD defined in {defined} of {} slices",
+    h.sum() / h.len() as f64,
+    developed_cd_nm.len()
+);
+```
 
 <!-- verify-example -->
 ```python
