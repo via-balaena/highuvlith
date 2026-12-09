@@ -48,7 +48,7 @@ description: "Talbot and EUV interference lithography in highuvlith: the scalar 
 | Multi-beam interference / two-photon | ✅ Implemented (🔶 absorption, interfaces) | the module that records the EUV-IL fringes | [Interference](interference-volumetric.md) |
 | 3D development (fast marching) | ✅ Implemented | static rate field (downstream) | [Volumetric exposure](volumetric-exposure.md#development-tier-2-fast-marching) |
 
-**Same thing elsewhere:** Python `api.simulate_euv_il(100.0, 13.5, order=1)` · CLI `deep --config examples/talbot.toml` · TOML `[deep] talbot_mode = "atl"` · GUI volume viewer · physics → [interference](interference-volumetric.md)
+**Same thing elsewhere:** Rust `TwoGratingInterference::new(&grating, 13.5, 1)` · Python `api.simulate_euv_il(100.0, 13.5, order=1)` · CLI `deep --config examples/talbot.toml` · TOML `[deep] talbot_mode = "atl"` · GUI volume viewer · physics → [interference](interference-volumetric.md)
 
 </div>
 
@@ -247,9 +247,48 @@ Intensities are normalized to the incident plane wave (a clear mask gives 1 ever
 
 ## Usage
 
-### Python
+### Rust and Python
 
-Wrappers in [`python/highuvlith/api.py`](../../python/highuvlith/api.py); the example prints the two Talbot lengths, the achromatic distance and the EUV-IL fringe period:
+In Rust, a `TalbotSetup` gives the carpet, the exposure images and the resist volume, and `TwoGratingInterference` the EUV-IL fringes; in Python, the wrappers in [`python/highuvlith/api.py`](../../python/highuvlith/api.py) do both. The examples print the paraxial Talbot length, the achromatic distance, and the EUV-IL fringe period and visibility:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::interference::{self, ExposureKinetics};
+use highuvlith_core::talbot::{
+    achromatic_distance_nm, ExposureMode, Grating, ResistMedium, Spectrum, TalbotSetup,
+    TwoGratingInterference,
+};
+use highuvlith_core::types::{Grid2D, Grid3D};
+use highuvlith_core::volumetric::{develop_depth_map, VolumetricLatentImage};
+
+let (p, lam, bandwidth) = (100.0, 13.5, 0.3);
+let setup = TalbotSetup::new(Grating::binary_amplitude(p, 0.5, 10)?, lam)?;
+let z_t = setup.talbot_length_nm();
+let z_a = achromatic_distance_nm(p, bandwidth);
+let gap = 2.0 * z_a; // beyond the achromatic distance
+let carpet = setup.carpet((0.0, 2.0 * p), 128, (0.0, 2.0 * z_t), 128, None)?; // rows = z
+let mut stationary = Grid2D::new(128, 1, (0.0, 2.0 * p), (-0.5, 0.5))?;
+setup.exposure_image(&mut stationary, gap, &ExposureMode::DisplacementStationary)?; // DTL limit, period p/2
+let mut atl = Grid2D::new(128, 1, (0.0, 2.0 * p), (-0.5, 0.5))?;
+let spectrum = Spectrum::Gaussian { fwhm_nm: bandwidth, bins: 256 };
+setup.exposure_image(&mut atl, gap, &ExposureMode::Achromatic(spectrum))?; // spectrally averaged image
+let mut volume = Grid3D::new(128, 1, 16, (0.0, 2.0 * p), (-0.5, 0.5), (0.0, 50.0))?;
+let resist = ResistMedium { index: 0.97, absorption_per_nm: 0.004 };
+setup.resist_volume(&mut volume, gap, &resist, &ExposureMode::DisplacementStationary)?;
+let pac = interference::expose(&volume, 15.0, 0.1, ExposureKinetics::OnePhoton);
+let depth = develop_depth_map(&VolumetricLatentImage { pac }, 0.5); // → development
+
+let mut il = TwoGratingInterference::new(&Grating::binary_amplitude(p, 0.5, 1)?, lam, 1)?;
+il.beam_intensity_2 *= 0.8;
+let mut fringes = Grid3D::new(128, 4, 16, (0.0, 8.0 * il.fringe_period_nm()), (0.0, il.fringe_period_nm()), (0.0, 50.0))?;
+il.to_interference_setup(1.0, 0.0)?.intensity(&mut fringes);
+println!(
+    "z_T = {z_t:.1} nm, z_A = {:.1} µm; EUV-IL fringe period {:.1} nm, visibility {:.3}",
+    z_a / 1000.0,
+    il.fringe_period_nm(),
+    il.visibility()
+);
+```
 
 <!-- verify-example -->
 ```python

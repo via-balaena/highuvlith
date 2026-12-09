@@ -550,6 +550,31 @@ A 100 nm binary amplitude grating at 13.5 nm. The coherent image at the Talbot l
 repeats the mask period. The displacement-Talbot (stationary) image has half the period.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::talbot::{dominant_period_nm, ExposureMode, Grating, TalbotSetup};
+use highuvlith_core::types::Grid2D;
+
+let (p, lam): (f64, f64) = (100.0, 13.5);
+let setup = TalbotSetup::new(Grating::binary_amplitude(p, 0.5, 10)?, lam)?;
+let z_t = setup.talbot_length_nm();
+let exact = setup.talbot_length_exact_nm().ok_or("no propagating first order")?;
+println!(
+    "Talbot length {z_t:.0} nm (2p^2/lambda = {:.0} nm), exact 0/+-1 rephasing {exact:.0} nm",
+    2.0 * p.powf(2.0) / lam
+);
+let mut image = Grid2D::new(128, 1, (0.0, 2.0 * p), (-0.5, 0.5))?; // one row across two mask periods
+for (name, mode) in [
+    ("coherent_image", ExposureMode::Coherent),
+    ("stationary_image", ExposureMode::DisplacementStationary),
+] {
+    setup.exposure_image(&mut image, z_t, &mode)?; // at the Talbot length
+    let row: Vec<f64> = image.data.row(0).to_vec();
+    let period = dominant_period_nm(&row, 2.0 * p / 128.0).ok_or("flat image")?;
+    println!("{name:17} dominant period {period:.0} nm");
+}
+```
+
+<!-- verify-example -->
 ```python
 import numpy as np
 from highuvlith.api import simulate_talbot
