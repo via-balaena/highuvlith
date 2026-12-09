@@ -35,7 +35,7 @@ description: "Storage-ring synchrotron radiation as a lithography source: the be
 | Coherent fraction and the coherent-core pupil | 🔶 Simplified | matched-beta convolution (an upper bound) and the Gaussian–Schell σ bridge | [From coherence to pupil fill](index.md#from-coherence-to-pupil-fill) |
 | The LIGA white beam | ✅ Implemented | `XraySpectrum::from_synchrotron` samples S(E/E_c) from the critical energy | [LIGA deep X-ray](../processes/liga-deep-xray.md#spectrum-and-absolute-flux) |
 
-**Same thing elsewhere:** Python `SourceConfig.synchrotron_compact_euv()` · TOML `[source] type = "synchrotron"` · CLI `highuvlith sources --family synchrotron` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
+**Same thing elsewhere:** Rust `SynchrotronSource::compact_euv_undulator()` · Python `SourceConfig.synchrotron_compact_euv()` · TOML `[source] type = "synchrotron"` · CLI `highuvlith sources --family synchrotron` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
 
 </div>
 
@@ -194,9 +194,31 @@ Undulator: `electron_gamma` 1053.8; `natural_bandwidth_first_zero` 1/(nN) = 0.01
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs):
+Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `SynchrotronSource`'s constructors in [`synchrotron.rs`](../../crates/highuvlith-core/src/source_models/synchrotron.rs):
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::synchrotron::{StorageRingBeam, SynchrotronSource};
+
+// 0.538 GeV, 20 mm period, K = 1, 100 periods, harmonic 1: wavelength, line, flux, coherence all derived
+let mut src = SynchrotronSource::undulator(0.538, 20.0, 1.0, 100, 1)?;
+src.ring_current_ma = 200.0;
+let beam = StorageRingBeam { emittance_x_nm_rad: 10.0, emittance_y_nm_rad: 0.1, energy_spread_rel: 5e-4 };
+let src = src.with_ring_beam(beam);
+println!("{} nm computed, {} pm sinc^2 FWHM", G(src.wavelength_nm(), 4), G(src.bandwidth_pm(), 3));
+let line = src.average_power_w().ok_or("average power")?;
+let radiated = src.derived_quantity("total_undulator_power").ok_or("total_undulator_power")?;
+println!("{} W in the line of {} W radiated", G(line, 3), G(radiated, 3));
+println!("coherent fraction {} (an upper bound)", G(src.transverse_coherence(), 3));
+let compact = SynchrotronSource::compact_euv_undulator()?; // the same machine as a preset
+let liga = SynchrotronSource::liga_bending_magnet(); // 2.5 GeV, 1.5 T, E_c = 6.23 keV
+let per_mrad = liga.derived_quantity("power_per_mrad").ok_or("power_per_mrad")?;
+println!("{} W/mrad of white beam; usable power {:?}", G(per_mrad, 3), liga.average_power_w());
+```
 
 <!-- verify-example -->
 ```python

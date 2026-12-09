@@ -51,7 +51,7 @@ description: "Plasma soft-X-ray lasers (capillary Ne-like Ar 46.9 nm; transient 
 | Grade | ✅ Implemented (🔶 output parameters) |
 | Compare with | [HHG](hhg.md) · [Synchrotron](synchrotron.md) · [Interference and two-photon lithography](../processes/interference-volumetric.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.sxrl_ar_46nm9()` · TOML `[source] type = "sxrl"` · CLI `highuvlith sources --family sxrl` · GUI Source panel
+**Same thing elsewhere:** Rust `SxrlSource::ar_46nm9()` · Python `SourceConfig.sxrl_ar_46nm9()` · TOML `[source] type = "sxrl"` · CLI `highuvlith sources --family sxrl` · GUI Source panel
 
 </div>
 
@@ -151,7 +151,25 @@ Other device parameters are order of magnitude: capillary pulses ~1 ns, transien
 
 ## Use it
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::sxrl::{SxrlScheme, SxrlSource};
+
+let ar = SxrlSource::ar_46nm9()?; // desk-top capillary Ne-like Ar, 46.9 nm
+let ag = SxrlSource::ag_13nm9()?; // transient Ni-like Ag, 13.9 nm
+let mut mo = SxrlSource::preset(SxrlScheme::NiLikeMo)?;
+mo.pulse_energy_uj = 2.0;
+let watts = |src: &SxrlSource| src.average_power_w().ok_or("average power");
+println!("{:?} {} pm {} W", ar.wavelength_nm(), G(ar.bandwidth_pm(), 3), G(watts(&ar)?, 3));
+let quantity = |name: &'static str| ar.derived_quantity(name).ok_or(name);
+let coherence = quantity("coherence_length_um")?;
+println!("{} um {} nm", G(coherence, 3), G(quantity("interference_min_half_pitch_nm")?, 3));
+println!("{:?} {} W", ag.wavelength_nm(), G(watts(&mo)?, 3)); // 2 uJ x 100 Hz
+```
 
 <!-- verify-example -->
 ```python

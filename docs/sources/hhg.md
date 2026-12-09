@@ -46,7 +46,7 @@ description: "The high-harmonic-generation source: exact comb spacing, cutoff la
 | Grade | ✅ Implemented (🔶 intensities) |
 | Compare with | [Soft X-ray laser](soft-xray-laser.md) · [Synchrotron](synchrotron.md) · [XFEL](xfel.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.hhg_ne_13nm5()` · TOML `[source] type = "hhg"` · CLI `highuvlith sources --family hhg` · GUI Source panel
+**Same thing elsewhere:** Rust `HhgSource::ne_800nm_13nm5()` · Python `SourceConfig.hhg_ne_13nm5()` · TOML `[source] type = "hhg"` · CLI `highuvlith sources --family hhg` · GUI Source panel
 
 </div>
 
@@ -188,9 +188,30 @@ Ionization potentials are NIST values; refractivities the visible values at 0 °
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); `hhg()` raises `ValueError` for an even harmonic or one beyond the I_p + 3.17 U_p cutoff, and a driver power **derives** the harmonic power.
+Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); `hhg()` raises `ValueError` for an even harmonic or one beyond the I_p + 3.17 U_p cutoff, and a driver power **derives** the harmonic power. In Rust the source is `HhgSource::new` ([`hhg.rs`](../../crates/highuvlith-core/src/source_models/hhg.rs)), which `hhg()` calls and whose error refuses the same harmonics; the driver power is its `driver_average_power_w` field.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::hhg::{HhgGas, HhgSource};
+
+let src = HhgSource::ne_800nm_13nm5()?; // neon, harmonic 59 -> 13.56 nm
+let quantity = |name: &'static str| src.derived_quantity(name).ok_or(name);
+println!("{}", G(quantity("keldysh_parameter")?, 3)); // tunnelling regime
+println!("{}", G(quantity("critical_ionization")?, 3));
+println!("{} W", G(quantity("driver_power_for_hvm")?, 3)); // for 250 W
+println!("{} W", G(src.average_power_w().ok_or("average power")?, 3)); // assumed 20 W driver
+println!("{}", G(quantity("power_vs_measured_record")?, 3)); // within measured 13.5 nm HHG
+// driver 800 nm, argon, 2e14 W/cm^2, harmonic 27, monochromator 30 pm
+let mut ar = HhgSource::new(800.0, HhgGas::Argon, 2e14, 27, 30.0)?;
+ar.driver_average_power_w = Some(50.0); // 50 W x 1e-5 = 0.5 mW: a projection
+let power = ar.average_power_w().ok_or("average power")?;
+let record = ar.derived_quantity("power_vs_measured_record").ok_or("power_vs_measured_record")?;
+println!("{} nm {} W {}", G(ar.wavelength_nm(), 3), G(power, 3), G(record, 3));
+```
 
 <!-- verify-example -->
 ```python
