@@ -448,9 +448,12 @@ for name, (src, opt) in tools.items():
 ### Photons per contact, from the source model
 
 The photon density follows from the source wavelength alone; Poisson sampling gives the
-contact-to-contact spread. highuvlith's stochastic module runs the full version of this
-(Poisson noise per pixel plus Gamma-distributed dose jitter, turned into LER/LWR) in Rust;
-from Python it is `huv.compute_ler_lwr` (🔶 Simplified, see the ledger above).
+contact-to-contact spread. Each line prints the Poisson 3σ, 300/√N in percent, and the spread
+of 20,000 sampled contacts as a multiple of it. highuvlith's stochastic module runs the full
+version of this (Poisson noise per pixel plus Gamma-distributed dose jitter, turned into
+LER/LWR) in Rust, `stochastic::compute_ler_lwr` in
+[`stochastic.rs`](../../crates/highuvlith-core/src/stochastic.rs); from Python it is
+`huv.compute_ler_lwr` (🔶 Simplified, see the ledger above).
 
 <!-- verify-example -->
 ```python
@@ -463,18 +466,20 @@ for src in (huv.SourceConfig.arf_laser(0.9), huv.SourceConfig.lpp_sn_13nm5(0.9))
     per_nm2 = 1e-17 / e_ph                                     # photons/nm² per mJ/cm²
     for dose in (30.0, 60.0):
         mean = dose * per_nm2 * 20.0**2                        # (20 nm)² contact
+        three_sigma = 300 / np.sqrt(mean)                      # Poisson 3σ in %
         n = rng.poisson(mean, 20_000)                          # 20,000 contacts
-        print(f"{src.wavelength_nm:6.1f} nm  {dose:3.0f} mJ/cm²  N = {mean:9,.0f}"
-              f"  3σ = {300 * n.std() / n.mean():.2f} %")
+        sampled = 300 * n.std() / n.mean()
+        print(f"{src.wavelength_nm:6.1f} nm  {dose:3.0f} mJ/cm²  N = {mean:9.0f}"
+              f"  3σ = 300/√N = {three_sigma:.2f} %, sampling gives {sampled / three_sigma:.1f}× that")
 ```
 
 ???+ success "Output"
 
     ```text
-     193.4 nm   30 mJ/cm²  N =   116,812  3σ = 0.87 %
-     193.4 nm   60 mJ/cm²  N =   233,625  3σ = 0.62 %
-      13.5 nm   30 mJ/cm²  N =     8,155  3σ = 3.29 %
-      13.5 nm   60 mJ/cm²  N =    16,311  3σ = 2.35 %
+     193.4 nm   30 mJ/cm²  N =    116812  3σ = 300/√N = 0.88 %, sampling gives 1.0× that
+     193.4 nm   60 mJ/cm²  N =    233625  3σ = 300/√N = 0.62 %, sampling gives 1.0× that
+      13.5 nm   30 mJ/cm²  N =      8155  3σ = 300/√N = 3.32 %, sampling gives 1.0× that
+      13.5 nm   60 mJ/cm²  N =     16311  3σ = 300/√N = 2.35 %, sampling gives 1.0× that
     ```
 
 ## Key takeaways
