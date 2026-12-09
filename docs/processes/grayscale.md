@@ -48,7 +48,7 @@ description: "Grayscale lithography in highuvlith: the log-linear contrast curve
 | Mask model and types | 🔶 Simplified | `GrayRect` is amplitude √T with zero phase | [Masks](../masks.md#mask-model) |
 | Volumetric (z-resolved) exposure | 🔶 Simplified | the standing-wave-aware route for `GrayRect` masks | [Volumetric exposure](volumetric-exposure.md) |
 
-**Same thing elsewhere:** Python `huv.simulate_grayscale(target, ...)` · CLI `deep --config examples/grayscale.toml` · TOML `[deep] target = "blazed"` · GUI — · physics → [masks](../masks.md)
+**Same thing elsewhere:** Rust `grayscale::simulate(&target, ..., &engine)` · Python `huv.simulate_grayscale(target, ...)` · CLI `deep --config examples/grayscale.toml` · TOML `[deep] target = "blazed"` · GUI — · physics → [masks](../masks.md)
 
 </div>
 
@@ -146,9 +146,37 @@ Both image the grayscale mask through the same diffraction engine; choose the ti
 
 ## Usage
 
-### Python
+### Rust and Python
 
-The example designs a microlens array, images it through i-line optics and prints the height range of the printed relief:
+In Rust, `grayscale::simulate` designs the mask and prints it through an `AerialImageEngine` built beforehand, and `GrayscaleMap::printed_height` prints a mask already made; in Python, `simulate_grayscale` builds the engine from its keywords. The examples design a microlens array, image it through i-line optics and print the height range of the printed relief and the mask's transmittance range:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::grayscale::{self, blazed_grating, microlens_array, ContrastCurve, GrayscaleMap};
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let target = microlens_array(128, 32, 80.0, 200.0); // (n, pitch_px, sag_nm, thickness_nm)
+let curve = ContrastCurve::new(10.0, 100.0)?; // (d_th, d_clear) in mJ/cm^2
+let source = VuvSource::new(365.0, 0.7, 1.1, 5)?; // 365 nm line, sigma 0.7
+let optics = ProjectionOptics::new(0.4)?;
+let grid = GridConfig::new(128, 100.0)?; // must match the target's shape
+let engine = AerialImageEngine::new(&source, &optics, grid.clone(), 20)?; // 20 SOCS kernels
+let res = grayscale::simulate(&target, 200.0, &curve, 150.0, &engine)?;
+let transmittance = &res.mask.transmittance; // synthesized intensity-transmittance mask
+let relief = &res.height_map.data; // printed 2.5D relief (imaged through the aerial engine)
+
+// Building blocks:
+let grating = blazed_grating(128, 32, 120.0, 200.0); // (n, period_px, depth_nm, thickness_nm)
+let t = GrayscaleMap::from_target_height(&target, 200.0, &curve, 150.0)?;
+let i_line = VuvSource::hg_i_line(0.7)?;
+let hm = t.printed_height(&AerialImageEngine::new(&i_line, &optics, grid, 20)?, 150.0, &curve, 200.0)?;
+let range = |a: &ndarray::Array2<f64>| a.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+let ((h_lo, h_hi), (t_lo, t_hi)) = (range(relief), range(transmittance));
+println!("printed relief {h_lo:.1}–{h_hi:.1} nm for an 80 nm target sag; mask transmittance {t_lo:.2}–{t_hi:.2}");
+```
 
 <!-- verify-example -->
 ```python
@@ -193,7 +221,7 @@ print(f"printed relief {h.min():.1f}–{h.max():.1f} nm for an 80 nm target sag;
 **The CLI grayscale mode does not image through the optics.** It synthesizes the transmittance for the target and re-prints it in the ideal 2.5-D model (local dose = exposure dose × transmittance), reporting γ, the target and achieved height ranges and the RMS error.
 
 !!! warning "The CLI grayscale mode does not image through the optics"
-    `highuvlith deep --config examples/grayscale.toml` is a self-consistency check of the contrast-curve inversion, with **no diffraction**. Imaging through the optics is available from Python (`simulate_grayscale`, `grayscale_height_map`) and Rust.
+    `highuvlith deep --config examples/grayscale.toml` is a self-consistency check of the contrast-curve inversion, with **no diffraction**. Imaging through the optics is available from Rust (`grayscale::simulate`, `GrayscaleMap::printed_height`) and Python (`simulate_grayscale`, `grayscale_height_map`).
 
 <details markdown="1">
 <summary>Rust</summary>
@@ -239,7 +267,7 @@ For standing-wave-aware topography, build the grayscale mask from `MaskFeature::
 </details>
 
 <details markdown="1">
-<summary>Validation — 13 tests</summary>
+<summary>Validation — 17 Rust tests and 2 Python tests</summary>
 
 `#[test]` functions in [`grayscale.rs`](../../crates/highuvlith-core/src/grayscale.rs) unless noted:
 
@@ -255,6 +283,7 @@ For standing-wave-aware topography, build the grayscale mask from `MaskFeature::
 | `test_to_complex_amplitude_is_sqrt_t`, `test_staircase_mask_builds_gray_rects` | amplitude √T; `GrayRect` tiling | — |
 | `aerial.rs`: `test_compute_uses_mask_spectrum` | `compute_from_transmittance` of the inverse transform of the exact mask spectrum reproduces `compute` | 1e-12 |
 | `aerial.rs`: `test_compute_from_transmittance_close_to_raster` | the rasterized-transmittance path images the same geometry up to edge sampling | 0.05 |
+| [`tests/grayscale_print.rs`](../../crates/highuvlith-core/tests/grayscale_print.rs): `a_blazed_grating_prints_its_sawtooth`, `a_microlens_mask_stays_physical` (ported from the two Python tests below), `simulate_is_the_mask_then_its_print`, `a_mask_off_the_engine_grid_is_refused` | the printed blazed relief correlates with the target, its per-period slope correlation < −0.7; a microlens mask's T stays in [0, 1]; `simulate` equals the mask, then its print, bit for bit; a mask or target off the engine's grid is an error, where `compute_from_transmittance` panics | correlation > 0.5; exact |
 | Python `test_grayscale_blazed_round_trip`, `test_grayscale_transmittance_helpers`; CLI `test_parse_grayscale_config` | printed relief correlates with the target (per-period slope correlation < −0.7); helpers; config parsing | — |
 
 </details>

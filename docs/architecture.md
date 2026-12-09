@@ -133,7 +133,8 @@ highuvlith/
                                    #   fast marching or level set (surface inhibition, ageing)
         deep_xray.rs               #   LIGA: spectral depth dose (μ, μ_en), absolute exposure
                                    #   time, Fresnel proximity diffraction
-        grayscale.rs               #   contrast-curve 2.5D height maps, mask synthesis
+        grayscale.rs               #   contrast-curve 2.5D height maps, mask synthesis,
+                                   #   the mask printed through the optics
         interference.rs            #   multi-beam interference lattices, two-photon voxels
         talbot.rs                  #   Talbot / DTL / ATL self-imaging, two-grating EUV-IL
         stochastic.rs              #   Poisson shot noise, Gamma dose jitter, LER/LWR Monte Carlo
@@ -178,6 +179,7 @@ highuvlith/
         line_space.rs              #   LineSpace: refusals, immersion, TE/TM, process window
         printf.rs                  #   io::printf against Python's format, case by case
         multilayer_family.rs       #   MultilayerFamily: each family's mirror, tuned periods
+        grayscale_print.rs         #   grayscale::simulate: the mask, then its print
         vector_imaging.rs          #   engine-level vector imaging
         proptest_physics.rs        #   property tests on thin-film reflectance
         test_mnsl.rs               #   MNSL integration tests
