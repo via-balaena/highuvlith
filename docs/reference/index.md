@@ -94,6 +94,7 @@ One run threads the README, [getting started](../getting-started.md), the [Pytho
 <!-- huv-table: stack -->
 | Front end | The same run | Where the numbers appear | Contrast | Printed CD | NILS |
 |---|---|---|---|---|---|
+| Rust | `simulate::LineSpace::new(65.0, 180.0).simulate()` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.455 | — | 0.65 |
 | Python | `huv.simulate_line_space(65.0, 180.0, na=0.75)` | [getting started, example 1](../getting-started.md) (printed to three decimals) | 0.455 | — | 0.65 |
 | CLI | `highuvlith simulate --config examples/sim.toml` | [the `simulate` transcript](../cli.md) | 0.4545 | 41.20 nm | 0.654 |
 | TOML | `[mask] cd_nm = 65.0`, `pitch_nm = 180.0` · `[optics] na = 0.75` · `[source] sigma = 0.7` | [`examples/sim.toml`](../../examples/sim.toml), the file the CLI line reads | same run | same run | same run |
