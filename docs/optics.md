@@ -278,9 +278,37 @@ One schema for every optic: which field is read where, and whether it is live.
 
 ## Usage
 
-### Python
+### Rust and Python
 
-Every optics family is available from Python; `.kind` reports the family and `.immersion_index` the image medium.
+Every optics family is available from Python; `.kind` reports the family and `.immersion_index` the image medium. In Rust each family is its own type implementing `OpticalSystem`, whose `immersion_index()` reports the image medium; the engine has no kind label, so the Rust example names each family as the TOML's `[optics] type` does.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
+use highuvlith_core::optics::zone_plate::FresnelZonePlate;
+use highuvlith_core::optics::{OpticalSystem, ProjectionOptics};
+
+let optics = ProjectionOptics { reduction: 4.0, flare_fraction: 0.02, ..ProjectionOptics::new(0.75)? };
+let arf_i = ProjectionOptics::immersion_193i(); // NA 1.35 in water (n = 1.437)
+let wet = ProjectionOptics::immersion(1.2, 1.437)?;
+let euv = SchwarzschildObjective { mirror_reflectivity: 0.67, ..SchwarzschildObjective::new(0.33)? };
+let nxe = EuvProjectionOptics::nxe_033(); // NA 0.33, unobscured
+let hna = EuvProjectionOptics::high_na_055(); // NA 0.55, central obscuration 0.2 NA (assumed)
+let custom = EuvProjectionOptics::new(0.55, 0.15)?;
+let xray = FresnelZonePlate::new(20.0, 2.5)?; // outer zone width nm, design wavelength nm
+// Each family under the name the TOML's [optics] type and the Python package give it
+let families: [(&str, &dyn OpticalSystem); 5] = [
+    ("refractive", &optics),
+    ("refractive", &arf_i),
+    ("schwarzschild", &euv),
+    ("euv_projection", &hna),
+    ("zone_plate", &xray),
+];
+for (kind, o) in families {
+    println!("{kind:15} NA {:.2}  image medium n = {:.3}", o.na(), o.immersion_index());
+}
+```
 
 <!-- verify-example -->
 ```python

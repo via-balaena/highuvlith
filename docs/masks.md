@@ -249,7 +249,42 @@ while its intensity average is 0.25.
 
 ## Usage
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::mask::{Mask, MaskFeature, MaskType};
+use highuvlith_core::math::fft2d::Fft2D;
+use highuvlith_core::types::GridConfig;
+
+let fft = Fft2D::new();
+let mask = Mask::line_space(65.0, 180.0)?; // opaque 65 nm lines, x = 0 centred
+let grid = mask.commensurate_grid(256, 1.0)?; // pixel 0.703125 nm, field 180 nm
+mask.check_commensurate(&grid)?; // an error with the fix if not
+let spec = mask.spectrum(&grid, &fft); // numpy.fft.fft2 layout and scale
+assert_eq!(mask.spectrum_method(&grid).name(), "analytic");
+
+let holes = Mask::contact_hole(60.0, 150.0, 200.0)?; // 600 nm common cell
+let custom = Mask {
+    mask_type: MaskType::Binary,
+    features: vec![
+        MaskFeature::Rect { x: 0.0, y: 0.0, w: 40.0, h: 200.0 },
+        MaskFeature::Polygon { vertices: vec![(30.0, -10.0), (60.0, -10.0), (45.0, 20.0)] },
+    ],
+    dark_field: true,
+};
+custom.validate()?;
+let g = GridConfig::commensurate(150.0, Some(200.0), 512, 1.0)?;
+
+let two = mask.commensurate_grid(512, 0.75)?; // two periods, same 0.703 nm pixel
+let s2 = mask.spectrum(&two, &fft);
+let field = grid.size as f64 * grid.pixel_nm;
+println!("pixel {:.6} nm, field {field:.0} nm, method {}", grid.pixel_nm, mask.spectrum_method(&grid));
+let dc = spec[[0, 0]].re / (grid.size * grid.size) as f64;
+println!("DC / N^2 = {dc:.4}  (1 - 65/180 = {:.4})", 1.0 - 65.0 / 180.0);
+let second = s2[[0, 2]].norm() / (two.size * two.size) as f64;
+println!("two periods: |S[0, 1]| = {:.1} (off-harmonic), |S[0, 2]| / N^2 = {second:.4}", s2[[0, 1]].norm());
+```
 
 <!-- verify-example -->
 ```python
