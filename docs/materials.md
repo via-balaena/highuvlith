@@ -253,7 +253,7 @@ Without roughness the recursion equals the independent characteristic-matrix sol
 
 Why La/B4C is lower and far narrower than Mo/Si: at 6.7 nm the index contrast per interface is ~5× smaller (|Δn| ≈ 0.015 vs 0.075), so hundreds of periods are needed and absorption (La β = 0.0014) caps the saturated reflectance, while the many periods make the bandwidth ~5× narrower in relative terms.
 
-API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(...)`, `periodic(top, bottom, n, substrate)`, `.with_capping(material, t)`, `.with_roughness(σ)`, `.amplitude/reflectance(λ, θ, pol)`, `.peak`, `.bandwidth_fwhm_nm`, `.angular_acceptance_fwhm_deg`, `.pupil_response(λ, θ)` (s/p amplitudes, unpolarized reflectance, phases), `.to_film_stack(λ)`, and `tune_period_nm(build, target, θ, pol, d0)`. **Pupil integration:** the opt-in [multilayer pupil](optics.md#multilayer-pupil) 🔶 of the Schwarzschild and EUV projection optics evaluates this response at each pupil ray's incidence angle on each mirror (from user-supplied angle maps) and multiplies the amplitudes (apodization) and adds the phases (wavefront) of the mirrors in sequence — one coating and one s/p basis for all mirrors, polarization-averaged even in vector mode.
+API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(...)`, `periodic(top, bottom, n, substrate)`, `.with_capping(material, t)`, `.with_roughness(σ)`, `.amplitude/reflectance(λ, θ, pol)`, `.peak`, `.bandwidth_fwhm_nm`, `.angular_acceptance_fwhm_deg`, `.pupil_response(λ, θ)` (s/p amplitudes, unpolarized reflectance, phases), `.to_film_stack(λ)`, and `tune_period_nm(build, target, θ, pol, d0)`; `MultilayerFamily` names the three bilayers, and its `tune_period_nm(target, periods, gamma, θ, pol)` starts that search from the family's mean δ. **Pupil integration:** the opt-in [multilayer pupil](optics.md#multilayer-pupil) 🔶 of the Schwarzschild and EUV projection optics evaluates this response at each pupil ray's incidence angle on each mirror (from user-supplied angle maps) and multiplies the amplitudes (apodization) and adds the phases (wavefront) of the mirrors in sequence — one coating and one s/p basis for all mirrors, polarization-averaged even in vector mode.
 
 ## Diamond substrate module
 
@@ -273,7 +273,24 @@ API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(
 
 ## Usage
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::materials::database::MaterialsDatabase;
+use highuvlith_core::materials::henke::Material;
+use highuvlith_core::materials::multilayer::{MultilayerFamily, MultilayerMirror};
+use highuvlith_core::types::Polarization;
+
+let (delta, beta) = Material::with_default_density("Mo")?.delta_beta(13.5)?; // CXRO default density
+let m = MultilayerMirror::mo_si(40, 6.9, 0.4)?.with_capping(Material::with_default_density("Ru")?, 2.0);
+let (lam, r) = m.peak(0.0, Polarization::Unpolarized, 13.0, 14.0)?; // ~ (13.48, 0.742)
+let d = MultilayerFamily::LaB4C.tune_period_nm(6.7, 200, 0.4, 0.0, Polarization::TE)?; // ~ 3.370 nm
+let n_si = MaterialsDatabase::new().refractive_index("Si", 13.5)?; // Henke fallback of the VUV entry
+println!("Mo at 13.5 nm: delta {delta:.5}, beta {beta:.5}");
+println!("Mo/Si + 2 nm Ru cap: peak {r:.3} at {lam:.2} nm; La/B4C period for 6.7 nm: {d:.3} nm");
+println!("Si at 13.5 nm: n = {:.6} + {:.6}i", n_si.re, n_si.im);
+```
 
 <!-- verify-example -->
 ```python
