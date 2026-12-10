@@ -65,7 +65,7 @@ graph LR
 | 6 · Resist | 🔶 Simplified (✅ 3-D development) | depth-averaged dose and centre-row develop (2-D path) or separable I_aer × S(z) with 3-D development (volumetric path) | [Stage 6](#stage-6--resist) · [Resist models](processes/resist-models.md) |
 | 7 · Metrics | ✅ Implemented | sub-pixel crossings; the process window 🔶 is a constant-threshold resist | [Metrics & process window](metrics-and-process-window.md) |
 
-**Same thing elsewhere:** Python `SimulationEngine(source, optics, mask, grid=…)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `[source] [optics] [mask] [grid] [process]` · GUI Aerial tab · physics → [Optical systems](optics.md)
+**Same thing elsewhere:** Rust `AerialImageEngine::with_settings(&source, &optics, grid, settings)` · Python `SimulationEngine(source, optics, mask, grid=…)` · CLI `highuvlith simulate --config examples/sim.toml` · TOML `[source] [optics] [mask] [grid] [process]` · GUI Aerial tab · physics → [Optical systems](optics.md)
 
 </div>
 

@@ -51,7 +51,7 @@ description: "The entangled-photon (NOON-state) source: imaged classically at th
 | Grade | 🧪 Theoretical |
 | Compare with | [VUV excimer](vuv-excimer.md) (the classical F₂ baseline at the same λ) · [HHG](hhg.md) · [Research modules — quantum](../research-modules.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.entangled_noon(n=2)` · TOML `[source] type = "entangled"` · CLI `highuvlith sources --family entangled` · GUI Source panel
+**Same thing elsewhere:** Rust `EntangledPhotonSource::noon(157.63, 2, 0.9)` · Python `SourceConfig.entangled_noon(n=2)` · TOML `[source] type = "entangled"` · CLI `highuvlith sources --family entangled` · GUI Source panel
 
 </div>
 

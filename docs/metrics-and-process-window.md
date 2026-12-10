@@ -25,7 +25,7 @@ description: "Image metrics (CD, ILS, NILS, MEEF) with sub-pixel threshold cross
 | Hopkins imaging (factorized TCC/SOCS) | ✅ Implemented | one scalar image per focus, thin mask | [Simulation pipeline](pipeline.md) |
 | Exact thin-mask spectrum | ✅ Implemented | closed-form orders; sub-pixel mask bias is continuous | [Masks](masks.md#exact-spectrum) |
 
-**Same thing elsewhere:** Python `api.process_window(65.0, 180.0, na=0.75)` · CLI `highuvlith sweep --config examples/sim.toml` · TOML `[process]` · GUI Process window tab · physics → [Simulation pipeline](pipeline.md#stage-7--metrics)
+**Same thing elsewhere:** Rust `LineSpace::new(65.0, 180.0).process_window(&scan)` · Python `api.process_window(65.0, 180.0, na=0.75)` · CLI `highuvlith sweep --config examples/sim.toml` · TOML `[process]` · GUI Process window tab · physics → [Simulation pipeline](pipeline.md#stage-7--metrics)
 
 </div>
 
