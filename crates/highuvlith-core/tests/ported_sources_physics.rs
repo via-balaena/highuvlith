@@ -23,6 +23,8 @@ use highuvlith_core::source::{
 use highuvlith_core::source_models::ics::IcsCollision;
 use highuvlith_core::source_models::lpp::LppDriveLaser;
 use highuvlith_core::source_models::physics::{self, ElectronBeamParams, UndulatorParams};
+use highuvlith_core::source_models::ssmb::SsmbRadiator;
+use highuvlith_core::source_models::synchrotron::StorageRingBeam;
 use highuvlith_core::source_models::throughput::{self, ThroughputParams, ThroughputResult};
 use highuvlith_core::types::GridConfig;
 
@@ -597,4 +599,341 @@ fn throughput_stage_limit_and_no_power() {
     // Not ported: `wafer_throughput(dose_mj_cm2=0.0)` raising. The refusal is the binding's own
     // check (py_config.rs:1116-1120); core's `wafer_throughput_from_power` takes a zero dose
     // (an infinite dose-limited speed, throughput.rs:211-215).
+}
+
+/// `SourceConfig.hhg(gas=..., driver_intensity_w_cm2=..., harmonic=..., full_comb=...,
+/// comb_passband_nm=...)` as the binding builds it (py_config.rs:452-530), with the Python
+/// defaults 800 nm driver and 15 pm monochromator: `HhgSource::new`, no driver power given (the
+/// constructor's stays), `conversion_efficiency` None, the passband pair set, and the
+/// monochromator dropped for the full comb. The binding's own refusal of a passband that is not
+/// a pair (py_config.rs:514-523) is not core's.
+fn hhg_comb(
+    gas: HhgGas,
+    driver_intensity_w_cm2: f64,
+    harmonic: usize,
+    full_comb: bool,
+    comb_passband_nm: Option<[f64; 2]>,
+) -> Result<SourceKind, LithographyError> {
+    let mut inner = HhgSource::new(800.0, gas, driver_intensity_w_cm2, harmonic, 15.0)?;
+    inner.conversion_efficiency = None;
+    inner.comb_passband_nm = comb_passband_nm;
+    if full_comb {
+        inner.monochromator = None;
+    }
+    Ok(SourceKind::Hhg(inner))
+}
+
+#[test]
+fn hhg_comb_passband() {
+    // Python: tests/python/test_sources_physics.py::TestHhg::test_comb_passband
+    let comb = hhg_comb(HhgGas::Argon, 2e14, 27, true, Some([25.0, 35.0])).unwrap();
+    assert_eq!(dq(&comb, "comb_line_count"), 5.0);
+    // `comb_passband_nm=[25.0, 35.0]` as a list: the binding takes a tuple and a list alike
+    // into the same pair (py_config.rs:514-516), so core builds the same source; the check is
+    // made again on it, as Python does.
+    let as_list = hhg_comb(HhgGas::Argon, 2e14, 27, true, Some([25.0, 35.0])).unwrap();
+    assert_eq!(dq(&as_list, "comb_line_count"), 5.0);
+    // Not ported: `hhg(full_comb=True, comb_passband_nm=[25.0])` raising. The refusal is the
+    // binding's own check that the passband is a pair (py_config.rs:517-522); core's field is a
+    // `[f64; 2]`, which cannot hold one value.
+    assert!(
+        comb.bandwidth_pm() > 0.0,
+        "comb bandwidth {}",
+        comb.bandwidth_pm()
+    );
+    // `SourceConfig.hhg_ar_30nm()` is `HhgSource::ar_800nm_30nm()` (py_config.rs:535-540).
+    let ar = SourceKind::Hhg(HhgSource::ar_800nm_30nm().unwrap());
+    let wavelength = 800.0 / 27.0;
+    assert_abs_diff_eq!(
+        ar.wavelength_nm(),
+        wavelength,
+        epsilon = approx_tol(wavelength, 1e-6)
+    );
+}
+
+#[test]
+fn ics_derived_yield_and_gap() {
+    // Python: tests/python/test_sources_physics.py::TestIcs::test_derived_yield_and_gap
+    // `SourceConfig.ics_compact_euv_13nm5()` is `IcsSource::compact_euv_13nm5()`
+    // (py_config.rs:669-674).
+    let src = SourceKind::Ics(IcsSource::compact_euv_13nm5().unwrap());
+    assert_abs_diff_eq!(
+        dq(&src, "photons_per_collision"),
+        1.713257e6,
+        epsilon = approx_tol(1.713257e6, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq(&src, "collected_fraction"),
+        0.0282538,
+        epsilon = approx_tol(0.0282538, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        7.12266e-5,
+        epsilon = approx_tol(7.12266e-5, 1e-5)
+    );
+    let gap = dq(&src, "hvm_power_gap");
+    assert!(3e6 < gap && gap < 4e6, "HVM power gap {gap}");
+}
+
+#[test]
+fn lpa_fel_preset_violates_energy_spread_criterion() {
+    // Python: tests/python/test_sources_physics.py::TestLpaFel::test_preset_violates_energy_spread_criterion
+    // `SourceConfig.lpa_fel_bella_25nm()` at its Python default sigma 0.7 (py_config.rs:166-173).
+    let src = SourceKind::LpaFel(LpaFelSource::bella_target_25nm(0.7).unwrap());
+    assert_abs_diff_eq!(
+        dq(&src, "resonant_wavelength"),
+        25.0,
+        epsilon = approx_tol(25.0, 1e-9)
+    );
+    assert_abs_diff_eq!(
+        dq(&src, "pierce_parameter_1d"),
+        5.3239e-3,
+        epsilon = approx_tol(5.3239e-3, 1e-4)
+    );
+    let spread = dq(&src, "energy_spread_over_rho");
+    assert!(spread > 1.5, "energy spread / rho {spread}");
+    let undulator = dq(&src, "undulator_over_saturation_length");
+    assert!(undulator < 0.1, "undulator / saturation length {undulator}");
+}
+
+#[test]
+fn lpp_drive_laser_options() {
+    // Python: tests/python/test_sources_physics.py::TestLpp::test_drive_laser_options
+    // `lpp_sn_13nm5(drive_laser=...)` at the Python default sigma 0.9; the binding maps "co2",
+    // "thulium_2um" and "solid_state_1um" to the core's drive lasers (py_config.rs:313-329).
+    let co2 = lpp_sn_13nm5();
+    let tm =
+        SourceKind::Lpp(LppSource::sn_with_drive_laser(0.9, LppDriveLaser::Thulium2um).unwrap());
+    let yag =
+        SourceKind::Lpp(LppSource::sn_with_drive_laser(0.9, LppDriveLaser::SolidState1um).unwrap());
+    let (p_co2, p_tm, p_yag) = (
+        co2.average_power_w().unwrap(),
+        tm.average_power_w().unwrap(),
+        yag.average_power_w().unwrap(),
+    );
+    assert!(
+        p_co2 > p_tm && p_tm > p_yag,
+        "CO2 {p_co2} W, Tm {p_tm} W, 1 um {p_yag} W"
+    );
+    let ratio = dq(&yag, "critical_density") / dq(&co2, "critical_density");
+    let expected = (10.6_f64 / 1.064).powi(2);
+    assert_abs_diff_eq!(ratio, expected, epsilon = approx_tol(expected, 1e-9));
+    // Not ported: `lpp_sn_13nm5(drive_laser="ruby")` raising. The refusal is the binding's own
+    // parse of the name (py_config.rs:315-323); core takes an `LppDriveLaser`.
+}
+
+#[test]
+fn lpp_power_at_intermediate_focus() {
+    // Python: tests/python/test_sources_physics.py::TestLpp::test_power_at_intermediate_focus
+    let src = lpp_sn_13nm5();
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        250.0,
+        epsilon = approx_tol(250.0, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq(&src, "in_band_emission_2pi"),
+        1290.0,
+        epsilon = approx_tol(1290.0, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq(&src, "etendue_margin"),
+        21.0085,
+        epsilon = approx_tol(21.0085, 1e-4)
+    );
+    assert_abs_diff_eq!(
+        dq(&src, "hvm_power_ratio"),
+        1.0,
+        epsilon = approx_tol(1.0, 1e-6)
+    );
+    // `SourceConfig.lpp_gd_6nm7()` at its Python default sigma 0.9 (py_config.rs:355-362); the
+    // note of the first `in_band_power_at_if`, as `[...][0][3]` reads it.
+    let gd = SourceKind::Lpp(LppSource::gd_6nm7(0.9).unwrap());
+    let note = gd
+        .derived_quantities()
+        .into_iter()
+        .find(|q| q.name == "in_band_power_at_if")
+        .expect("Gd reports in_band_power_at_if")
+        .note;
+    assert!(note.contains("PROJECTION"), "{note}");
+    // `SourceConfig.lpp_sn_13nm5_500w()` at its Python default sigma 0.9 (py_config.rs:335-340).
+    let e = SourceKind::Lpp(LppSource::sn_13nm5_500w(0.9).unwrap());
+    assert_abs_diff_eq!(
+        e.average_power_w().unwrap(),
+        500.0,
+        epsilon = approx_tol(500.0, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq(&e, "hvm_power_ratio"),
+        2.0,
+        epsilon = approx_tol(2.0, 1e-6)
+    );
+}
+
+/// `SourceConfig.ssmb(bunching_factor=..., average_power_w=...)` as the binding builds it
+/// (py_config.rs:693-745), with the Python defaults 400 MeV ring, 1053 nm modulation, 13.5 nm
+/// target: `SsmbSource::new`; when a bunching factor is given, a radiator with the binding's
+/// defaults 1 A average and peak current, 100 periods, K 1.6, and `with_radiator`.
+fn ssmb(
+    bunching_factor: Option<f64>,
+    average_power_w: f64,
+) -> Result<SourceKind, LithographyError> {
+    let mut inner = SsmbSource::new(400.0, 1053.0, 13.5, average_power_w)?;
+    if let Some(b) = bunching_factor {
+        inner = inner.with_radiator(SsmbRadiator {
+            average_current_a: 1.0,
+            peak_current_a: 1.0,
+            bunching_factor: b,
+            num_periods: 100,
+            k: 1.6,
+        })?;
+    }
+    Ok(SourceKind::Ssmb(inner))
+}
+
+#[test]
+fn ssmb_quadratic_bunching_sensitivity() {
+    // Python: tests/python/test_sources_physics.py::TestSsmb::test_quadratic_bunching_sensitivity
+    // `SourceConfig.ssmb_euv_13nm5()` is `SsmbSource::euv_1kw_13nm5()` (py_config.rs:679-685).
+    let preset = SourceKind::Ssmb(SsmbSource::euv_1kw_13nm5().unwrap());
+    assert_abs_diff_eq!(
+        preset.average_power_w().unwrap(),
+        1000.0,
+        epsilon = approx_tol(1000.0, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq(&preset, "bunching_factor"),
+        0.145800,
+        epsilon = approx_tol(0.145800, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        dq(&preset, "microbunch_rms_length"),
+        4.21641,
+        epsilon = approx_tol(4.21641, 1e-5)
+    );
+    let weak = ssmb(Some(0.1), 1000.0).unwrap();
+    let p_weak = weak.average_power_w().unwrap();
+    assert_abs_diff_eq!(p_weak, 470.421, epsilon = approx_tol(470.421, 1e-5));
+    let weaker = ssmb(Some(0.05), 1000.0).unwrap();
+    let ratio = p_weak / weaker.average_power_w().unwrap();
+    assert_abs_diff_eq!(ratio, 4.0, epsilon = approx_tol(4.0, 1e-6));
+    // `== 750.0`: exact equality.
+    assert_eq!(ssmb(None, 750.0).unwrap().average_power_w(), Some(750.0));
+}
+
+#[test]
+fn synchrotron_emittance_derives_coherence() {
+    // Python: tests/python/test_sources_physics.py::TestSynchrotron::test_emittance_derives_coherence
+    // The binding's `transverse_coherence_fraction` is the trait's value when positive, else None
+    // (py_config.rs:1027-1034); `pytest.approx` fails on None.
+    let legacy = synchrotron_undulator(200.0);
+    let c_legacy = legacy.transverse_coherence();
+    assert!(c_legacy > 0.0, "coherence {c_legacy} would read as None");
+    assert_abs_diff_eq!(c_legacy, 0.2, epsilon = approx_tol(0.2, 1e-6));
+    // `synchrotron_undulator(emittance_x_nm_rad=10.0, emittance_y_nm_rad=0.1)`: the Python
+    // defaults 0.538 GeV, 20 mm, K 1, 100 periods, harmonic 1, 200 mA, and energy spread 5e-4
+    // in the ring beam (py_config.rs:370-421).
+    let mut inner = SynchrotronSource::undulator(0.538, 20.0, 1.0, 100, 1).unwrap();
+    inner.ring_current_ma = 200.0;
+    let src = SourceKind::Synchrotron(inner.with_ring_beam(StorageRingBeam {
+        emittance_x_nm_rad: 10.0,
+        emittance_y_nm_rad: 0.1,
+        energy_spread_rel: 5e-4,
+    }));
+    let coherence = src.transverse_coherence();
+    assert!(coherence > 0.0, "coherence {coherence} would read as None");
+    assert_abs_diff_eq!(coherence, 0.0887892, epsilon = approx_tol(0.0887892, 1e-5));
+    assert_abs_diff_eq!(
+        dq(&src, "coherent_fraction"),
+        coherence,
+        epsilon = approx_tol(coherence, 1e-12)
+    );
+}
+
+#[test]
+fn throughput_euv_hvm_like() {
+    // Python: tests/python/test_sources_physics.py::TestThroughput::test_euv_hvm_like
+    let src = lpp_sn_13nm5();
+    let r = wafer_throughput(&src, 30.0, None).unwrap();
+    // Python's `250.0 * 0.7**10 * 0.65` is 4.590222796249997 (ran).
+    let p_wafer = 250.0 * 0.7_f64.powf(10.0) * 0.65;
+    assert_abs_diff_eq!(
+        r.power_at_wafer_w,
+        p_wafer,
+        epsilon = approx_tol(p_wafer, 1e-9)
+    );
+    assert_eq!(r.fields_per_wafer, 84);
+    assert!(
+        100.0 < r.wafers_per_hour && r.wafers_per_hour < 200.0,
+        "{} wph",
+        r.wafers_per_hour
+    );
+    // The binding hands over `pulses_per_point` as given, None for CW (py_config.rs:1194);
+    // `None > 50.0` raises in Python.
+    let pulses = r
+        .pulses_per_point
+        .expect("a pulsed source reports pulses per point");
+    assert!(pulses > 50.0, "{pulses} pulses per point");
+    // With `cd_nm=16.0` the binding adds the photon count and its shot noise at the source's
+    // wavelength (py_config.rs:1195-1205).
+    let wavelength = src.wavelength_nm();
+    let photons = throughput::photons_per_square(30.0, wavelength, 16.0);
+    assert_abs_diff_eq!(photons, 5219.6, epsilon = approx_tol(5219.6, 1e-4));
+    let noise = throughput::relative_shot_noise(30.0, wavelength, 16.0);
+    let expected_noise = 1.0 / photons.sqrt();
+    assert_abs_diff_eq!(
+        noise,
+        expected_noise,
+        epsilon = approx_tol(expected_noise, 1e-12)
+    );
+}
+
+#[test]
+fn xfel_flash_rho_derived() {
+    // Python: tests/python/test_sources_physics.py::TestXfel::test_flash_rho_derived
+    // `SourceConfig.xfel_flash_13nm5()` is `XfelSource::flash_13nm5()` (py_config.rs:555-559).
+    let src = SourceKind::Xfel(XfelSource::flash_13nm5());
+    let rho = dq(&src, "pierce_parameter_1d");
+    assert_abs_diff_eq!(rho, 2.31367e-3, epsilon = approx_tol(2.31367e-3, 1e-5));
+    let expected = 2.0 * rho * 13.5e3;
+    assert_abs_diff_eq!(
+        src.bandwidth_pm(),
+        expected,
+        epsilon = approx_tol(expected, 1e-9)
+    );
+}
+
+#[test]
+fn xfel_machine_class_presets() {
+    // Python: tests/python/test_sources_physics.py::TestXfel::test_machine_class_presets
+    // `xfel_cw_sc_13nm5()` and `xfel_erl_13nm5()` are `XfelSource::cw_sc_13nm5()` and
+    // `XfelSource::erl_13nm5()` (py_config.rs:572-585).
+    let cw = SourceKind::Xfel(XfelSource::cw_sc_13nm5());
+    let erl = SourceKind::Xfel(XfelSource::erl_13nm5());
+    assert_abs_diff_eq!(
+        cw.average_power_w().unwrap(),
+        134.95,
+        epsilon = approx_tol(134.95, 1e-4)
+    );
+    assert_abs_diff_eq!(
+        erl.average_power_w().unwrap(),
+        10536.6,
+        epsilon = approx_tol(10536.6, 1e-4)
+    );
+    assert_abs_diff_eq!(
+        dq(&erl, "beam_power_average"),
+        7.8e6,
+        epsilon = approx_tol(7.8e6, 1e-9)
+    );
+    // The binding's `electron_energy_mev` for an XFEL is its machine's, None without one
+    // (py_config.rs:1001); `pytest.approx` fails on None.
+    let SourceKind::Xfel(inner) = &erl else {
+        panic!("xfel_erl_13nm5() is not an XFEL source");
+    };
+    let energy = inner
+        .machine
+        .map(|m| m.electron_energy_mev)
+        .expect("the ERL preset has a machine");
+    assert_abs_diff_eq!(energy, 800.0, epsilon = approx_tol(800.0, 1e-6));
 }

@@ -149,3 +149,16 @@ fn end_to_end_imaging_smoke() {
         );
     }
 }
+
+#[test]
+fn xfel_sase_jitter_is_live() {
+    // Python: tests/python/test_sources.py::TestXfelSource::test_sase_jitter_is_live
+    // `SourceConfig.xfel_flash_13nm5()` is `XfelSource::flash_13nm5()` (py_config.rs:555-559);
+    // the binding's `kind`, `wavelength_nm` and `shot_to_shot_rms` are the core's
+    // (py_config.rs:968-970, 989-991, 1045-1047).
+    let src = SourceKind::Xfel(XfelSource::flash_13nm5());
+    assert_eq!(src.kind_label(), "xfel");
+    assert_abs_diff_eq!(src.wavelength_nm(), 13.5, epsilon = approx_tol(13.5, 1e-6));
+    let rms = src.shot_to_shot_rms();
+    assert!(rms > 0.1, "SASE shot-to-shot rms {rms}");
+}

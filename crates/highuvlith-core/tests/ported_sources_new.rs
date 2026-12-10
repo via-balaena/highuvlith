@@ -426,3 +426,304 @@ fn euv_families_drive_imaging() {
         );
     }
 }
+
+/// `SourceConfig.betatron(plasma_density_cm3=n)` with the other Python defaults 200 MeV, 1 µm
+/// amplitude, 3 mm, 50 pC, 10 Hz (py_config.rs:898-922): `BetatronSource::new`.
+fn betatron_at_density(plasma_density_cm3: f64) -> SourceKind {
+    SourceKind::Betatron(
+        BetatronSource::new(200.0, plasma_density_cm3, 1.0, 3.0, 50.0, 10.0).unwrap(),
+    )
+}
+
+#[test]
+fn betatron_critical_energy_scales_with_density() {
+    // Python: tests/python/test_sources_new.py::TestBetatron::test_critical_energy_scales_with_density
+    let low = dq_dict(&betatron_at_density(1e19));
+    let high = dq_dict(&betatron_at_density(2e19));
+    let ratio = high["critical_energy_kev"] / low["critical_energy_kev"];
+    assert_abs_diff_eq!(ratio, 2.0, epsilon = approx_tol(2.0, 1e-6));
+}
+
+#[test]
+fn betatron_derived_physics() {
+    // Python: tests/python/test_sources_new.py::TestBetatron::test_derived_physics
+    let src = betatron();
+    assert_eq!(src.kind_label(), "betatron");
+    // The binding's `electron_energy_mev` is the betatron's own field (py_config.rs:996-1009).
+    let SourceKind::Betatron(inner) = &src else {
+        panic!("betatron() is not a betatron source");
+    };
+    assert_abs_diff_eq!(
+        inner.electron_energy_mev,
+        200.0,
+        epsilon = approx_tol(200.0, 1e-6)
+    );
+    let dq = dq_dict(&src);
+    assert_abs_diff_eq!(
+        dq["betatron_strength_k"],
+        8.3352,
+        epsilon = approx_tol(8.3352, 1e-4)
+    );
+    assert_abs_diff_eq!(
+        dq["critical_energy_kev"],
+        8.06911,
+        epsilon = approx_tol(8.06911, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        dq["photons_per_shot"],
+        8.72986e8,
+        epsilon = approx_tol(8.72986e8, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        src.wavelength_nm(),
+        0.499002,
+        epsilon = approx_tol(0.499002, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        3.47521e-6,
+        epsilon = approx_tol(3.47521e-6, 1e-5)
+    );
+}
+
+#[test]
+fn dpp_xe_etendue_limited() {
+    // Python: tests/python/test_sources_new.py::TestDpp::test_xe_etendue_limited
+    // `SourceConfig.dpp_xe_13nm5()` at its Python default sigma 0.9 (py_config.rs:810-818).
+    let src = SourceKind::Dpp(DppSource::xe_13nm5(0.9).unwrap());
+    let dq = dq_dict(&src);
+    assert_abs_diff_eq!(
+        dq["source_etendue_mm2_sr"],
+        4.5,
+        epsilon = approx_tol(4.5, 1e-6)
+    );
+    let fraction = 3.3 / 4.5;
+    assert_abs_diff_eq!(
+        dq["etendue_usable_fraction"],
+        fraction,
+        epsilon = approx_tol(fraction, 1e-6)
+    );
+    // The binding's `shot_to_shot_rms` is the trait's (py_config.rs:1045-1047).
+    assert_abs_diff_eq!(
+        src.shot_to_shot_rms(),
+        0.05,
+        epsilon = approx_tol(0.05, 1e-6)
+    );
+}
+
+/// The arguments of `SourceConfig.smith_purcell(...)`, defaulting to the Python defaults
+/// (py_config.rs:927): target 13.5 nm, 30 keV, order 1, 90°, no grating period, 100 periods,
+/// 10 nA, coupling 1e-3, impact height 0.
+#[derive(Clone, Copy)]
+struct SmithPurcellArgs {
+    target_wavelength_nm: f64,
+    electron_energy_kev: f64,
+    diffraction_order: usize,
+    observation_angle_deg: f64,
+    grating_period_nm: Option<f64>,
+    num_periods: usize,
+    beam_current_na: f64,
+    coupling_efficiency: f64,
+    impact_height_nm: f64,
+}
+
+impl Default for SmithPurcellArgs {
+    fn default() -> Self {
+        Self {
+            target_wavelength_nm: 13.5,
+            electron_energy_kev: 30.0,
+            diffraction_order: 1,
+            observation_angle_deg: 90.0,
+            grating_period_nm: None,
+            num_periods: 100,
+            beam_current_na: 10.0,
+            coupling_efficiency: 1e-3,
+            impact_height_nm: 0.0,
+        }
+    }
+}
+
+/// `SourceConfig.smith_purcell(...)` as the binding builds it (py_config.rs:927-965):
+/// `SmithPurcellSource::new` with a grating period, else `for_wavelength` for the target; then
+/// the periods, current, coupling and impact height set on the source, and `validate()`.
+fn smith_purcell_from(a: SmithPurcellArgs) -> Result<SourceKind, LithographyError> {
+    let mut inner = match a.grating_period_nm {
+        Some(period) => SmithPurcellSource::new(
+            a.electron_energy_kev,
+            period,
+            a.diffraction_order,
+            a.observation_angle_deg,
+        ),
+        None => SmithPurcellSource::for_wavelength(
+            a.target_wavelength_nm,
+            a.electron_energy_kev,
+            a.diffraction_order,
+            a.observation_angle_deg,
+        ),
+    }?;
+    inner.num_periods = a.num_periods;
+    inner.beam_current_na = a.beam_current_na;
+    inner.coupling_efficiency = a.coupling_efficiency;
+    inner.impact_height_nm = a.impact_height_nm;
+    inner.validate()?;
+    Ok(SourceKind::SmithPurcell(inner))
+}
+
+#[test]
+fn smith_purcell_bad_inputs_rejected() {
+    // Python: tests/python/test_sources_new.py::TestSmithPurcell::test_bad_inputs_rejected
+    // Python asserts a ValueError for each; the binding raises it for the core error asserted
+    // here. With no grating period each goes through `for_wavelength` (py_config.rs:940-954).
+    for args in [
+        SmithPurcellArgs {
+            diffraction_order: 0,
+            ..SmithPurcellArgs::default()
+        },
+        SmithPurcellArgs {
+            observation_angle_deg: 180.0,
+            ..SmithPurcellArgs::default()
+        },
+        SmithPurcellArgs {
+            coupling_efficiency: 2.0,
+            ..SmithPurcellArgs::default()
+        },
+    ] {
+        assert!(
+            smith_purcell_from(args).is_err(),
+            "order {}, angle {}, coupling {} accepted",
+            args.diffraction_order,
+            args.observation_angle_deg,
+            args.coupling_efficiency
+        );
+    }
+}
+
+#[test]
+fn smith_purcell_default_targets_13nm5() {
+    // Python: tests/python/test_sources_new.py::TestSmithPurcell::test_default_targets_13nm5
+    let src = smith_purcell_from(SmithPurcellArgs::default()).unwrap();
+    assert_eq!(src.kind_label(), "smith_purcell");
+    assert_abs_diff_eq!(src.wavelength_nm(), 13.5, epsilon = approx_tol(13.5, 1e-6));
+    // The binding's `electron_energy_mev` is the source's `electron_energy_kev * 1e-3`
+    // (py_config.rs:1006).
+    let SourceKind::SmithPurcell(inner) = &src else {
+        panic!("smith_purcell() is not a Smith-Purcell source");
+    };
+    assert_abs_diff_eq!(
+        inner.electron_energy_kev * 1e-3,
+        0.03,
+        epsilon = approx_tol(0.03, 1e-6)
+    );
+    let dq = dq_dict(&src);
+    assert_abs_diff_eq!(
+        dq["interaction_height_nm"],
+        0.373484,
+        epsilon = approx_tol(0.373484, 1e-5)
+    );
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        6.7019e-10,
+        epsilon = approx_tol(6.7019e-10, 1e-4)
+    );
+    assert_abs_diff_eq!(
+        dq["ideal_coupling_power_w"],
+        6.7019e-7,
+        epsilon = approx_tol(6.7019e-7, 1e-4)
+    );
+    let gap = dq["hvm_power_gap"];
+    assert!(gap > 1e11, "HVM power gap {gap}");
+    assert_abs_diff_eq!(
+        dq["photon_rate_per_na"],
+        4.5546492e6,
+        epsilon = approx_tol(4.5546492e6, 1e-7)
+    );
+}
+
+#[test]
+fn sxrl_ar_capillary_preset() {
+    // Python: tests/python/test_sources_new.py::TestSxrl::test_ar_capillary_preset
+    // `SourceConfig.sxrl_ar_46nm9()` is `SxrlSource::ar_46nm9()` (py_config.rs:836-842).
+    let src = SourceKind::Sxrl(SxrlSource::ar_46nm9().unwrap());
+    assert_eq!(src.kind_label(), "sxrl");
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        1.56e-4,
+        epsilon = approx_tol(1.56e-4, 1e-6)
+    );
+    // The binding's `pulse_duration_fs` is the trait's seconds times 1e15 (py_config.rs:1014-1016).
+    let fs = src.pulse_duration_s().unwrap() * 1e15;
+    assert_abs_diff_eq!(fs, 1.2e6, epsilon = approx_tol(1.2e6, 1e-6));
+    // The binding's `transverse_coherence_fraction` is the trait's value when positive, else None
+    // (py_config.rs:1027-1034); `pytest.approx(0.3)` fails on None.
+    let coherence = src.transverse_coherence();
+    assert!(coherence > 0.0, "coherence {coherence} would read as None");
+    assert_abs_diff_eq!(coherence, 0.3, epsilon = approx_tol(0.3, 1e-6));
+    assert_abs_diff_eq!(src.bandwidth_pm(), 4.69, epsilon = approx_tol(4.69, 1e-6));
+    let dq = dq_dict(&src);
+    assert_abs_diff_eq!(
+        dq["coherence_length_um"],
+        469.0,
+        epsilon = approx_tol(469.0, 1e-6)
+    );
+    let half_pitch = 46.9 / 4.0;
+    assert_abs_diff_eq!(
+        dq["interference_min_half_pitch_nm"],
+        half_pitch,
+        epsilon = approx_tol(half_pitch, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        dq["photons_per_pulse"],
+        3.0693010e12,
+        epsilon = approx_tol(3.0693010e12, 1e-7)
+    );
+    // `{name: note for ...}`: a name that repeats keeps its last note, as the dict does.
+    let notes: HashMap<String, String> = src
+        .derived_quantities()
+        .into_iter()
+        .map(|q| (q.name, q.note))
+        .collect();
+    assert!(
+        notes["average_power_w"].contains("Heinbuch"),
+        "{}",
+        notes["average_power_w"]
+    );
+}
+
+#[test]
+fn xray_tube_w_preset_physics() {
+    // Python: tests/python/test_sources_new.py::TestXrayTube::test_w_preset_physics
+    let src = xray_tube("W", None, None, 250.0).unwrap();
+    assert_eq!(src.kind_label(), "xray_tube");
+    assert_abs_diff_eq!(
+        src.wavelength_nm(),
+        0.1525608,
+        epsilon = approx_tol(0.1525608, 1e-6)
+    );
+    assert_abs_diff_eq!(
+        src.average_power_w().unwrap(),
+        8.8599205,
+        epsilon = approx_tol(8.8599205, 1e-6)
+    );
+    let dq = dq_dict(&src);
+    assert_abs_diff_eq!(
+        dq["bremsstrahlung_efficiency"],
+        4.884e-3,
+        epsilon = approx_tol(4.884e-3, 1e-12)
+    );
+    let lambda_min = 1.23984193 / 60.0;
+    assert_abs_diff_eq!(
+        dq["duane_hunt_min_wavelength_nm"],
+        lambda_min,
+        epsilon = approx_tol(lambda_min, 1e-6)
+    );
+    // `transverse_coherence_fraction is None`: the binding gives None when the trait's coherence
+    // is not positive (py_config.rs:1027-1034). It gives None for a NaN too, which `<= 0.0` here
+    // refuses: the one way this check is stricter than Python's.
+    let coherence = src.transverse_coherence();
+    assert!(
+        coherence <= 0.0,
+        "coherence {coherence} would not read as None"
+    );
+    // `rep_rate_hz == 0.0`: the binding's value is the trait's, 0 when None (py_config.rs:1020-1022).
+    assert_eq!(LithographySource::rep_rate_hz(&src).unwrap_or(0.0), 0.0);
+}
