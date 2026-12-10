@@ -133,7 +133,8 @@ highuvlith/
                                    #   fast marching or level set (surface inhibition, ageing)
         deep_xray.rs               #   LIGA: spectral depth dose (μ, μ_en), absolute exposure
                                    #   time, Fresnel proximity diffraction
-        grayscale.rs               #   contrast-curve 2.5D height maps, mask synthesis
+        grayscale.rs               #   contrast-curve 2.5D height maps, mask synthesis,
+                                   #   the mask printed through the optics
         interference.rs            #   multi-beam interference lattices, two-photon voxels
         talbot.rs                  #   Talbot / DTL / ATL self-imaging, two-grating EUV-IL
         stochastic.rs              #   Poisson shot noise, Gamma dose jitter, LER/LWR Monte Carlo
@@ -154,7 +155,8 @@ highuvlith/
           henke.rs                 #     CXRO f1/f2 → δ, β, n for any formula and density
           henke_data/              #     24 embedded CXRO .nff tables
           attenuation.rs           #     NIST μ/ρ and μ_en/ρ + Henke below 1 keV; compounds
-          multilayer.rs            #     EUV/BEUV Bragg mirrors (Parratt + Névot–Croce, s/p)
+          multilayer.rs            #     EUV/BEUV Bragg mirrors (Parratt + Névot–Croce, s/p),
+                                   #     the three families and their tuned periods
           diamond.rs               #     diamond substrate and X-ray window
           energy.rs                #     eV ↔ nm conversions
         math/
@@ -176,6 +178,8 @@ highuvlith/
         vector_pupil.rs            #   vector pupil closed forms (TE/TM, obliquity, film)
         line_space.rs              #   LineSpace: refusals, immersion, TE/TM, process window
         printf.rs                  #   io::printf against Python's format, case by case
+        multilayer_family.rs       #   MultilayerFamily: each family's mirror, tuned periods
+        grayscale_print.rs         #   grayscale::simulate: the mask, then its print
         vector_imaging.rs          #   engine-level vector imaging
         proptest_physics.rs        #   property tests on thin-film reflectance
         test_mnsl.rs               #   MNSL integration tests

@@ -482,6 +482,63 @@ where
     Ok(d)
 }
 
+/// The three bilayer families [`MultilayerMirror`] builds: each with its
+/// constructor and the period-averaged index decrement `delta_bar` that
+/// [`MultilayerFamily::tune_period_nm`] starts its search from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MultilayerFamily {
+    /// Mo/Si for 13.5 nm ([`MultilayerMirror::mo_si`]).
+    MoSi,
+    /// La/B4C for 6.x nm ([`MultilayerMirror::la_b4c`]).
+    LaB4C,
+    /// La/B for 6.6-6.7 nm ([`MultilayerMirror::la_b`]).
+    LaB,
+}
+
+impl MultilayerFamily {
+    /// A mirror of this family: `periods` bilayers of period `period_nm`, the
+    /// heavy layer's fraction `gamma` of each.
+    pub fn mirror(self, periods: usize, period_nm: f64, gamma: f64) -> Result<MultilayerMirror> {
+        match self {
+            Self::MoSi => MultilayerMirror::mo_si(periods, period_nm, gamma),
+            Self::LaB4C => MultilayerMirror::la_b4c(periods, period_nm, gamma),
+            Self::LaB => MultilayerMirror::la_b(periods, period_nm, gamma),
+        }
+    }
+
+    /// The period-averaged index decrement the period search starts from:
+    /// 0.031 for Mo/Si, 0.007 for La/B4C, 0.004 for La/B.
+    pub fn mean_delta(self) -> f64 {
+        match self {
+            Self::MoSi => 0.031,
+            Self::LaB4C => 0.007,
+            Self::LaB => 0.004,
+        }
+    }
+
+    /// The period (nm) that puts this family's reflectance peak at
+    /// `target_nm` for light at `angle_rad` from the normal with polarization
+    /// `pol`: [`tune_period_nm`] on mirrors of `periods` bilayers with the
+    /// heavy fraction `gamma`, from the refraction-corrected first-order Bragg
+    /// period at [`Self::mean_delta`] ([`bragg_period_nm`]).
+    pub fn tune_period_nm(
+        self,
+        target_nm: f64,
+        periods: usize,
+        gamma: f64,
+        angle_rad: f64,
+        pol: Polarization,
+    ) -> Result<f64> {
+        tune_period_nm(
+            |d| self.mirror(periods, d, gamma),
+            target_nm,
+            angle_rad,
+            pol,
+            bragg_period_nm(target_nm, angle_rad, self.mean_delta(), 1),
+        )
+    }
+}
+
 /// Maximize `f` on `[a, b]`: `n`-point scan, then golden-section refinement
 /// around the best sample. Returns `(argmax, max)`.
 fn maximize<F: Fn(f64) -> Result<f64>>(f: F, a: f64, b: f64, n: usize) -> Result<(f64, f64)> {

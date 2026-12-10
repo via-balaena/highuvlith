@@ -48,7 +48,7 @@ description: "The depth-averaged 2-D resist path: Dill ABC exposure, the Gaussia
 | Chemically amplified bake (acid/quencher reaction–diffusion) | 🔶 Simplified | no acid loss, constant diffusivities, illustrative constants | [CAR bake](#chemically-amplified-resist-car-bake) |
 | 2D development (Mack / threshold) | 🔶 Simplified | centre-row vertical etch, no lateral front | [Development](#development-on-the-centre-row) |
 
-**Same thing elsewhere:** Python `ResistConfig.vuv_fluoropolymer()` · CLI `deep --config examples/volumetric.toml` · TOML `[deep] peb = "car"` · GUI volume viewer · physics → [pipeline](../pipeline.md)
+**Same thing elsewhere:** Rust `ResistParams::vuv_fluoropolymer()` · Python `ResistConfig.vuv_fluoropolymer()` · CLI `deep --config examples/volumetric.toml` · TOML `[deep] peb = "car"` · GUI volume viewer · physics → [pipeline](../pipeline.md)
 
 </div>
 
@@ -281,9 +281,47 @@ Everything lives in [`crates/highuvlith-core/src/resist.rs`](../../crates/highuv
 
 ## Usage
 
-### Python
+### Rust and Python
 
-The 2-D chain end to end (real factory names from [`crates/highuvlith-py/src/py_config.rs`](../../crates/highuvlith-py/src/py_config.rs)); the example prints the developed centre-row profile's minimum remaining height:
+The 2-D chain end to end: in Rust, `resist::expose`, `peb_diffuse` and `develop` on the engine's image; in Python, the factories of [`crates/highuvlith-py/src/py_config.rs`](../../crates/highuvlith-py/src/py_config.rs) and `compute_resist_profile`. The examples print how many columns the developed centre-row profile has, its lowest and highest remaining height, and the resist's thickness:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::resist::{self, DevelopmentModel, ResistParams};
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::GridConfig;
+
+let params = ResistParams {
+    thickness_nm: 150.0,
+    dill_a: 0.2,
+    dill_b: 0.45,
+    dill_c: 0.02,
+    peb_diffusion_nm: 30.0,
+    development: DevelopmentModel::default(), // Mack, or DevelopmentModel::Threshold { .. }
+};
+// or: let params = ResistParams::vuv_fluoropolymer();
+
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.75)?;
+let mask = Mask::line_space(65.0, 180.0)?;
+let grid = GridConfig::default(); // 512 pixels of 1 nm
+let pixel_nm = grid.pixel_nm;
+let engine = AerialImageEngine::with_settings(&source, &optics, grid, Default::default())?;
+let aerial = engine.compute(&mask, 0.0);
+let mut latent = resist::expose(&aerial.data, 30.0, &params); // 30 mJ/cm²
+resist::peb_diffuse(&mut latent, params.peb_diffusion_nm, pixel_nm);
+let profile = resist::develop(&latent, &params, 60.0, pixel_nm); // 60 s
+let lowest = profile.height_nm.iter().fold(f64::INFINITY, |a, &h| a.min(h));
+let highest = profile.height_nm.iter().fold(f64::NEG_INFINITY, |a, &h| a.max(h));
+println!(
+    "{} columns, remaining height {lowest:.1}–{highest:.1} nm of {:.0}",
+    profile.x_nm.len(),
+    profile.thickness_nm
+);
+```
 
 <!-- verify-example -->
 ```python
@@ -314,7 +352,49 @@ print(f"{len(profile.x_nm)} columns, remaining height "
     512 columns, remaining height 0.0–10.1 nm of 150
     ```
 
-The CAR bake and the anisotropic Gaussian bake are exposed in `highuvlith.api` for volumes (a 2D latent image is a single-slice volume); the example prints the protected fraction left on the exposed line and the neutralized acid:
+The CAR bake and the anisotropic Gaussian bake work on volumes, and a 2D latent image is a single-slice volume. In Rust they are `volumetric::apply_peb` with `PebModel::ChemicallyAmplified` and `volumetric::peb_diffuse_3d_anisotropic`; in Python, `peb_car` and `peb_gaussian` in `highuvlith.api`. The examples print the lowest and highest protected fraction over the field and the neutralized acid summed over it:
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::aerial::AerialImageEngine;
+use highuvlith_core::mask::Mask;
+use highuvlith_core::optics::ProjectionOptics;
+use highuvlith_core::resist::{CarParams, PebDiffusion};
+use highuvlith_core::source::VuvSource;
+use highuvlith_core::types::{Grid3D, GridConfig};
+use highuvlith_core::volumetric::{self, PebModel, VolumetricLatentImage};
+
+let source = VuvSource::f2_laser(0.7)?;
+let optics = ProjectionOptics::new(0.85)?;
+let mask = Mask::line_space(64.0, 128.0)?;
+let engine = AerialImageEngine::with_settings(&source, &optics, GridConfig::new(256, 1.0)?, Default::default())?;
+let intensity = engine.compute(&mask, 0.0).data;
+// Dill bleaching exp(-C E I): C = 0.05 cm²/mJ, 30 mJ/cm²; a single-slice volume
+let mut pac = Grid3D::new(256, 256, 1, (0.0, 256.0), (0.0, 256.0), (0.0, 1.0))?;
+for ((i, j), &value) in intensity.indexed_iter() {
+    pac.data[[0, i, j]] = (-0.05 * 30.0 * value).exp();
+}
+let car = CarParams {
+    peb_time_s: 60.0,
+    k_amp_per_s: 0.1,
+    k_quench_per_s: 10.0,
+    quencher_initial: 0.15,
+    acid_diffusivity_nm2_s: 2.0,
+    quencher_diffusivity_nm2_s: 0.5,
+    ..CarParams::default()
+};
+let mut baked = VolumetricLatentImage { pac: pac.clone() };
+let state = volumetric::apply_peb(&mut baked, &PebModel::ChemicallyAmplified(car))?.ok_or("no CAR state")?;
+let protected = &baked.pac.data; // feed to the development rate
+let (_acid_left, neutralized) = (&state.acid, state.neutralized_total);
+let mut blurred = VolumetricLatentImage { pac }; // exact Gaussian (lateral only for nz = 1)
+volumetric::peb_diffuse_3d_anisotropic(&mut blurred, &PebDiffusion::anisotropic(20.0, 20.0))?;
+let lowest = protected.iter().fold(f64::INFINITY, |a, &p| a.min(p));
+let highest = protected.iter().fold(f64::NEG_INFINITY, |a, &p| a.max(p));
+println!(
+    "protected fraction {lowest:.3}–{highest:.3}; neutralized acid {neutralized:.0} summed over the 256² pixels (PAG units)"
+);
+```
 
 <!-- verify-example -->
 ```python

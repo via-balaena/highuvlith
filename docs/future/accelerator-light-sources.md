@@ -102,7 +102,7 @@ T_\text{IF→wafer} = 0.70^{10} \times 0.65 \approx 1.8\,\%
 250\ \text{W at IF} \;\to\; \approx 4.6\ \text{W on the wafer.}
 ```
 
-At 30 mJ/cm² a 300 mm wafer with 84 full fields of 26 mm × 33 mm needs about
+At 30 mJ/cm² a 300 mm wafer with 84 fields of 26 mm × 33 mm, every field whose centre lies on it, needs about
 $30\ \text{mJ/cm}^2 \times 721\ \text{cm}^2 \approx 22$ J. That is roughly 5 s of
 exposure at 4.6 W. Add the model's default overheads (0.1 s per field and 10 s per wafer)
 and the result is about 150 wafers per hour. Doubling the source power only halves the
@@ -598,10 +598,33 @@ incoherently.
 
 ### Power becomes throughput (or dose)
 
-`wafer_throughput()` is the simplified dose-limited scanner model (🔶). Its
-defaults are ten mirrors at 0.70, mask efficiency 0.65, 84 full fields,
+`wafer_throughput` is the simplified dose-limited scanner model (🔶). Its
+defaults (`ThroughputParams::euv_hvm_like`) are ten mirrors at 0.70, mask efficiency 0.65, 84 fields (every field whose centre lies on the wafer),
 0.1 s per field and 10 s per wafer. A kilowatt source buys more dose at
 the same throughput. An FEL serving many scanners splits its power among them.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::source::SourceKind;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::source_models::ssmb::SsmbSource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+use highuvlith_core::source_models::xfel::XfelSource;
+
+// (name, source, scanners sharing it)
+let sources = [
+    ("Sn LPP ~250 W", SourceKind::Lpp(LppSource::sn_13nm5(0.9)?), 1.0),
+    ("SSMB 1 kW (projection)", SourceKind::Ssmb(SsmbSource::euv_1kw_13nm5()?), 1.0),
+    ("ERL-FEL / 16 scanners", SourceKind::Xfel(XfelSource::erl_13nm5()), 16.0), // one ERL feeding 16 scanners
+];
+for dose in [30.0, 60.0, 100.0] {
+    for (name, src, share) in &sources {
+        let t = wafer_throughput(src, &ThroughputParams::euv_hvm_like(dose)).ok_or("no average power")?;
+        let wph = 3600.0 / (t.total_time_per_wafer_s + t.exposure_time_per_wafer_s * (share - 1.0));
+        println!("{dose:5.0} mJ/cm²  {name:24} {wph:6.1} wph per scanner");
+    }
+}
+```
 
 <!-- verify-example -->
 ```python
@@ -638,8 +661,7 @@ The `wph` line spreads the ERL's power over 16 scanners by scaling each wafer's
 exposure time by 16. That is a back-of-envelope sharing model, not a feature of
 the code. In this model the 250 W tin source falls from about 154 to about
 103 wafers per hour between 30 and 100 mJ/cm². The 1 kW SSMB projection and the
-shared ERL stay at about 145–185, because overheads, not photons, dominate their
-wafer time.
+shared ERL stay at about 145–185.
 
 <figure markdown="span">
 

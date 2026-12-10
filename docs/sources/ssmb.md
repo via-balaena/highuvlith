@@ -51,7 +51,7 @@ description: "The steady-state microbunching storage-ring source: integer-harmon
 | Grade | 🧪 Theoretical |
 | Compare with | [Sn LPP](lpp.md) (the 250 W baseline) · [XFEL](xfel.md) (ERL, another kW-class projection) · [Inverse Compton](inverse-compton.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.ssmb_euv_13nm5()` · TOML `[source] type = "ssmb"` · CLI `highuvlith sources --family ssmb` · GUI Source panel
+**Same thing elsewhere:** Rust `SsmbSource::euv_1kw_13nm5()` · Python `SourceConfig.ssmb_euv_13nm5()` · TOML `[source] type = "ssmb"` · CLI `highuvlith sources --family ssmb` · GUI Source panel
 
 </div>
 
@@ -177,9 +177,30 @@ Both experiments are one-turn **mechanism** tests at 1064 nm. Steady-state opera
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs): the preset derives its power with b set to what 1 kW requires; `ssmb(bunching_factor=…)` moves it as b², `ssmb(average_current_a=…, peak_current_a=…)` uses ⟨I²⟩ = I_avg·I_pk, and `ssmb(average_power_w=…)` without radiator fields reports the stored projection.
+Factories from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `SsmbSource::euv_1kw_13nm5` and `SsmbSource::new` in [`ssmb.rs`](../../crates/highuvlith-core/src/source_models/ssmb.rs), where `with_radiator` sets b, the currents, the radiator's periods and K together. The preset derives its power with b set to what 1 kW requires; `ssmb(bunching_factor=…)` moves it as b², `ssmb(average_current_a=…, peak_current_a=…)` uses ⟨I²⟩ = I_avg·I_pk, and `ssmb(average_power_w=…)` without radiator fields reports the stored projection.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::ssmb::SsmbSource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let src = SsmbSource::euv_1kw_13nm5()?;
+println!("{:?}", src.wavelength_nm()); // harmonic 78 of 1053 nm
+println!("{} W", G(src.average_power_w().ok_or("average power")?, 3)); // derived with b = 0.146
+println!("{}", G(src.derived_quantity("bunching_factor").ok_or("bunching_factor")?, 3));
+let length = src.derived_quantity("microbunch_rms_length").ok_or("microbunch_rms_length")?;
+println!("{} nm", G(length, 3));
+let mut radiator = src.radiator.ok_or("radiator")?;
+radiator.bunching_factor = 0.1; // P scales as b^2
+let weaker = src.clone().with_radiator(radiator)?;
+println!("{} W", G(weaker.average_power_w().ok_or("average power")?, 3));
+let tp = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+println!("{} wph", G(tp.wafers_per_hour, 3)); // overhead-limited
+```
 
 <!-- verify-example -->
 ```python

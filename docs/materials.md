@@ -33,7 +33,7 @@ description: "The materials database: CXRO/Henke optical constants, NIST X-ray a
 | Materials database | 🔶 Simplified | VUV tables approximate; resist entries are stand-ins; no extrapolation | [Coverage](#refractive-index-coverage) |
 | EUV/BEUV multilayer mirrors | ✅ Implemented | abrupt layers at bulk densities, one roughness per interface | [Multilayer mirrors](#multilayer-mirrors) |
 
-**Same thing elsewhere:** Python `api.xray_optical_constants("Mo", [13.5])` · CLI `highuvlith materials --wavelength 13.5` · TOML `[optics.multilayer_pupil]`, `[deep] mode = "volumetric"` · GUI Optics panel (multilayer pupil) · physics → [Thin film](processes/thin-film.md)
+**Same thing elsewhere:** Rust `henke::Material::with_default_density("Mo")?.delta_beta(13.5)` · Python `api.xray_optical_constants("Mo", [13.5])` · CLI `highuvlith materials --wavelength 13.5` · TOML `[optics.multilayer_pupil]`, `[deep] mode = "volumetric"` · GUI Optics panel (multilayer pupil) · physics → [Thin film](processes/thin-film.md)
 
 </div>
 
@@ -253,7 +253,7 @@ Without roughness the recursion equals the independent characteristic-matrix sol
 
 Why La/B4C is lower and far narrower than Mo/Si: at 6.7 nm the index contrast per interface is ~5× smaller (|Δn| ≈ 0.015 vs 0.075), so hundreds of periods are needed and absorption (La β = 0.0014) caps the saturated reflectance, while the many periods make the bandwidth ~5× narrower in relative terms.
 
-API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(...)`, `periodic(top, bottom, n, substrate)`, `.with_capping(material, t)`, `.with_roughness(σ)`, `.amplitude/reflectance(λ, θ, pol)`, `.peak`, `.bandwidth_fwhm_nm`, `.angular_acceptance_fwhm_deg`, `.pupil_response(λ, θ)` (s/p amplitudes, unpolarized reflectance, phases), `.to_film_stack(λ)`, and `tune_period_nm(build, target, θ, pol, d0)`. **Pupil integration:** the opt-in [multilayer pupil](optics.md#multilayer-pupil) 🔶 of the Schwarzschild and EUV projection optics evaluates this response at each pupil ray's incidence angle on each mirror (from user-supplied angle maps) and multiplies the amplitudes (apodization) and adds the phases (wavefront) of the mirrors in sequence — one coating and one s/p basis for all mirrors, polarization-averaged even in vector mode.
+API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(...)`, `periodic(top, bottom, n, substrate)`, `.with_capping(material, t)`, `.with_roughness(σ)`, `.amplitude/reflectance(λ, θ, pol)`, `.peak`, `.bandwidth_fwhm_nm`, `.angular_acceptance_fwhm_deg`, `.pupil_response(λ, θ)` (s/p amplitudes, unpolarized reflectance, phases), `.to_film_stack(λ)`, and `tune_period_nm(build, target, θ, pol, d0)`; `MultilayerFamily` names the three bilayers, and its `tune_period_nm(target, periods, gamma, θ, pol)` starts that search from the family's mean δ. **Pupil integration:** the opt-in [multilayer pupil](optics.md#multilayer-pupil) 🔶 of the Schwarzschild and EUV projection optics evaluates this response at each pupil ray's incidence angle on each mirror (from user-supplied angle maps) and multiplies the amplitudes (apodization) and adds the phases (wavefront) of the mirrors in sequence — one coating and one s/p basis for all mirrors, polarization-averaged even in vector mode.
 
 ## Diamond substrate module
 
@@ -273,7 +273,24 @@ API: `MultilayerMirror::mo_si(periods, period_nm, gamma)`, `la_b4c(...)`, `la_b(
 
 ## Usage
 
-### Python
+### Rust and Python
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::materials::database::MaterialsDatabase;
+use highuvlith_core::materials::henke::Material;
+use highuvlith_core::materials::multilayer::{MultilayerFamily, MultilayerMirror};
+use highuvlith_core::types::Polarization;
+
+let (delta, beta) = Material::with_default_density("Mo")?.delta_beta(13.5)?; // CXRO default density
+let m = MultilayerMirror::mo_si(40, 6.9, 0.4)?.with_capping(Material::with_default_density("Ru")?, 2.0);
+let (lam, r) = m.peak(0.0, Polarization::Unpolarized, 13.0, 14.0)?; // ~ (13.48, 0.742)
+let d = MultilayerFamily::LaB4C.tune_period_nm(6.7, 200, 0.4, 0.0, Polarization::TE)?; // ~ 3.370 nm
+let n_si = MaterialsDatabase::new().refractive_index("Si", 13.5)?; // Henke fallback of the VUV entry
+println!("Mo at 13.5 nm: delta {delta:.5}, beta {beta:.5}");
+println!("Mo/Si + 2 nm Ru cap: peak {r:.3} at {lam:.2} nm; La/B4C period for 6.7 nm: {d:.3} nm");
+println!("Si at 13.5 nm: n = {:.6} + {:.6}i", n_si.re, n_si.im);
+```
 
 <!-- verify-example -->
 ```python
@@ -339,7 +356,7 @@ let r = MultilayerMirror::mo_si(40, 6.9, 0.4)?.reflectance(13.5, 0.0, highuvlith
 - `FilmStack::default()` is a fixed 157 nm stack; the 15 nm/pm chromatic-defocus constant in `ProjectionOptics` is not derived from the Sellmeier dispersion at runtime.
 
 <details markdown="1">
-<summary>Validation — 75 named Rust tests plus the Python and CLI suites</summary>
+<summary>Validation — named Rust tests plus the Python and CLI suites</summary>
 
 - [henke.rs](../crates/highuvlith-core/src/materials/henke.rs): `test_matches_cxro_calculator` (24 CXRO δ/β fixtures at 13.5 and 6.7 nm), `test_matches_cxro_scan_between_nodes`, `test_au_hard_xray_fixture` (Au at 8 keV), `test_delta_beta_fixture_by_hand`, `test_number_density_fixture`, `test_embedded_tables_unmodified`, `test_tables_parse_sorted_and_cover_range`, `test_interpolation_exact_at_nodes_and_log_log_between`, `test_high_energy_f1_approaches_z`, `test_delta_scales_with_density_and_lambda_squared_far_from_edges`, `test_mass_fraction_route_matches_formula_route`, `test_attenuation_length_and_photoabsorption`, `test_formula_parsing`, `test_out_of_range_rejected` (typed `WavelengthOutOfRange`, exact range end points).
 - [attenuation.rs](../crates/highuvlith-core/src/materials/attenuation.rs): `test_nist_nodes_reproduced_exactly`, `test_nist_fixture_values`, `test_pmma_matches_nist_compound_table`, `test_edges_resolved`, `test_log_log_between_nodes`, `test_mu_en_never_exceeds_mu`, `test_compton_dominates_hydrogen_but_not_gold`, `test_henke_branch_below_1kev`, `test_clamp_outside_range`, `test_element_anchors`, `test_pmma_anchor_8kev`, `test_pmma_anchor_3kev`, `test_mixture_rule_sum_validation`, `test_from_formula_matches_pmma_preset`, `test_from_spec_presets_and_formulas`, `test_mu_per_um_units`.
@@ -347,6 +364,7 @@ let r = MultilayerMirror::mo_si(40, 6.9, 0.4)?.reflectance(13.5, 0.0, highuvlith
 - [database.rs](../crates/highuvlith-core/src/materials/database.rs): `test_vuv_names_fall_back_to_henke_in_euv` (Si/Cr/SiO2 at 13.5 nm vs CXRO), `test_out_of_range_errors_name_the_alternative`, `test_table_edge_hold`, `test_sellmeier_ranges`, `test_resist_on_silicon_stack`, `test_euv_entries_match_cxro`, `test_euv_entries_are_dispersive_and_bounded`, `test_henke_prefix_lookup`, `test_caf2_lookup`, `test_cr_lookup`, `test_unknown_material`, `test_interpolation`, `test_euv_mo_si_multilayer_pair`, `test_euv_resist_absorption_ordering`, `test_beuv_boron_transparency`.
 - [dispersion.rs](../crates/highuvlith-core/src/materials/dispersion.rs): `test_caf2_at_157nm`, `test_caf2_at_visible`, `test_dispersion_negative`, `test_caf2_dispersion_steeper_at_vuv`, `test_mgf2_reasonable_index`, `test_sellmeier_resonance_error`.
 - [diamond.rs](../crates/highuvlith-core/src/materials/diamond.rs): `test_diamond_refractive_index`, `test_diamond_uv_cutoff`, `test_diamond_thermal_capacity`, `test_xray_transmission_nist_fixture`, `test_xray_transmission_high_energy`, `test_xray_transmission_low_energy`, `test_resist_on_diamond_stack`, `test_diamond_index_range`.
+- [tests/multilayer_family.rs](../crates/highuvlith-core/tests/multilayer_family.rs): `la_b_tuned_to_6_65_nm_sits_just_longward_of_the_boron_edge`, `la_b4c_tuned_to_6_7_nm` (ported from the Python tests `test_la_b_mirror_near_boron_edge`, `test_la_b4c_period_tuning`), `each_family_builds_its_own_mirror`, `the_search_starts_from_the_family_s_mean_delta`, `a_mirror_tuned_off_normal_peaks_at_the_target_there`
 - Python: `tests/python/test_liga.py::test_xray_optical_constants_match_cxro`, `test_mo_si_multilayer_matches_cxro`, `test_la_b4c_period_tuning`; `tests/python/test_materials_range.py` (Henke fallback vs CXRO, `ValueError` messages naming the alternative key, unchanged in-range values).
 - CLI: `commands::deep::tests::test_all_example_configs_build` (every `examples/*.toml` parses, validates and builds; volumetric examples get a film stack at their wavelength), `test_volumetric_default_stack_is_wavelength_checked`. LIGA: `deep_xray::tests::test_energy_window_outside_data_range`.
 

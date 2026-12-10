@@ -35,7 +35,7 @@ from test_site_examples import ROOT, TIMEOUT_S, Block, doc_files, run_block
 
 MARKER_RE = re.compile(r"^[ \t]*<!--\s*(verify-example|example-skip:\s*\S.*)\s*-->\s*$")
 #: The fewest Rust examples with a Python twin the pages may hold.
-MIN_TWINS = 60
+MIN_TWINS = 92
 
 
 @dataclass
@@ -159,6 +159,12 @@ _TWINS = all_twins()
 
 def test_twins_found():
     assert len(_TWINS) >= MIN_TWINS
+
+
+def test_the_readme_counts_the_twins():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    counts = re.findall(r"(\d+) of the docs' Python examples have a Rust port", readme)
+    assert counts == [str(len(_TWINS))], f"README.md says {counts}; the pages hold {len(_TWINS)} twins"
 
 
 def test_the_program_is_built():

@@ -459,6 +459,23 @@ Reflectance of an ideal Mo/Si mask blank across the mask-side cone, with the per
 tuned for the chief ray.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::materials::multilayer::{MultilayerFamily, MultilayerMirror};
+use highuvlith_core::types::Polarization;
+
+for (label, na, mag) in [("NXE 0.33, 4x", 0.33, 4.0), ("0.55 at 4x", 0.55, 4.0), ("EXE 0.55, 8x", 0.55, 8.0)] {
+    let half = f64::asin(na / mag).to_degrees(); // mask-side cone half-angle
+    let cra = half.max(6.0); // chief ray must clear the mask normal
+    // Mo/Si (40 periods, gamma 0.4) tuned for the chief ray, TE
+    let d = MultilayerFamily::MoSi.tune_period_nm(13.5, 40, 0.4, cra.to_radians(), Polarization::TE)?;
+    let ml = MultilayerMirror::mo_si(40, d, 0.4)?;
+    let r = |a: f64| ml.reflectance(13.5, a.to_radians(), Polarization::Unpolarized);
+    let (lo, hi) = (r(cra - half)?, r(cra + half)?);
+    println!("{label:13} cone {half:3.1} deg, chief ray {cra:3.1} deg: R = {lo:.2} ... {hi:.2}");
+}
+```
+
+<!-- verify-example -->
 ```python
 import math
 from highuvlith.api import MultilayerMirror, tune_multilayer_period

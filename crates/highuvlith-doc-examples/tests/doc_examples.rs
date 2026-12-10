@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 include!(concat!(env!("OUT_DIR"), "/tests.rs"));
 
 /// The fewest verified Rust examples the documentation may hold.
-const MIN_EXAMPLES: usize = 60;
+const MIN_EXAMPLES: usize = 92;
 
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

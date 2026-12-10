@@ -45,6 +45,7 @@
 use ndarray::Array2;
 use serde::{Deserialize, Serialize};
 
+use crate::aerial::AerialImageEngine;
 use crate::error::{LithographyError, Result};
 use crate::mask::{Mask, MaskFeature, MaskType};
 use crate::types::{Complex64, Grid2D};
@@ -189,6 +190,61 @@ impl GrayscaleMap {
 
         Ok(Self { transmittance })
     }
+
+    /// The relief this mask prints in one exposure of `dose_mj_cm2`: its
+    /// amplitude ([`Self::to_complex`]) imaged in focus by `engine`, then each
+    /// pixel's dose mapped to remaining height through `curve` ([`height_map`]).
+    /// Errors unless the mask has the engine's grid size in both directions.
+    pub fn printed_height(
+        &self,
+        engine: &AerialImageEngine,
+        dose_mj_cm2: f64,
+        curve: &ContrastCurve,
+        thickness_nm: f64,
+    ) -> Result<Grid2D<f64>> {
+        let n = engine.grid().size;
+        let (rows, cols) = self.transmittance.dim();
+        if (rows, cols) != (n, n) {
+            return Err(LithographyError::DimensionMismatch {
+                expected: format!("{n}x{n} (the engine's grid)"),
+                got: format!("{rows}x{cols}"),
+            });
+        }
+        let aerial = engine.compute_from_transmittance(&self.to_complex(), 0.0);
+        Ok(height_map(&aerial, dose_mj_cm2, curve, thickness_nm))
+    }
+}
+
+/// A grayscale print: the mask synthesized for a target relief, and the
+/// relief that mask prints through the optics ([`simulate`]).
+#[derive(Debug, Clone)]
+pub struct GrayscalePrint {
+    /// The synthesized intensity-transmittance mask.
+    pub mask: GrayscaleMap,
+    /// The printed remaining height (nm) on the engine's grid.
+    pub height_map: Grid2D<f64>,
+}
+
+/// Design and print a grayscale relief in one exposure: the mask that prints
+/// `target_height_nm` at `exposure_dose_mj_cm2` through `curve`
+/// ([`GrayscaleMap::from_target_height`]), and the relief it prints when
+/// `engine` images it ([`GrayscaleMap::printed_height`]). The target must have
+/// the engine's grid size in both directions.
+pub fn simulate(
+    target_height_nm: &Array2<f64>,
+    thickness_nm: f64,
+    curve: &ContrastCurve,
+    exposure_dose_mj_cm2: f64,
+    engine: &AerialImageEngine,
+) -> Result<GrayscalePrint> {
+    let mask = GrayscaleMap::from_target_height(
+        target_height_nm,
+        thickness_nm,
+        curve,
+        exposure_dose_mj_cm2,
+    )?;
+    let height_map = mask.printed_height(engine, exposure_dose_mj_cm2, curve, thickness_nm)?;
+    Ok(GrayscalePrint { mask, height_map })
 }
 
 /// Target surface height (nm) for a blazed (sawtooth) grating.

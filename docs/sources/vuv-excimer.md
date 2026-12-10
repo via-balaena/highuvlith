@@ -35,7 +35,7 @@ description: "The F₂ 157.63 nm excimer laser the framework was built around, a
 | Wafers per hour from laser output | 🔶 Simplified | one refractive-column transmission, lumped overheads | [throughput](index.md#dose-limited-throughput) |
 | Excimer coherence, dose jitter, the Ar₂* continuum | not modelled | trait defaults 0; no line-narrowing physics | [What the model does](#what-the-model-does) |
 
-**Same thing elsewhere:** Python `SourceConfig.f2_laser(sigma=0.7)` · TOML `[source] type = "vuv"` + `preset = "f2"` · CLI `highuvlith sources --family vuv` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
+**Same thing elsewhere:** Rust `VuvSource::f2_laser(0.7)` · Python `SourceConfig.f2_laser(sigma=0.7)` · TOML `[source] type = "vuv"` + `preset = "f2"` · CLI `highuvlith sources --family vuv` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
 
 </div>
 
@@ -178,9 +178,30 @@ The programme that followed the 1997 demonstration reached step-and-scan hardwar
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factory names from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs):
+Factory names from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `VuvSource`'s presets in [`source.rs`](../../crates/highuvlith-core/src/source.rs) and the scanner model in [`throughput.rs`](../../crates/highuvlith-core/src/source_models/throughput.rs):
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::{LithographySource, SourceKind, VuvSource};
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let f2 = SourceKind::Vuv(VuvSource::f2_laser(0.7)?); // 157.63 nm preset
+let ar2 = VuvSource::ar2_laser(0.7)?; // 126.0 nm preset (hypothetical)
+let power = f2.average_power_w().ok_or("average power")?;
+println!("{} {:?} {:?}", f2.kind_label(), f2.wavelength_nm(), power); // vuv 157.63 40.0
+let photons = f2.derived_quantity("photons_per_pulse").ok_or("photons_per_pulse")?;
+let e95 = f2.derived_quantity("e95_bandwidth").ok_or("e95_bandwidth")?;
+println!("{} photons per pulse, E95 {} pm for the 1.1 pm Lorentzian", G(photons, 3), G(e95, 3));
+let demonstrated = ar2.derived_quantity("demonstrated").ok_or("demonstrated")?;
+println!("Ar2 demonstrated = {}", G(demonstrated, 3));
+// The refractive scanner: optics 0.30, mask 0.90, 8 mm slit
+let tp = wafer_throughput(&f2, &ThroughputParams::refractive_like(30.0)).ok_or("no average power")?;
+let pulses = tp.pulses_per_point.ok_or("no repetition rate")?;
+println!("{} wph, {} pulses per point", G(tp.wafers_per_hour, 3), G(pulses, 3));
+```
 
 <!-- verify-example -->
 ```python

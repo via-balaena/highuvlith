@@ -433,6 +433,26 @@ The dose-limited throughput model (🔶, illustrative scanner assumptions: ten 7
 ~250 W at intermediate focus.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::lpp::LppSource;
+use highuvlith_core::source_models::throughput::{
+    photons_per_square, relative_shot_noise, wafer_throughput, ThroughputParams,
+};
+
+let src = LppSource::sn_13nm5(0.9)?;
+for dose in [20.0, 30.0, 60.0] {
+    let r = wafer_throughput(&src, &ThroughputParams::euv_hvm_like(dose)).ok_or("no average power")?;
+    let photons = photons_per_square(dose, src.wavelength_nm(), 16.0);
+    let noise = 100.0 * relative_shot_noise(dose, src.wavelength_nm(), 16.0);
+    println!(
+        "{dose:4.0} mJ/cm2: {:6.1} wafers/h, {photons:6.0} photons per (16 nm)^2, 1-sigma count noise {noise:.2} %",
+        r.wafers_per_hour
+    );
+}
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -452,16 +472,38 @@ for dose in (20.0, 30.0, 60.0):
       60 mJ/cm2:  126.8 wafers/h,  10439 photons per (16 nm)^2, 1-sigma count noise 0.98 %
     ```
 
-The model gives about 165, 154 and 126 wafers per hour. It is less dose-sensitive than
-ASML's NXE:3400C specification (170 → 135 between 20 and 30 mJ/cm²) because its default
-overheads dominate and it has no stage-speed limit — try `max_scan_speed_mm_s=...` or larger
-`field_overhead_s` to explore.
+The model gives about 166, 154 and 127 wafers per hour. It is less dose-sensitive than
+ASML's NXE:3400C specification (170 → 135 between 20 and 30 mJ/cm²). Its defaults set no
+stage-speed limit; try a `max_scan_speed_mm_s` or a larger `field_overhead_s` to explore.
 
 ### Pulse jitter averages out, power does not
 
 Each exposure point integrates many source pulses, so single-pulse energy jitter averages
 down by √N. The Sn discharge-plasma preset assumes 5 % jitter per pulse; the FLASH-like SASE
 preset derives about 57 % from its mode count.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::source::{LithographySource, SourceKind};
+use highuvlith_core::source_models::dpp::DppSource;
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+use highuvlith_core::source_models::xfel::XfelSource;
+
+let sources = [
+    ("Sn DPP (5 % per pulse, assumed)", SourceKind::Dpp(DppSource::sn_13nm5(0.9)?)),
+    ("FLASH-like SASE FEL", SourceKind::Xfel(XfelSource::flash_13nm5())),
+];
+for (name, src) in &sources {
+    let r = wafer_throughput(src, &ThroughputParams::euv_hvm_like(30.0)).ok_or("no average power")?;
+    let n = r.pulses_per_point.ok_or("no repetition rate")?;
+    let rms = src.shot_to_shot_rms();
+    println!(
+        "{name:32} {rms:5.3} per pulse, {n:7.0} pulses/point -> {:.4} per exposure, {:7.2} wafers/h",
+        rms / n.sqrt(),
+        r.wafers_per_hour
+    );
+}
+```
 
 <!-- verify-example -->
 ```python
@@ -483,8 +525,8 @@ for name, src in sources.items():
     FLASH-like SASE FEL              0.570 per pulse,    8496 pulses/point -> 0.0062 per exposure,    0.29 wafers/h
     ```
 
-Both end up well below 1 % dose noise per exposure point (about 180 and 8,500 pulses per
-point). The FEL preset's problem is not jitter but power: at its 0.1 W the model manages
+Both end up below 1 % dose noise per exposure point: 0.71 % from 49 pulses, 0.62 % from
+about 8,500. The FEL preset's problem is not jitter but power: at its 0.1 W the model manages
 about 0.3 wafers per hour.
 
 ## Key takeaways

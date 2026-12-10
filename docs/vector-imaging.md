@@ -36,7 +36,7 @@ description: "Vector (polarized) high-NA imaging: TE/TM decomposition per diffra
 | Mask model and types | 🔶 Simplified | Kirchhoff thin mask: every order leaves it with the illumination's Jones vector | [Masks](masks.md) |
 | Hopkins imaging (factorized TCC/SOCS) | ✅ Implemented | the engine stacks the field columns into the same factorized TCC | [Pipeline, Stage 4](pipeline.md#stage-4--aerial-image) |
 
-**Same thing elsewhere:** Python `SimulationEngine(…, vector=VectorSettings("te"))` · CLI `highuvlith simulate` · TOML `[imaging.vector]` · GUI Imaging panel · physics → [Optical systems — immersion](optics.md#immersion)
+**Same thing elsewhere:** Rust `ImagingModel::Vector(VectorSettings { polarization: IlluminationPolarization::Te, .. })` · Python `SimulationEngine(…, vector=VectorSettings("te"))` · CLI `highuvlith simulate` · TOML `[imaging.vector]` · GUI Imaging panel · physics → [Optical systems — immersion](optics.md#immersion)
 
 </div>
 

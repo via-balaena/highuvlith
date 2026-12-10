@@ -103,6 +103,25 @@ Unfiltered, the soft part of the beam overdoses the top of the resist; the next 
 shows the cure.
 
 <!-- verify-example -->
+```rust
+use highuvlith_core::deep_xray::{expose_depth, fresnel_sampling, DeepXrayConfig, XraySpectrum};
+use highuvlith_core::types::GridConfig;
+
+// Deep X-ray shadow printing: 500 um PMMA, 100 um gap (the PMMA defaults).
+let config = DeepXrayConfig::pmma_default(XraySpectrum::BendingMagnet { critical_energy_kev: 6.23 });
+let sampling = fresnel_sampling(&config, &GridConfig::new(128, 78.125)?); // 10 um field
+let (top, bottom) = (sampling.fresnel_scale_top_nm, sampling.fresnel_scale_bottom_nm); // dose-weighted sqrt(lambda * g), nm
+let exposure = expose_depth(&config);
+println!("X-rays, 100 um gap: sqrt(lambda g) = {top:.0} nm (top), {bottom:.0} nm (bottom)");
+println!("g-line light, 20 um gap: sqrt(lambda g) = {:.0} nm", (436.0_f64 * 20e3).powf(0.5));
+println!(
+    "top/bottom dose ratio {:.1}, damage ceiling exceeded: {}",
+    exposure.dose_ratio,
+    if exposure.exceeds_damage_ceiling { "True" } else { "False" }
+);
+```
+
+<!-- verify-example -->
 ```python
 import highuvlith as huv
 
@@ -133,6 +152,30 @@ about 6.7. A harder white beam (a higher critical energy) helps a little. An ups
 filter that absorbs the soft photons helps much more.
 
 ### Try it in highuvlith
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::deep_xray::{expose_depth, BeamFilter, DeepXrayConfig, XraySpectrum};
+use highuvlith_core::materials::attenuation::Compound;
+
+// (bending-magnet critical energy in keV, an upstream filter as (material, thickness in um))
+let cases = [(3.0, None), (6.23, None), (10.0, None), (6.23, Some(("Al", 20.0)))];
+for (e_c, filter) in cases {
+    let mut config =
+        DeepXrayConfig::pmma_default(XraySpectrum::BendingMagnet { critical_energy_kev: e_c });
+    let mut filters = String::from("None");
+    if let Some((material, thickness_um)) = filter {
+        config.filters.push(BeamFilter::new(Compound::from_spec(material)?, thickness_um));
+        filters = format!("[('{material}', {thickness_um:?})]");
+    }
+    let exposure = expose_depth(&config);
+    println!(
+        "E_c {e_c:5.2} keV, filters {filters}: top/bottom dose ratio {:5.2}, damage ceiling exceeded: {}",
+        exposure.dose_ratio,
+        if exposure.exceeds_damage_ceiling { "True" } else { "False" }
+    );
+}
+```
 
 <!-- verify-example -->
 ```python
@@ -285,6 +328,23 @@ model under coherent normal illumination.**
 
 Two beams at a 30° half-angle in air give a fringe period of λ/(2 sin θ) = 193 nm for 193 nm
 light, whatever the resist index.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::interference::{self, ExposureKinetics, InterferenceSetup};
+use highuvlith_core::types::Grid3D;
+
+let (wavelength, half_angle): (f64, f64) = (193.0, 30.0);
+let setup = InterferenceSetup::two_beam(wavelength, 1.7, half_angle)?;
+let mut intensity = Grid3D::new(128, 4, 8, (0.0, 772.0), (0.0, 100.0), (0.0, 100.0))?;
+setup.intensity(&mut intensity);
+let result = interference::expose(&intensity, 1.0, 0.02, ExposureKinetics::OnePhoton); // dose scale 1, Dill C 0.02
+let period = wavelength / (2.0 * half_angle.to_radians().sin());
+let pac: Vec<f64> = (0..128).map(|j| result.data[[0, 0, j]]).collect(); // top slice, one row across the grating
+let lowest = pac.iter().fold(f64::INFINITY, |a, &m| a.min(m));
+let highest = pac.iter().fold(f64::NEG_INFINITY, |a, &m| a.max(m));
+println!("fringe period {period:.0} nm; PAC ranges from {lowest:.2} to {highest:.2}");
+```
 
 <!-- verify-example -->
 ```python

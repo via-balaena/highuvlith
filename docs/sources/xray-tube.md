@@ -51,7 +51,7 @@ description: "The hard X-ray tube source for lab-scale LIGA: exact line energies
 | Grade | 🔶 Simplified (✅ lines, edges, Duane–Hunt, Be window) |
 | Compare with | [Betatron](betatron.md) · [Synchrotron](synchrotron.md) (the bending-magnet alternative) · [LIGA deep X-ray](../processes/liga-deep-xray.md) |
 
-**Same thing elsewhere:** Python `SourceConfig.xray_tube(anode="W")` · TOML `[source] type = "xray_tube"` · CLI `highuvlith sources --family xray_tube` · GUI Source panel
+**Same thing elsewhere:** Rust `XrayTubeSource::preset(XrayAnode::W)` · Python `SourceConfig.xray_tube(anode="W")` · TOML `[source] type = "xray_tube"` · CLI `highuvlith sources --family xray_tube` · GUI Source panel
 
 </div>
 
@@ -184,9 +184,34 @@ More than 99 % of the beam power heats the anode — the thermal limit that caps
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factory from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); `kvp` and `current_ma` default to the anode preset. The absolute LIGA exposure is obtained by handing the flux density over explicitly.
+In Rust, `XrayTubeSource::preset(XrayAnode::W)` sets the anode's preset, and `kvp`, `current_ma` and `be_window_um` are public fields, checked by `validate`. In Python, the factory from [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs) does the same, and `kvp` and `current_ma` default to the anode preset. Either way the absolute LIGA exposure takes the flux density explicitly.
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::deep_xray::{expose_depth, DeepXrayConfig, XraySpectrum};
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::LithographySource;
+use highuvlith_core::source_models::xray_tube::{XrayAnode, XrayTubeSource};
+
+let mut tube = XrayTubeSource::preset(XrayAnode::W)?;
+(tube.kvp, tube.current_ma, tube.be_window_um) = (60.0, 30.0, 250.0);
+tube.validate()?;
+println!("{} nm", G(tube.wavelength_nm(), 3)); // mean photon wavelength (bookkeeping)
+println!("{} W", G(tube.average_power_w().ok_or("no average power")?, 3)); // after the Be window
+for name in ["bremsstrahlung_efficiency", "mean_photon_energy_kev", "power_density_at_100mm"] {
+    println!("{name} {}", G(tube.derived_quantity(name).ok_or(name)?, 3));
+}
+let spectrum = tube.xray_spectrum(200); // photon fractions in 200 bins, summing to 1
+let flux = tube.spectral_flux_density(100.0, 200); // [(E_keV, photons/s/mm^2/keV)] at 100 mm
+let config = DeepXrayConfig {
+    resist_thickness_um: 200.0,
+    ..DeepXrayConfig::pmma_default(XraySpectrum::from_flux_density(&flux)?)
+};
+let time_s = expose_depth(&config).exposure_time_estimate.ok_or("relative spectrum")?;
+println!("{} h", G(time_s / 3600.0, 3)); // absolute LIGA exposure at 100 mm
+```
 
 <!-- verify-example -->
 ```python

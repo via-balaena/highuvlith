@@ -35,7 +35,7 @@ description: "The mercury g/h/i lamp lines and the KrF 248 nm and ArF 193 nm exc
 | Wafers per hour from laser output | 🔶 Simplified | one refractive-column transmission, lumped overheads | [throughput](index.md#dose-limited-throughput) |
 | Lamp output power, excimer dose jitter, lamp-era achromats | not modelled | out of scope (`average_power_w() = None`; `shot_to_shot_rms = 0`) | [Limits](#what-the-model-does) |
 
-**Same thing elsewhere:** Python `SourceConfig.arf_laser(sigma=0.7)` · TOML `[source] type = "vuv"` + `preset = "arf"` · CLI `highuvlith sources --family vuv` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
+**Same thing elsewhere:** Rust `VuvSource::arf_laser(0.7)` · Python `SourceConfig.arf_laser(sigma=0.7)` · TOML `[source] type = "vuv"` + `preset = "arf"` · CLI `highuvlith sources --family vuv` · GUI Source panel · physics → [Pipeline](../pipeline.md#stage-1--source)
 
 </div>
 
@@ -171,9 +171,29 @@ g-line / h-line: `photon_energy` 2.845 / 3.064 eV; `photons_per_mj` 2.194 × 10�
 
 ## Use it
 
-### Python
+### Rust and Python
 
-Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs):
+Factories in [`py_config.rs`](../../crates/highuvlith-py/src/py_config.rs); in Rust, `VuvSource`'s presets in [`source.rs`](../../crates/highuvlith-core/src/source.rs) and the scanner model in [`throughput.rs`](../../crates/highuvlith-core/src/source_models/throughput.rs):
+
+<!-- verify-example -->
+```rust
+use highuvlith_core::io::printf::G;
+use highuvlith_core::source::{LithographySource, VuvSource};
+use highuvlith_core::source_models::throughput::{wafer_throughput, ThroughputParams};
+
+let arf = VuvSource::arf_laser(0.7)?; // 193.368 nm, 90 W representative
+let krf = VuvSource::krf_laser(0.7)?; // 248.3 nm, 40 W representative
+let i_line = VuvSource::hg_i_line(0.6)?; // 365.0153 nm, CW lamp
+let e95 = arf.derived_quantity("e95_bandwidth").ok_or("e95_bandwidth")?;
+let photons = arf.derived_quantity("photons_vs_13nm5").ok_or("photons_vs_13nm5")?;
+println!("ArF E95 {} pm, {} x the photons of 13.5 nm per dose", G(e95, 3), G(photons, 3));
+// CW lamp: power not modelled, and no pulses (a rate of 0)
+println!("{:?} {:?}", i_line.average_power_w(), i_line.rep_rate_hz().unwrap_or(0.0));
+// The refractive scanner: optics 0.30, mask 0.90, 8 mm slit
+let tp = wafer_throughput(&krf, &ThroughputParams::refractive_like(30.0)).ok_or("no average power")?;
+let pulses = tp.pulses_per_point.ok_or("no repetition rate")?;
+println!("KrF {} wph, {} pulses per point", G(tp.wafers_per_hour, 3), G(pulses, 3));
+```
 
 <!-- verify-example -->
 ```python
