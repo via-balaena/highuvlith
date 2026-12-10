@@ -79,12 +79,13 @@ fn simulate_is_the_mask_then_its_print() {
     let target = microlens_array(n, 16, 80.0, 200.0);
     let curve = ContrastCurve::new(10.0, 100.0).unwrap();
     let e = engine(n, 8.0);
-    let print = simulate(&target, 200.0, &curve, 200.0, &e).unwrap();
+    // A dose of 150 mJ/cm2 on 200 nm of resist: unequal, so a swap of the two shows.
+    let print = simulate(&target, 200.0, &curve, 150.0, &e).unwrap();
 
-    let mask = GrayscaleMap::from_target_height(&target, 200.0, &curve, 200.0).unwrap();
+    let mask = GrayscaleMap::from_target_height(&target, 200.0, &curve, 150.0).unwrap();
     assert_eq!(print.mask.transmittance, mask.transmittance);
     let aerial = e.compute_from_transmittance(&mask.to_complex(), 0.0);
-    let by_hand = height_map(&aerial, 200.0, &curve, 200.0);
+    let by_hand = height_map(&aerial, 150.0, &curve, 200.0);
     assert_eq!(print.height_map.data, by_hand.data);
     assert_eq!(
         [

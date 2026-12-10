@@ -3,8 +3,8 @@
 //!
 //! The first two tests are the Python package's `test_la_b_mirror_near_boron_edge` and
 //! `test_la_b4c_period_tuning` (tests/python/test_liga.py), which called
-//! `tune_multilayer_period`. That test's refusal of an unknown family name has no Rust
-//! counterpart: the enum cannot name one.
+//! `tune_multilayer_period`. The second's refusal of an unknown family name (`"w_si"`) has no
+//! Rust counterpart: the enum cannot name one.
 
 use highuvlith_core::materials::multilayer::{
     bragg_period_nm, tune_period_nm, MultilayerFamily, MultilayerMirror,
@@ -21,7 +21,7 @@ const FAMILIES: [MultilayerFamily; 3] = [
 #[test]
 fn la_b_tuned_to_6_65_nm_sits_just_longward_of_the_boron_edge() {
     // Ideal La/B tuned to 6.65 nm (just longward of the 188 eV boron K edge):
-    // ~80 % (measured records ~64 %), dark at 6.5 nm where boron absorbs.
+    // ~80 %, dark at 6.5 nm where boron absorbs.
     let d = MultilayerFamily::LaB
         .tune_period_nm(6.65, 200, 0.4, 0.0, TE)
         .unwrap();
@@ -80,6 +80,28 @@ fn the_search_starts_from_the_family_s_mean_delta() {
             tune_period_nm(|d| family.mirror(40, d, 0.4), target, angle, TE, start).unwrap();
         let by_family = family.tune_period_nm(target, 40, 0.4, angle, TE).unwrap();
         assert_eq!(by_family, by_hand, "{family:?}");
+    }
+}
+
+#[test]
+fn the_search_uses_the_heavy_fraction_and_polarization_it_is_given() {
+    // The docs pass 0.4 and TE everywhere, so these two arguments are checked here.
+    let angle = 10f64.to_radians();
+    for family in FAMILIES {
+        let target = if family == MultilayerFamily::MoSi {
+            13.5
+        } else {
+            6.7
+        };
+        let start = bragg_period_nm(target, angle, family.mean_delta(), 1);
+        for (gamma, pol) in [(0.3, Polarization::TM), (0.45, Polarization::Unpolarized)] {
+            let by_hand =
+                tune_period_nm(|d| family.mirror(40, d, gamma), target, angle, pol, start).unwrap();
+            let by_family = family
+                .tune_period_nm(target, 40, gamma, angle, pol)
+                .unwrap();
+            assert_eq!(by_family, by_hand, "{family:?}, gamma {gamma}, {pol:?}");
+        }
     }
 }
 
