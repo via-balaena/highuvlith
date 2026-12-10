@@ -8,19 +8,28 @@
 //! - `python_test`: `<file>::<Class>::<function>` under `tests/python/` (no class for a
 //!   module-level test);
 //! - `cases`: how many cases pytest runs it as (its parametrization);
-//! - `kind`: `logic` (a computation the Rust code does), `python-only` (logic only the Python
-//!   package has) or `plumbing` (the binding itself: conversions, Python errors, stubs);
-//! - `how`: `same` (a Rust holder asserts the same, with the same or tighter numbers),
-//!   `ported` (a Rust test written from it, which names it), `weaker` or `related` (the Rust
-//!   holders check less, or something else; the note says why that is left), `none` (no Rust
-//!   holder; the note says why);
+//! - `kind`: `logic` (a computation the Rust code does), `python-only` (the test checks code only
+//!   the Python package or the binding has: `api.py`, `mnsl.py`, `io`, `viz`, or a computation of
+//!   the binding's own; core may do the computation under it) or `plumbing` (the binding itself:
+//!   conversions, Python errors, stubs);
+//! - `how`: `same` (Rust holders assert each of its assertions that is not the binding's own, on
+//!   the same core calls with equal arguments or arguments measured to give the same asserted
+//!   value, with the same or tighter tolerances; `approx`'s `max_relative = r` is counted as
+//!   pytest's `rel = r`), `ported` (a Rust test written from it, which names it), `weaker` or
+//!   `related` (the Rust holders check less, or something else), `none` (no Rust holder); for the
+//!   last three the note says where the code it checks goes;
 //! - `holders`: `;`-separated, each `<path>::<test fn>` or `<page>:<line>`, the line of a
 //!   verified example's ```rust fence;
 //! - `note`.
 //!
-//! These tests keep the record true: every holder exists and runs, every ported test names the
-//! Python test it was written from, and while `tests/python/` exists the record lists exactly
-//! its test functions.
+//! These tests keep parts of the record true: every holder names, by its text, a `#[test]` fn
+//! that is not ignored (or an entry of a macro that makes tests, or a verified example's fence);
+//! every ported test names the Python test it was written from; the cases add up to pytest's
+//! count; and the record lists exactly the test functions in `tests/python/`. They read text: a
+//! holder disguised from rustc (in a comment, a string, a `cfg`'d-out module) passes them, and
+//! that the holders run was checked once, with `cargo test -- --list`, in the review of fork PR
+//! #10, not here. They do not check the grades, the notes or each row's cases. Step 2f, which
+//! deletes `tests/python/`, has to change the last check, which fails without the directory.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -113,9 +122,9 @@ fn python_tests(dir: &Path) -> BTreeSet<String> {
     found
 }
 
-/// The line index of the holder's test function `name` in `lines`, checked to be a test that
-/// runs: `#[test]` above it and no `#[ignore]`, or an entry `name => ...` of a macro that makes
-/// tests.
+/// The line index of the holder's test function `name` in `lines`, checked by its text to be a
+/// test: `#[test]` among the attributes above it and no `#[ignore]`, or a line `name => ...`,
+/// an entry of a macro that makes tests (any such line passes).
 fn test_fn_line(lines: &[&str], name: &str, holder: &str) -> usize {
     let as_fn = |l: &str| {
         let t = l.trim_start();
@@ -182,7 +191,7 @@ fn every_row_is_well_formed() {
 }
 
 #[test]
-fn every_holder_exists_and_runs() {
+fn every_holder_names_a_test_that_is_not_ignored() {
     let root = root();
     let mut checked = 0;
     for r in rows() {
