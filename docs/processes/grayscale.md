@@ -121,6 +121,7 @@ All in [`crates/highuvlith-core/src/grayscale.rs`](../../crates/highuvlith-core/
 - **`MaskFeature::GrayRect`** — the geometric-mask counterpart ([masks](../masks.md#mask-model)): a rectangle carrying its own intensity transmittance, rasterized as amplitude $\sqrt{T}$ with zero phase, ignoring the mask type and dark-field flag; `staircase_mask()` tiles `GrayRect` steps into a discrete-level test mask.
 - **Relief generators** — `blazed_grating(n, period_px, depth_nm, thickness_nm)` and `microlens_array(n, pitch_px, sag_nm, thickness_nm)`.
 - **`height_map(aerial, dose, curve, thickness)`** — the fast **2.5D** path: per-pixel $h = T_r - \mathrm{depth}(D\cdot I(x,y))$.
+- **`simulate(target, thickness, curve, dose, engine)`** — the mask `from_target_height()` synthesizes and the relief it prints, in a `GrayscalePrint`; **`GrayscaleMap::printed_height(engine, dose, curve, thickness)`** prints a mask alone: its amplitude imaged in focus by the engine, then `height_map`. Both return a `DimensionMismatch` error for a target or mask that is not the engine's grid size.
 - Python: `huv.simulate_grayscale`, `huv.grayscale_height_map`, `huv.grayscale_transmittance_for_target`, `huv.blazed_grating`, `huv.microlens_array` ([`python/highuvlith/api.py`](../../python/highuvlith/api.py)).
 
 Two tiers, explicitly separated:

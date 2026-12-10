@@ -102,7 +102,7 @@ T_\text{IF→wafer} = 0.70^{10} \times 0.65 \approx 1.8\,\%
 250\ \text{W at IF} \;\to\; \approx 4.6\ \text{W on the wafer.}
 ```
 
-At 30 mJ/cm² a 300 mm wafer with 84 full fields of 26 mm × 33 mm needs about
+At 30 mJ/cm² a 300 mm wafer with 84 fields of 26 mm × 33 mm, every field whose centre lies on it, needs about
 $30\ \text{mJ/cm}^2 \times 721\ \text{cm}^2 \approx 22$ J. That is roughly 5 s of
 exposure at 4.6 W. Add the model's default overheads (0.1 s per field and 10 s per wafer)
 and the result is about 150 wafers per hour. Doubling the source power only halves the
@@ -599,7 +599,7 @@ incoherently.
 ### Power becomes throughput (or dose)
 
 `wafer_throughput` is the simplified dose-limited scanner model (🔶). Its
-defaults (`ThroughputParams::euv_hvm_like`) are ten mirrors at 0.70, mask efficiency 0.65, 84 full fields,
+defaults (`ThroughputParams::euv_hvm_like`) are ten mirrors at 0.70, mask efficiency 0.65, 84 fields (every field whose centre lies on the wafer),
 0.1 s per field and 10 s per wafer. A kilowatt source buys more dose at
 the same throughput. An FEL serving many scanners splits its power among them.
 
@@ -661,8 +661,7 @@ The `wph` line spreads the ERL's power over 16 scanners by scaling each wafer's
 exposure time by 16. That is a back-of-envelope sharing model, not a feature of
 the code. In this model the 250 W tin source falls from about 154 to about
 103 wafers per hour between 30 and 100 mJ/cm². The 1 kW SSMB projection and the
-shared ERL stay at about 145–185, because overheads, not photons, dominate their
-wafer time.
+shared ERL stay at about 145–185.
 
 <figure markdown="span">
 

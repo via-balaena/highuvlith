@@ -473,9 +473,8 @@ for dose in (20.0, 30.0, 60.0):
     ```
 
 The model gives about 166, 154 and 127 wafers per hour. It is less dose-sensitive than
-ASML's NXE:3400C specification (170 → 135 between 20 and 30 mJ/cm²) because its default
-overheads dominate and it has no stage-speed limit — try a `max_scan_speed_mm_s` or a larger
-`field_overhead_s` to explore.
+ASML's NXE:3400C specification (170 → 135 between 20 and 30 mJ/cm²). Its defaults set no
+stage-speed limit; try a `max_scan_speed_mm_s` or a larger `field_overhead_s` to explore.
 
 ### Pulse jitter averages out, power does not
 

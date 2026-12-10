@@ -352,7 +352,7 @@ print(f"{len(profile.x_nm)} columns, remaining height "
     512 columns, remaining height 0.0–10.1 nm of 150
     ```
 
-The CAR bake and the anisotropic Gaussian bake work on volumes, and a 2D latent image is a single-slice volume. In Rust they are `volumetric::apply_peb` with `PebModel::ChemicallyAmplified` and `volumetric::peb_diffuse_3d_anisotropic`; in Python, `peb_car` and `peb_gaussian` in `highuvlith.api`. The examples print the protected fraction left on the exposed line and the neutralized acid:
+The CAR bake and the anisotropic Gaussian bake work on volumes, and a 2D latent image is a single-slice volume. In Rust they are `volumetric::apply_peb` with `PebModel::ChemicallyAmplified` and `volumetric::peb_diffuse_3d_anisotropic`; in Python, `peb_car` and `peb_gaussian` in `highuvlith.api`. The examples print the lowest and highest protected fraction over the field and the neutralized acid summed over it:
 
 <!-- verify-example -->
 ```rust

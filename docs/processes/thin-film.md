@@ -170,7 +170,7 @@ Everything lives in [`crates/highuvlith-core/src/thinfilm.rs`](../../crates/high
 
 ### Rust and Python
 
-In Rust the stack is a `FilmStack`, whose `layers` and `substrate` are fields and whose queries are methods. In Python, `FilmStackConfig` builds the stack and exposes the same queries as the Rust type: `reflectance(wavelength_nm, angle_deg=0.0, polarization="unpolarized")`, `transmittance(...)`, `amplitude_coefficients(...)` (complex `(r, t)`) and `intensity_profile(wavelength_nm, z_nm, angle_deg=0.0, polarization="te")` (exact |E(z)|² at the given depths). The same stack is what `huv.expose_volumetric` ([volumetric-exposure.md](./volumetric-exposure.md)) consumes, evaluating `intensity_profile` internally. The example prints the live reflectance of the ARC stack of panel (a):
+In Rust the stack is a `FilmStack`, whose `layers` and `substrate` are fields and whose queries are methods. In Python, `FilmStackConfig` builds the stack and exposes the same queries as the Rust type: `reflectance(wavelength_nm, angle_deg=0.0, polarization="unpolarized")`, `transmittance(...)`, `amplitude_coefficients(...)` (complex `(r, t)`) and `intensity_profile(wavelength_nm, z_nm, angle_deg=0.0, polarization="te")` (exact |E(z)|² at the given depths). The same stack is what `volumetric::expose_volumetric` and `huv.expose_volumetric` ([volumetric-exposure.md](./volumetric-exposure.md)) consume, evaluating `intensity_profile` internally. The examples print the live reflectance of the ARC stack of panel (a):
 
 <!-- verify-example -->
 ```rust

@@ -386,7 +386,7 @@ print(f"{r['wafers_per_hour']:.3g} wph, {r['power_at_wafer_w']:.3g} W at the waf
     154 wph, 4.59 W at the wafer, 170 pulses per point
     ```
 
-`wafer_throughput` returns `None` for sources without an average power (the bending magnet, the lamps, the entangled source). The method's EUV-like defaults at 30 mJ/cm² are **illustrative** assumptions, not vendor data: 10 mirrors of R = 0.70 between IF and wafer, mask efficiency 0.65, 300 mm wafers with 84 fields of 26 × 33 mm, 2 mm slit, 0.1 s per field and 10 s per wafer — overheads that cap the model near 196 wph however much power is supplied. Refractive-tool rows use `optics_transmission=0.3, mask_efficiency=0.9, slit_height_mm=8`.
+`wafer_throughput` returns `None` for sources without an average power (the bending magnet, the lamps, the entangled source). The method's EUV-like defaults (`ThroughputParams::euv_hvm_like`) at 30 mJ/cm² are **illustrative** assumptions, not vendor data: 10 mirrors of R = 0.70 between IF and wafer, mask efficiency 0.65, 300 mm wafers with 84 fields of 26 × 33 mm, 2 mm slit, 0.1 s per field and 10 s per wafer — overheads that cap the model near 196 wph however much power is supplied. Refractive-tool rows use `ThroughputParams::refractive_like`: `optics_transmission=0.3, mask_efficiency=0.9, slit_height_mm=8` in Python's keywords.
 
 <!-- huv-table: stack -->
 
