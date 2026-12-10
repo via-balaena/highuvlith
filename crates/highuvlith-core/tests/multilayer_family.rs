@@ -3,8 +3,9 @@
 //!
 //! The first two tests are the Python package's `test_la_b_mirror_near_boron_edge` and
 //! `test_la_b4c_period_tuning` (tests/python/test_liga.py), which called
-//! `tune_multilayer_period`. The second's refusal of an unknown family name (`"w_si"`) has no
-//! Rust counterpart: the enum cannot name one.
+//! `tune_multilayer_period`. The second also refused an unknown family name (`"w_si"`), which
+//! this enum cannot name. The CLI takes the family as text and refuses that name:
+//! `test_multilayer_flag_errors` in crates/highuvlith-cli/src/commands/materials.rs.
 
 use highuvlith_core::materials::multilayer::{
     bragg_period_nm, tune_period_nm, MultilayerFamily, MultilayerMirror,
