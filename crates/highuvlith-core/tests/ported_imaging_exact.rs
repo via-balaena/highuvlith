@@ -13,13 +13,16 @@ use highuvlith_core::aerial::{
     ImagingSettings, KernelDiagnostics, DEFAULT_MAX_TRUNCATION_ERROR,
 };
 use highuvlith_core::mask::{LineOrientation, Mask};
+use highuvlith_core::materials::multilayer::MultilayerMirror;
 use highuvlith_core::metrics;
 use highuvlith_core::optics::euv::EuvProjectionOptics;
+use highuvlith_core::optics::multilayer_pupil::{MirrorAngleMap, MultilayerPupil};
 use highuvlith_core::optics::schwarzschild::SchwarzschildObjective;
 use highuvlith_core::optics::vector::{IlluminationPolarization, VectorSettings};
 use highuvlith_core::optics::{OpticalSystem, ProjectionOptics};
 use highuvlith_core::process;
-use highuvlith_core::source::{SourceKind, VuvSource};
+use highuvlith_core::source::{LppSource, SourceKind, VuvSource};
+use highuvlith_core::source_models::lpp::LppDriveLaser;
 use highuvlith_core::types::GridConfig;
 use ndarray::Array2;
 
@@ -359,4 +362,182 @@ fn test_vector_settings_are_accepted() {
     let img = engine.compute(&mask, 0.0).data;
     let m = min(&img);
     assert!(m >= -1e-12, "min {m}");
+}
+
+/// `np.max(np.abs(a - b))`: NaN where any difference is NaN, as numpy's max is, so a comparison
+/// with it fails as Python's does.
+fn np_max_abs_diff(a: &Array2<f64>, b: &Array2<f64>) -> f64 {
+    assert_eq!(a.dim(), b.dim());
+    a.iter()
+        .zip(b.iter())
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0, |m: f64, d| {
+            if m.is_nan() || d.is_nan() {
+                f64::NAN
+            } else {
+                m.max(d)
+            }
+        })
+}
+
+#[test]
+fn test_diagnostics_report_the_captured_clear_field() {
+    // Python: tests/python/test_imaging_exact.py::test_diagnostics_report_the_captured_clear_field
+    let optics = optics_config(0.75);
+    // SimulationEngine(source, optics, mask, grid=grid, max_kernels=100_000) and max_kernels=2.
+    let (full, _) = grating_engine(&optics, engine_settings(Some(100_000), None));
+    let (cut, _) = grating_engine(&optics, engine_settings(Some(2), None));
+    // imaging_diagnostics()["captured_clear_field"] (py_simulation.rs:479).
+    let full_captured = diagnostics(&full).captured_clear_field;
+    assert!((full_captured - 1.0).abs() < 1e-9, "{full_captured}");
+    let cut_captured = diagnostics(&cut).captured_clear_field;
+    assert!(
+        0.0 < cut_captured && cut_captured < 1.0 - 1e-3,
+        "{cut_captured}"
+    );
+}
+
+#[test]
+fn test_diagnostics_report_the_truncation_bound() {
+    // Python: tests/python/test_imaging_exact.py::test_diagnostics_report_the_truncation_bound
+    let optics = optics_config(0.75);
+    let (full, mask) = grating_engine(&optics, engine_settings(Some(100_000), None));
+    let (cut, _) = grating_engine(&optics, engine_settings(Some(2), None));
+    // imaging_diagnostics()["truncation_error_bound"] (py_simulation.rs:480): Python compares
+    // it with numbers, so a None (from the randomized solver) would fail it.
+    let full_bound = diagnostics(&full)
+        .truncation_error_bound
+        .expect("a bound (Python compares it with 1e-9)");
+    assert!(full_bound < 1e-9, "{full_bound}");
+    let bound = diagnostics(&cut)
+        .truncation_error_bound
+        .expect("a bound (Python compares it with 0)");
+    assert!(bound > 0.0, "{bound}");
+    // compute_aerial_image(0.0) of each (py_simulation.rs:202-215).
+    let a = full.compute(&mask, 0.0).data;
+    let b = cut.compute(&mask, 0.0).data;
+    let diff = np_max_abs_diff(&a, &b);
+    assert!(diff <= bound * (1.0 + 1e-9), "{diff} > {bound}");
+}
+
+#[test]
+fn test_multiwavelength_matches_polychromatic_for_narrow_band() {
+    // Python: tests/python/test_imaging_exact.py::test_multiwavelength_matches_polychromatic_for_narrow_band
+    let (source, mask, grid) = grating_system();
+    let optics = optics_config(0.75);
+    // _engine(): max_kernels=16.
+    let engine =
+        AerialImageEngine::with_settings(&source, &optics, grid, engine_settings(Some(16), None))
+            .unwrap();
+    // engine.compute_polychromatic(60.0): the engine's own source and optics
+    // (py_simulation.rs:221-241).
+    let poly = engine
+        .compute_polychromatic(&mask, 60.0, &source, &optics)
+        .data;
+    // engine.compute_multiwavelength(60.0) (py_simulation.rs:346-360); the binding raises on an
+    // Err, so Python expects an image.
+    let multi = engine.compute_multiwavelength(&mask, 60.0).unwrap().data;
+    // np.testing.assert_allclose(multi, poly, atol=1e-4): rtol is numpy's 1e-7.
+    assert_allclose(&multi, &poly, 1e-7, 1e-4);
+}
+
+#[test]
+fn test_through_focus_matches_single_images() {
+    // Python: tests/python/test_imaging_exact.py::test_through_focus_matches_single_images
+    let optics = optics_config(0.75);
+    let (engine, mask) = grating_engine(&optics, engine_settings(Some(16), None));
+    let focus = [-100.0, 0.0, 100.0];
+    // engine.compute_through_focus(focus) (py_simulation.rs:365-376).
+    let batch = engine.compute_through_focus(&mask, &focus);
+    assert_eq!(batch.len(), 3);
+    for (f, img) in focus.iter().zip(&batch) {
+        // engine.compute_aerial_image(f) (py_simulation.rs:202-215).
+        let single = engine.compute(&mask, *f).data;
+        // np.testing.assert_allclose(img, single, atol=1e-13): rtol is numpy's 1e-7.
+        assert_allclose(&img.data, &single, 1e-7, 1e-13);
+    }
+}
+
+#[test]
+fn test_coherent_source_override() {
+    // Python: tests/python/test_imaging_exact.py::test_coherent_source_override
+    let optics = optics_config(0.75);
+    // _engine(source_points_per_axis=1) (py_simulation.rs:146-151, :52-99).
+    let (engine, _) = grating_engine(
+        &optics,
+        ImagingSettings {
+            source_points_per_axis: Some(1),
+            ..engine_settings(Some(16), None)
+        },
+    );
+    // imaging_diagnostics()["num_source_points"]: engine.source_points().len()
+    // (py_simulation.rs:501).
+    assert_eq!(engine.source_points().len(), 1);
+}
+
+#[test]
+fn test_multilayer_pupil_on_reflective_optics() {
+    // Python: tests/python/test_imaging_exact.py::test_multilayer_pupil_on_reflective_optics
+    // Not ported: `uniform.has_multilayer_pupil and graded.has_multilayer_pupil` and
+    // `plain.has_multilayer_pupil is False  # returns a copy` are the binding's own:
+    // with_multilayer_pupil clones the wrapper and sets the copy's field
+    // (py_config.rs:1832-1842), and the getter reads it (py_config.rs:1847-1853); here the copies
+    // are made by hand. The two refusals are the binding's too: `OpticsConfig(...)` is
+    // refractive optics, which in core has no multilayer field (py_config.rs:1836-1840), and
+    // coating "gold" is its coating-name parser (py_config.rs:1809-1818).
+    // OpticsConfig.euv_nxe(): EuvProjectionOptics::nxe_033() (py_config.rs:1748-1753).
+    // `plain.has_multilayer_pupil is False`: the preset's multilayer is None
+    // (py_config.rs:1850).
+    let plain = EuvProjectionOptics::nxe_033();
+    assert!(plain.multilayer.is_none());
+    // plain.with_multilayer_pupil(mirrors): the binding's defaults coating "mo_si", periods 40,
+    // period_nm 6.9, gamma 0.4 (py_config.rs:1795), MultilayerMirror::mo_si
+    // (py_config.rs:1810), one MirrorAngleMap per tuple (py_config.rs:1820-1830) and
+    // MultilayerPupil::new (py_config.rs:1831), set on a copy (py_config.rs:1832-1835).
+    let with_maps = |maps: Vec<MirrorAngleMap>| {
+        let pupil =
+            MultilayerPupil::new(MultilayerMirror::mo_si(40, 6.9, 0.4).unwrap(), maps).unwrap();
+        let mut copy = plain.clone();
+        copy.multilayer = Some(pupil);
+        copy
+    };
+    let map = |radial_deg: f64| MirrorAngleMap {
+        center_deg: 0.0,
+        tilt_deg: 0.0,
+        azimuth_deg: 0.0,
+        radial_deg,
+    };
+    let uniform = with_maps(vec![map(0.0), map(0.0)]);
+    let graded = with_maps(vec![map(15.0); 2]);
+    // SourceConfig.lpp_sn_13nm5(sigma=0.5): the binding's default drive_laser "co2" and
+    // LppSource::sn_with_drive_laser (py_config.rs:313-329).
+    let source = SourceKind::Lpp(LppSource::sn_with_drive_laser(0.5, LppDriveLaser::Co2).unwrap());
+    let mask = line_space(30.0, 60.0);
+    // GridConfig(size=32, pixel_nm=60.0 / 16.0) (py_config.rs:2650-2655).
+    let grid = GridConfig::new(32, 60.0 / 16.0).unwrap();
+    // SimulationEngine(source, o, mask, grid=grid, max_kernels=12).
+    let engines: Vec<AerialImageEngine> = [&plain, &uniform, &graded]
+        .into_iter()
+        .map(|o| {
+            AerialImageEngine::with_settings(
+                &source,
+                o,
+                grid.clone(),
+                engine_settings(Some(12), None),
+            )
+            .unwrap()
+        })
+        .collect();
+    // compute_aerial_image(0.0) (py_simulation.rs:202-215).
+    let imgs: Vec<Array2<f64>> = engines.iter().map(|e| e.compute(&mask, 0.0).data).collect();
+    // np.testing.assert_allclose(imgs[0], imgs[1], atol=1e-12): rtol is numpy's 1e-7.
+    assert_allclose(&imgs[0], &imgs[1], 1e-7, 1e-12);
+    // clear_field_intensity(): the binding's default focus_nm 0.0 (py_simulation.rs:448-451).
+    let (c0, c1) = (
+        engines[0].clear_field_intensity(0.0),
+        engines[1].clear_field_intensity(0.0),
+    );
+    assert!(c1 < 0.6 * c0, "{c1} vs {c0}");
+    let graded_diff = np_max_abs_diff(&imgs[2], &imgs[0]);
+    assert!(graded_diff > 1e-3, "{graded_diff}");
 }

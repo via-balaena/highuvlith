@@ -118,3 +118,61 @@ fn test_higher_na_better_contrast() {
         "Higher NA ({c_high:.4}) should give better contrast than lower NA ({c_low:.4})"
     );
 }
+
+/// `SimulationEngine(source, optics, mask, grid=grid)` for `line_space(65, 180)` on
+/// `mask.commensurate_grid(size=128, target_pixel_nm=2.0)` (py_config.rs:2278-2285) with
+/// NA 0.75, no max_kernels: the system the tests below share, at the source's sigma. The
+/// binding's default resist (vuv_fluoropolymer, py_simulation.rs:183-185) does not enter the
+/// image.
+fn line_space_engine(sigma: f64) -> (AerialImageEngine, Mask) {
+    let source = f2_laser(sigma);
+    let optics = optics_config(0.75);
+    let mask = line_space(65.0, 180.0);
+    let grid = mask.commensurate_grid(128, 2.0).unwrap();
+    let engine =
+        AerialImageEngine::with_settings(&source, &optics, grid, engine_settings(None)).unwrap();
+    (engine, mask)
+}
+
+#[test]
+fn test_positive_negative_defocus_equal_contrast() {
+    // Python: tests/python/test_analytical.py::TestDefocusSymmetry::test_positive_negative_defocus_equal_contrast
+    let (engine, mask) = line_space_engine(0.5);
+    let c_pos = engine_image_contrast(&engine, &mask, 150.0);
+    let c_neg = engine_image_contrast(&engine, &mask, -150.0);
+    // np.testing.assert_allclose(c_pos, c_neg, rtol=1e-3): |c_pos − c_neg| ≤ 1e-3·|c_neg|,
+    // numpy's atol 0.
+    assert!(
+        (c_pos - c_neg).abs() <= 1e-3 * c_neg.abs(),
+        "{c_pos} vs {c_neg}"
+    );
+}
+
+#[test]
+fn test_total_intensity_preserved_with_defocus() {
+    // Python: tests/python/test_analytical.py::TestEnergyConservation::test_total_intensity_preserved_with_defocus
+    // Differs: numpy's sum is pairwise and ndarray's `sum` is not; the two orders differ by
+    // rounding, far inside the 5 % band.
+    let (engine, mask) = line_space_engine(0.5);
+    // engine.compute_aerial_image(focus_nm=...) (py_simulation.rs:202-215), summed.
+    let e0: f64 = engine.compute(&mask, 0.0).data.sum();
+    let e200: f64 = engine.compute(&mask, 200.0).data.sum();
+    // np.testing.assert_allclose(e0, e200, rtol=0.05): |e0 − e200| ≤ 0.05·|e200|, numpy's atol 0.
+    assert!((e0 - e200).abs() <= 0.05 * e200.abs(), "{e0} vs {e200}");
+}
+
+#[test]
+fn test_non_negative_intensity() {
+    // Python: tests/python/test_analytical.py::TestIntensityBounds::test_non_negative_intensity
+    let (engine, mask) = line_space_engine(0.7);
+    for focus in [-200.0, 0.0, 200.0] {
+        let intensity = engine.compute(&mask, focus).data;
+        let min = intensity.iter().copied().fold(f64::INFINITY, f64::min);
+        // `intensity.min() >= -1e-10`: numpy's min is NaN if a pixel is, which fails the
+        // comparison; `all` fails on a NaN pixel too.
+        assert!(
+            intensity.iter().all(|&v| v >= -1e-10),
+            "Negative intensity at focus={focus}: {min}"
+        );
+    }
+}

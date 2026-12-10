@@ -10,8 +10,9 @@ use highuvlith_core::aerial::{
 };
 use highuvlith_core::mask::{LineOrientation, Mask};
 use highuvlith_core::optics::ProjectionOptics;
-use highuvlith_core::process;
+use highuvlith_core::process::{self, ProcessWindow};
 use highuvlith_core::source::{SourceKind, VuvSource};
+use highuvlith_core::types::GridConfig;
 
 #[test]
 fn test_single_focus_batch() {
@@ -55,4 +56,74 @@ fn test_single_focus_batch() {
     let (focus_val, img) = &results[0];
     assert!((focus_val - 0.0).abs() < 1e-10);
     assert_eq!(img.dim(), (grid.size, grid.size));
+}
+
+/// `huv.BatchSimulator(source, optics, mask, grid)` on the conftest fixtures, built as
+/// `test_single_focus_batch` above builds it: F2 at sigma 0.7, NA 0.75 with the binding's
+/// reduction and flare defaults, `line_space(65, 180)` on `commensurate_grid(128, 2.0)`, and the
+/// binding's keyword defaults (py_sweep.rs:27-31) through imaging_settings (py_sweep.rs:49-58;
+/// py_simulation.rs:76-84: no count, the default target).
+fn conftest_batch_simulator() -> (AerialImageEngine, Mask, GridConfig) {
+    let source = SourceKind::Vuv(VuvSource::f2_laser(0.7).unwrap());
+    let optics = ProjectionOptics {
+        na: 0.75,
+        reduction: 4.0,
+        flare_fraction: 0.02,
+        ..ProjectionOptics::new(0.75).unwrap()
+    };
+    let mask = Mask::line_space_with(65.0, 180.0, LineOrientation::Vertical, 0.0).unwrap();
+    let grid = mask.commensurate_grid(128, 2.0).unwrap();
+    let settings = ImagingSettings {
+        max_kernels: usize::MAX,
+        kernel_energy_fraction: 1.0,
+        max_truncation_error: Some(DEFAULT_MAX_TRUNCATION_ERROR),
+        source_points_per_axis: None,
+        defocus_model: DefocusModel::Exact,
+        imaging_model: ImagingModel::Scalar,
+        kernel_cache_capacity: 32,
+        normalization: ImageNormalization::ClearField,
+    };
+    let engine =
+        AerialImageEngine::with_settings(&source, &optics, grid.clone(), settings).unwrap();
+    (engine, mask, grid)
+}
+
+#[test]
+fn test_batch_defocus() {
+    // Python: tests/python/test_sweep.py::TestBatchSimulator::test_batch_defocus
+    let (engine, mask, grid) = conftest_batch_simulator();
+    // batch.batch_defocus(focuses=[-100.0, 0.0, 100.0]): process::batch_defocus
+    // (py_sweep.rs:153-166).
+    let results = process::batch_defocus(&engine, &mask, &[-100.0, 0.0, 100.0]);
+    assert_eq!(results.len(), 3);
+    for (focus, img) in &results {
+        assert_eq!(img.dim(), (grid.size, grid.size));
+        let min = img.iter().copied().fold(f64::INFINITY, f64::min);
+        // `arr.min() >= -1e-10`: numpy's min is NaN if a pixel is, which fails the comparison;
+        // `all` fails on a NaN pixel too.
+        assert!(img.iter().all(|&v| v >= -1e-10), "focus {focus}: min {min}");
+    }
+}
+
+#[test]
+fn test_process_window() {
+    // Python: tests/python/test_sweep.py::TestBatchSimulator::test_process_window
+    let (engine, mask, _) = conftest_batch_simulator();
+    // batch.process_window(doses, focuses): the binding's defaults cd_threshold 0.3,
+    // cd_target_nm 65.0, cd_tolerance_pct 10.0 (py_sweep.rs:80-86) and ProcessWindow::compute
+    // (py_sweep.rs:96-108); the binding raises on an Err, so Python expects a window.
+    let pw = ProcessWindow::compute(
+        &engine,
+        &mask,
+        &[20.0, 30.0, 40.0],
+        &[-200.0, 0.0, 200.0],
+        0.3,
+        65.0,
+        10.0,
+    )
+    .unwrap();
+    // The cd_matrix, doses and focuses getters are the fields (py_sweep.rs:315-330).
+    assert_eq!(pw.cd_matrix.dim(), (3, 3));
+    assert_eq!(pw.doses.len(), 3);
+    assert_eq!(pw.focuses.len(), 3);
 }

@@ -67,7 +67,7 @@ fn test_settings_reject_bad_parameters() {
     // state to construct.
     //
     // Changed input: {"angle_deg": nan} keeps the binding's default polarization "unpolarized",
-    // whose angle the binding refuses (py_vector.rs:84-88) but never stores (py_vector.rs:30);
+    // whose angle the binding refuses (py_vector.rs:84-88) but never stores (py_vector.rs:25);
     // a core unpolarized state has no angle, so the case here is the linear state at a NaN
     // angle.
     let na = 0.9;

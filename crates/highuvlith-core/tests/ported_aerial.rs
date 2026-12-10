@@ -201,3 +201,53 @@ fn test_small_cd_near_resolution_limit() {
     let min = intensity.iter().copied().fold(f64::INFINITY, f64::min);
     assert!(min >= -1e-10, "min intensity {min}");
 }
+
+#[test]
+fn test_intensity_non_negative() {
+    // Python: tests/python/test_aerial.py::TestAerialImage::test_intensity_non_negative
+    let f = conftest_engine();
+    // engine.compute_aerial_image(): the binding's default focus_nm 0.0 (py_simulation.rs:202-215).
+    let intensity = f.engine.compute(&f.mask, 0.0).data;
+    let min = intensity.iter().copied().fold(f64::INFINITY, f64::min);
+    // `intensity.min() >= -1e-10`: numpy's min is NaN if a pixel is, which fails the comparison;
+    // `all` fails on a NaN pixel too.
+    assert!(
+        intensity.iter().all(|&v| v >= -1e-10),
+        "min intensity {min}"
+    );
+}
+
+#[test]
+fn test_symmetric_defocus() {
+    // Python: tests/python/test_aerial.py::TestAerialImage::test_symmetric_defocus
+    let f = conftest_engine();
+    let c_pos = engine_image_contrast(&f.engine, &f.mask, 150.0);
+    let c_neg = engine_image_contrast(&f.engine, &f.mask, -150.0);
+    // np.testing.assert_allclose(c_pos, c_neg, rtol=0.01): |c_pos − c_neg| ≤ 0.01·|c_neg|, numpy's
+    // atol 0.
+    assert!(
+        (c_pos - c_neg).abs() <= 0.01 * c_neg.abs(),
+        "{c_pos} vs {c_neg}"
+    );
+}
+
+#[test]
+fn test_grid_size_64_works() {
+    // Python: tests/python/test_aerial.py::TestEdgeCases::test_grid_size_64_works
+    let source = f2_laser(0.7);
+    let optics = optics_config(0.75);
+    let mask = line_space(65.0, 180.0);
+    // mask.commensurate_grid(size=64, target_pixel_nm=4.0) (py_config.rs:2278-2285).
+    let grid = mask.commensurate_grid(64, 4.0).unwrap();
+    // SimulationEngine(source, optics, mask, grid=grid, max_kernels=10).
+    let engine =
+        AerialImageEngine::with_settings(&source, &optics, grid, engine_settings(Some(10)))
+            .unwrap();
+    // engine.compute_aerial_image(focus_nm=0.0) (py_simulation.rs:202-215).
+    let result = engine.compute(&mask, 0.0);
+    assert_eq!(result.data.dim(), (64, 64));
+    // result.image_contrast(): metrics::image_extremes for the engine's band
+    // (py_results.rs:61-82, :177-179).
+    let contrast = metrics::image_extremes(&result, engine.intensity_cutoff_per_nm()).contrast;
+    assert!(contrast > 0.0, "contrast {contrast}");
+}
