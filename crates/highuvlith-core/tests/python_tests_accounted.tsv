@@ -1,0 +1,313 @@
+python_test	cases	kind	how	holders	note
+test_aerial.py::TestAerialImage::test_cross_section	1	python-only	none		checks the binding's AerialImageResult.cross_section, py_results.rs:145; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then
+test_aerial.py::TestAerialImage::test_defocus_reduces_contrast	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_defocus_reduces_contrast	
+test_aerial.py::TestAerialImage::test_intensity_non_negative	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_intensity_non_negative	
+test_aerial.py::TestAerialImage::test_polychromatic	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_polychromatic	
+test_aerial.py::TestAerialImage::test_returns_correct_shape	1	plumbing	same	crates/highuvlith-core/tests/line_space.rs::takes_the_grid_it_is_given	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_aerial.py::TestAerialImage::test_symmetric_defocus	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_symmetric_defocus	
+test_aerial.py::TestEdgeCases::test_grid_size_64_works	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_grid_size_64_works	
+test_aerial.py::TestEdgeCases::test_small_cd_near_resolution_limit	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_small_cd_near_resolution_limit	
+test_aerial.py::TestResistProfile::test_height_bounded_by_thickness	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_height_bounded_by_thickness	
+test_aerial.py::TestResistProfile::test_height_non_negative	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_height_non_negative	
+test_aerial.py::TestResistProfile::test_returns_profile	1	logic	ported	crates/highuvlith-core/tests/ported_aerial.rs::test_returns_profile	
+test_analytical.py::TestDefocusSymmetry::test_positive_negative_defocus_equal_contrast	1	logic	ported	crates/highuvlith-core/tests/ported_analytical.rs::test_positive_negative_defocus_equal_contrast	
+test_analytical.py::TestEnergyConservation::test_total_intensity_preserved_with_defocus	1	logic	ported	crates/highuvlith-core/tests/ported_analytical.rs::test_total_intensity_preserved_with_defocus	
+test_analytical.py::TestHigherNABetterContrast::test_higher_na_better_contrast	1	logic	ported	crates/highuvlith-core/tests/ported_analytical.rs::test_higher_na_better_contrast	
+test_analytical.py::TestIntensityBounds::test_non_negative_intensity	1	logic	ported	crates/highuvlith-core/tests/ported_analytical.rs::test_non_negative_intensity	
+test_analytical.py::TestMonotonicity::test_defocus_reduces_contrast	1	logic	ported	crates/highuvlith-core/tests/ported_analytical.rs::test_defocus_reduces_contrast	
+test_api.py::TestSimulateContactHole::test_invalid_diameter_negative	1	python-only	weaker	crates/highuvlith-core/src/mask.rs::test_contact_hole_invalid_diameter	checks api.py's simulate_contact_hole, def at :244; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::TestSimulateContactHole::test_rectangular_pitch	1	python-only	related	crates/highuvlith-core/src/mask.rs::test_rect_array_spectrum_harmonics_rectangular_pitch	checks api.py's simulate_contact_hole, def at :244; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::TestSimulateContactHole::test_returns_result	1	python-only	related	docs/nodes/7-and-5nm.md:223	checks api.py's simulate_contact_hole, def at :244; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::TestSimulateContactHole::test_square_pitch_default	1	python-only	none		checks api.py's simulate_contact_hole, def at :244; dropped with the package (Jon, 2026-12-10)
+test_api.py::TestSimulateLineSpace::test_aerial_image_shape	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::takes_the_grid_it_is_given	
+test_api.py::TestSimulateLineSpace::test_config_dict_populated	1	python-only	related	crates/highuvlith-core/tests/line_space.rs::the_run_is_the_engine_s_own_image_and_metrics	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api.py::TestSimulateLineSpace::test_different_grid_sizes	2	python-only	same	crates/highuvlith-core/tests/line_space.rs::takes_the_grid_it_is_given	
+test_api.py::TestSimulateLineSpace::test_invalid_cd_exceeds_pitch	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::refuses_what_simulate_line_space_refused	
+test_api.py::TestSimulateLineSpace::test_invalid_cd_negative	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::refuses_what_simulate_line_space_refused	
+test_api.py::TestSimulateLineSpace::test_invalid_grid_not_power_of_two	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::refuses_what_simulate_line_space_refused	
+test_api.py::TestSimulateLineSpace::test_invalid_na_zero	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::refuses_what_simulate_line_space_refused	
+test_api.py::TestSimulateLineSpace::test_nils_populated	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::the_run_is_the_engine_s_own_image_and_metrics	
+test_api.py::TestSimulateLineSpace::test_returns_full_result	1	python-only	weaker	crates/highuvlith-core/tests/line_space.rs::the_run_is_the_engine_s_own_image_and_metrics	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api.py::TestSimulateLineSpace::test_with_resist	1	python-only	related	docs/processes/resist-models.md:289	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api.py::TestSimulateLineSpace::test_without_resist_default	1	python-only	none		checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then
+test_api.py::TestSweepFocus::test_best_contrast_in_range	1	python-only	related	docs/getting-started.md:215	checks api.py's sweep_focus, def at :334; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::TestSweepFocus::test_contrast_is_simulate_line_space_s_between_the_pixels	1	python-only	same	crates/highuvlith-cli/src/commands/sweep.rs::test_sweep_contrast_is_between_the_pixels_where_the_grid_holds_it	
+test_api.py::TestSweepFocus::test_contrasts_shape_matches_steps	1	python-only	weaker	crates/highuvlith-cli/src/commands/sweep.rs::test_parse_range_valid	checks api.py's sweep_focus, def at :334; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::TestSweepFocus::test_focus_min_exceeds_max	1	python-only	same	crates/highuvlith-cli/src/commands/sweep.rs::test_parse_range_reversed_error	
+test_api.py::TestSweepFocus::test_focus_steps_too_few	1	python-only	none		checks api.py's sweep_focus, def at :334; dropped with the package (Jon, 2026-12-10)
+test_api.py::TestSweepFocus::test_returns_dict_with_keys	1	python-only	related	crates/highuvlith-cli/src/commands/sweep.rs::test_sweep_writes_dose_aware_json	checks api.py's sweep_focus, def at :334; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api.py::test_dose_to_size_takes_the_engine_s_target	1	logic	ported	crates/highuvlith-core/tests/ported_api.rs::test_dose_to_size_takes_the_engine_s_target	
+test_api.py::test_imaging_wrappers_default_to_the_engine_s_accuracy_target	1	python-only	weaker	crates/highuvlith-core/tests/line_space.rs::without_a_count_the_kernels_meet_the_engine_s_target	checks that api.py's imaging wrappers take the engine's accuracy target: simulate_line_space and simulate_quantum_line_space, which the docs figures call, are computed in Rust with them in steps 2c to 2e and this test's checks of them are ported then; compare_illumination, process_window and simulate_contact_hole are dropped with the package (Jon, 2026-12-10)
+test_api_highlevel.py::test_compare_illumination_defaults	1	python-only	weaker	docs/getting-started.md:215	checks api.py's compare_illumination, def at :1853; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_api_highlevel.py::test_helpers_take_a_disk_wider_than_the_pupil	1	python-only	weaker	crates/highuvlith-core/tests/line_space.rs::takes_a_disk_wider_than_the_pupil	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api_highlevel.py::test_immersion_resolves_a_pitch_dry_optics_cannot	1	python-only	weaker	crates/highuvlith-core/tests/line_space.rs::immersion_resolves_a_pitch_dry_optics_cannot	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api_highlevel.py::test_package_exports_resolve	1	plumbing	none		checks the binding itself, which goes with it
+test_api_highlevel.py::test_process_window_anchors_dose_to_size	1	python-only	same	crates/highuvlith-core/tests/line_space.rs::the_process_window_anchors_dose_to_size	
+test_api_highlevel.py::test_simulate_line_space_with_resist_reports_split_status	1	python-only	none		checks the status and notes labels, which only the binding has; step 2b moves them into core, and this test is ported then
+test_api_highlevel.py::test_source_landscape_rows_are_live_and_labelled	1	python-only	weaker	crates/highuvlith-cli/src/commands/sources.rs::test_every_preset_builds_from_its_toml	checks api.py's source_landscape, def at :2060; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api_highlevel.py::test_vector_te_beats_tm_for_dense_lines	1	python-only	weaker	crates/highuvlith-core/tests/line_space.rs::vector_te_beats_tm_for_dense_lines	checks api.py's simulate_line_space, def at :105; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api_highlevel.py::test_wafer_throughput_auto_preset	1	python-only	weaker	crates/highuvlith-cli/src/commands/throughput.rs::test_lpp_sn_hvm_anchor	checks api.py's _throughput_preset_for, def at :2106, under wafer_throughput; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_api_highlevel.py::test_wafer_throughput_refuses_sources_without_projection_optics	1	python-only	weaker	crates/highuvlith-cli/src/commands/throughput.rs::test_errors_and_notes	checks api.py's wafer_throughput, def at :2113; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_bindings.py::TestAerialImageResult::test_coord_arrays	1	python-only	none		checks the binding's AerialImageResult.x_nm and y_nm, py_results.rs:104 and :115; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then
+test_bindings.py::TestAerialImageResult::test_image_contrast	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_image_contrast	
+test_bindings.py::TestAerialImageResult::test_image_contrast_is_between_the_pixels_where_the_grid_holds_it	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_image_contrast_is_between_the_pixels_where_the_grid_holds_it	
+test_bindings.py::TestAerialImageResult::test_nils	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_nils	
+test_bindings.py::TestGridConfig::test_field_size	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_field_size	
+test_bindings.py::TestGridConfig::test_invalid_not_power_of_two	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_invalid_not_power_of_two	
+test_bindings.py::TestGridConfig::test_repr	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestGridConfig::test_valid_power_of_two	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestMaskConfig::test_contact_hole	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestMaskConfig::test_invalid_cd_negative	1	logic	same	crates/highuvlith-core/src/mask.rs::test_invalid_negative_cd	
+test_bindings.py::TestMaskConfig::test_invalid_pitch_negative	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_invalid_pitch_negative	
+test_bindings.py::TestMaskConfig::test_line_space	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestOpticsConfig::test_default_getters	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestOpticsConfig::test_invalid_na	1	plumbing	same	crates/highuvlith-core/src/optics/mod.rs::test_invalid_na_zero	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestOpticsConfig::test_invalid_na_above_one	1	plumbing	same	crates/highuvlith-core/src/optics/mod.rs::test_immersion_constructors_and_validation	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestOpticsConfig::test_rayleigh_resolution	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_rayleigh_resolution	
+test_bindings.py::TestOpticsConfig::test_repr	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestResistConfig::test_invalid_model	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestResistConfig::test_invalid_thickness	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestResistConfig::test_mack_model_default	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestResistConfig::test_repr	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestResistConfig::test_threshold_model	1	plumbing	related	crates/highuvlith-core/src/resist.rs::test_threshold_model_exposed	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestResistConfig::test_vuv_fluoropolymer_getters	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestSimulationEngine::test_config_getters	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestSimulationEngine::test_num_kernels	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_num_kernels	
+test_bindings.py::TestSimulationEngine::test_repr	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestSourceConfig::test_ar2_laser_defaults	1	logic	same	crates/highuvlith-core/src/source.rs::test_ar2_laser_wavelength;crates/highuvlith-core/src/source.rs::test_source_kind_trait_dispatch	
+test_bindings.py::TestSourceConfig::test_custom_getters	1	plumbing	related	crates/highuvlith-core/tests/line_space.rs::vuv_source_new_is_the_f2_preset_at_any_line	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestSourceConfig::test_disk_wider_than_the_pupil_below_64	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_disk_wider_than_the_pupil_below_64	
+test_bindings.py::TestSourceConfig::test_f2_laser_defaults	1	logic	same	crates/highuvlith-core/src/source.rs::test_f2_laser_wavelength;crates/highuvlith-core/src/source.rs::test_source_kind_trait_dispatch	
+test_bindings.py::TestSourceConfig::test_invalid_sigma	1	logic	same	crates/highuvlith-core/src/source.rs::disk_fills_wider_than_the_pupil_are_accepted_below_64	
+test_bindings.py::TestSourceConfig::test_invalid_wavelength	1	plumbing	weaker	crates/highuvlith-core/tests/line_space.rs::vuv_source_new_is_the_f2_preset_at_any_line	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestSourceConfig::test_lpa_fel_bella_25nm_defaults	1	logic	ported	crates/highuvlith-core/tests/ported_bindings.rs::test_lpa_fel_bella_25nm_defaults	
+test_bindings.py::TestSourceConfig::test_lpa_fel_custom_wavelength	1	plumbing	weaker	crates/highuvlith-cli/src/config.rs::test_toml_lpa_fel_parsing	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_bindings.py::TestSourceConfig::test_repr	1	plumbing	none		checks the binding itself, which goes with it
+test_bindings.py::TestSourceConfig::test_vuv_has_no_fel_specific_fields	1	plumbing	related	crates/highuvlith-core/src/source.rs::test_source_kind_trait_dispatch	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_imaging_exact.py::test_a_count_and_an_accuracy_request_are_not_given_together	5	plumbing	same	crates/highuvlith-core/tests/accuracy_target.rs::a_count_and_an_accuracy_request_are_not_given_together	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_imaging_exact.py::test_clear_field_normalization_and_absolute_mode	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_clear_field_normalization_and_absolute_mode	
+test_imaging_exact.py::test_coherent_source_override	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_coherent_source_override	
+test_imaging_exact.py::test_defocus_models_agree_in_focus_only	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_defocus_models_agree_in_focus_only	
+test_imaging_exact.py::test_diagnostics_report_kernel_bookkeeping	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_diagnostics_report_kernel_bookkeeping	
+test_imaging_exact.py::test_diagnostics_report_the_captured_clear_field	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_diagnostics_report_the_captured_clear_field	
+test_imaging_exact.py::test_diagnostics_report_the_truncation_bound	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_diagnostics_report_the_truncation_bound	
+test_imaging_exact.py::test_immersion_and_euv_optics_factories	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_immersion_and_euv_optics_factories	
+test_imaging_exact.py::test_immersion_engine_runs_above_na_one	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_immersion_engine_runs_above_na_one	
+test_imaging_exact.py::test_kernels_stop_at_the_accuracy_target_by_default	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_kernels_stop_at_the_accuracy_target_by_default	
+test_imaging_exact.py::test_multilayer_pupil_on_reflective_optics	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_multilayer_pupil_on_reflective_optics	
+test_imaging_exact.py::test_multiwavelength_matches_polychromatic_for_narrow_band	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_multiwavelength_matches_polychromatic_for_narrow_band	
+test_imaging_exact.py::test_through_focus_matches_single_images	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_through_focus_matches_single_images	
+test_imaging_exact.py::test_vector_settings_are_accepted	1	logic	ported	crates/highuvlith-core/tests/ported_imaging_exact.rs::test_vector_settings_are_accepted	
+test_interactive.py::test_interactive_helpers_run_against_current_api	1	python-only	none		checks the package's own interactive helpers (highuvlith.interactive), which goes with it
+test_io.py::TestConfigIO::test_load_missing_file	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestConfigIO::test_save_and_load_round_trip	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestConfigIO::test_save_nested_dict	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestConfigIO::test_save_with_bool	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestResultsIO::test_load_missing_file	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestResultsIO::test_save_and_load_aerial	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestResultsIO::test_save_and_load_process_window	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_io.py::TestResultsIO::test_saved_intensity_matches_original	1	python-only	none		checks the package's own file I/O (highuvlith.io), which goes with it
+test_liga.py::test_absolute_bending_magnet_exposure_time	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::absolute_bending_magnet_exposure_time	
+test_liga.py::test_absolute_flux_density_table_exposure_time	1	logic	same	crates/highuvlith-core/src/deep_xray.rs::test_absolute_dose_rate_and_exposure_time_fixture	
+test_liga.py::test_coarse_grid_warns_and_strict_raises	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::coarse_grid_warns_and_strict_raises	
+test_liga.py::test_edge_profile_reproduces_fresnel_straight_edge	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::edge_profile_reproduces_fresnel_straight_edge	
+test_liga.py::test_edge_profile_sidewall_metrics	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::edge_profile_sidewall_metrics	
+test_liga.py::test_filters_harden_beam_and_accept_formula_specs	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::filters_harden_beam_and_accept_formula_specs	
+test_liga.py::test_fresnel_is_default_and_reports_sampling	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::fresnel_is_default_and_reports_sampling	
+test_liga.py::test_gaussian_option_same_depth_dose	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::gaussian_option_same_depth_dose	
+test_liga.py::test_la_b4c_period_tuning	1	logic	same	crates/highuvlith-core/tests/multilayer_family.rs::la_b4c_tuned_to_6_7_nm;crates/highuvlith-cli/src/commands/materials.rs::test_multilayer_flag_errors	
+test_liga.py::test_la_b_mirror_near_boron_edge	1	logic	same	crates/highuvlith-core/tests/multilayer_family.rs::la_b_tuned_to_6_65_nm_sits_just_longward_of_the_boron_edge	
+test_liga.py::test_mo_si_multilayer_matches_cxro	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::mo_si_multilayer_matches_cxro	
+test_liga.py::test_spectrum_selectors_are_exclusive	1	python-only	weaker	crates/highuvlith-cli/src/commands/deep.rs::test_parse_liga_extended_options	checks api.py's _liga_spectrum_kwargs, def at :415, under simulate_liga; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_liga.py::test_window_clipping_is_reported	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::window_clipping_is_reported	
+test_liga.py::test_xray_optical_constants_match_cxro	1	logic	ported	crates/highuvlith-core/tests/ported_liga.rs::xray_optical_constants_match_cxro	
+test_masks_process.py::TestCommensurateGrid::test_api_reports_the_pixel_used	1	python-only	weaker	crates/highuvlith-gui/src/imaging.rs::auto_grid_is_commensurate_and_nyquist_safe	checks api.py's _grid_config, def at :93, under simulate_line_space; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_masks_process.py::TestCommensurateGrid::test_check_commensurate_error_suggests_fix	1	logic	same	crates/highuvlith-core/src/mask.rs::test_periodicity_and_check_commensurate;crates/highuvlith-core/src/mask.rs::test_line_space_is_opaque_lines_of_width_cd	
+test_masks_process.py::TestCommensurateGrid::test_engine_warns_on_incommensurate_grid	1	plumbing	related	crates/highuvlith-core/src/mask.rs::test_periodicity_and_check_commensurate	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_masks_process.py::TestCommensurateGrid::test_grid_commensurate_values	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_grid_commensurate_values	
+test_masks_process.py::TestExactSpectrum::test_centred_rect_images_centred	1	logic	same	crates/highuvlith-core/src/mask.rs::test_centred_feature_images_centred	
+test_masks_process.py::TestExactSpectrum::test_clear_mask_dc_is_n_squared	1	logic	same	crates/highuvlith-core/src/mask.rs::test_spectrum_clear_mask_dc_is_n_squared;crates/highuvlith-core/src/mask.rs::spectrum_methods_print_their_names	
+test_masks_process.py::TestExactSpectrum::test_matches_fft_of_raster_in_fine_pixel_limit	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_matches_fft_of_raster_in_fine_pixel_limit	
+test_masks_process.py::TestExactSpectrum::test_rect_matches_closed_form	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_rect_matches_closed_form	
+test_masks_process.py::TestExactSpectrum::test_spectrum_method_names_the_mixed_and_raster_paths	1	logic	same	crates/highuvlith-core/src/mask.rs::test_self_intersecting_polygon_uses_raster;crates/highuvlith-core/src/mask.rs::test_polygon_coverage_area_and_overlap_fallback;crates/highuvlith-core/src/mask.rs::spectrum_methods_print_their_names	
+test_masks_process.py::TestMaskGeometry::test_from_features_round_trip_and_validation	1	plumbing	related	crates/highuvlith-cli/src/config.rs::test_mask_patterns_orientation_and_mask_type	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_masks_process.py::TestMaskGeometry::test_incommensurate_pitches_no_longer_alias	1	logic	same	crates/highuvlith-core/src/mask.rs::test_incommensurate_pitches_no_longer_alias	
+test_masks_process.py::TestMaskGeometry::test_line_space_lines_are_opaque_with_width_cd	1	logic	same	crates/highuvlith-core/src/mask.rs::test_line_space_is_opaque_lines_of_width_cd;crates/highuvlith-core/src/mask.rs::test_rasterize_has_correct_size	
+test_masks_process.py::TestMaskGeometry::test_orientation_and_default_pitch_y	1	logic	same	crates/highuvlith-core/src/mask.rs::test_line_space_orientation_and_offset;crates/highuvlith-core/src/mask.rs::test_periodicity_and_check_commensurate;crates/highuvlith-core/src/mask.rs::test_contact_hole_valid	
+test_masks_process.py::TestMetricsAerialResult::test_cd_tones_are_complementary	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_cd_tones_are_complementary	
+test_masks_process.py::TestMetricsAerialResult::test_invalid_tone_raises	1	plumbing	none		checks the binding itself, which goes with it
+test_masks_process.py::TestMetricsAerialResult::test_nils_and_log_slope_consistent	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_nils_and_log_slope_consistent	
+test_masks_process.py::TestMetricsMeasureCd::test_measure_cd_dose_aware_with_dose_to_clear	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_measure_cd_dose_aware_with_dose_to_clear	
+test_masks_process.py::TestProcessWindowEngine::test_legacy_signature_is_dose_aware	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_legacy_signature_is_dose_aware	
+test_masks_process.py::TestProcessWindowSynthetic::test_best_focus_dose_to_size_iso_focal	1	logic	same	crates/highuvlith-core/src/process.rs::test_synthetic_best_focus_dose_to_size_dof_el;crates/highuvlith-core/src/process.rs::test_synthetic_iso_focal_dose	
+test_masks_process.py::TestProcessWindowSynthetic::test_cd_matrix_depends_on_dose	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_cd_matrix_depends_on_dose	
+test_masks_process.py::TestProcessWindowSynthetic::test_depth_of_focus_interval_and_the_scan_edge	1	logic	same	crates/highuvlith-core/tests/depth_of_focus_scan_edge.rs::a_depth_of_focus_cut_by_the_scan_s_end_says_so;crates/highuvlith-core/tests/depth_of_focus_scan_edge.rs::a_depth_of_focus_inside_the_scan_reaches_neither_end	
+test_masks_process.py::TestProcessWindowSynthetic::test_dose_limits_at_best_focus	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_dose_limits_at_best_focus	
+test_masks_process.py::TestProcessWindowSynthetic::test_ed_window	1	logic	ported	crates/highuvlith-core/tests/ported_masks_process.rs::test_ed_window	
+test_masks_process.py::TestProcessWindowTabulated::test_linear_fem	1	logic	same	crates/highuvlith-core/src/process.rs::test_tabulated_matrix_interpolates_dose	
+test_masks_process.py::TestProcessWindowTabulated::test_shape_mismatch_rejected	1	logic	same	crates/highuvlith-core/src/process.rs::test_tabulated_matrix_interpolates_dose	
+test_materials_range.py::test_in_range_callers_unchanged	1	logic	ported	crates/highuvlith-core/tests/ported_materials_range.rs::in_range_callers_unchanged	
+test_materials_range.py::test_out_of_range_raises_value_error_naming_alternative	5	logic	ported	crates/highuvlith-core/tests/ported_materials_range.rs::out_of_range_raises_value_error_naming_alternative	
+test_materials_range.py::test_si_matches_si_euv_and_vuv_interpolation	1	logic	same	crates/highuvlith-core/src/materials/database.rs::test_interpolation;crates/highuvlith-core/src/materials/database.rs::test_vuv_names_fall_back_to_henke_in_euv	
+test_materials_range.py::test_vuv_names_fall_back_to_henke_at_euv	3	logic	same	crates/highuvlith-core/src/materials/database.rs::test_vuv_names_fall_back_to_henke_in_euv	
+test_mnsl.py::TestCreateNanosphereArray::test_invalid_negative_diameter	1	python-only	none		checks mnsl.py's create_nanosphere_array, def at :196, its own argument check; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestCreateNanosphereArray::test_invalid_negative_pitch	1	python-only	none		checks mnsl.py's create_nanosphere_array, def at :196, its own argument check; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestCreateNanosphereArray::test_polystyrene_spheres	1	python-only	same	crates/highuvlith-core/tests/test_mnsl.rs::test_polystyrene_spheres	
+test_mnsl.py::TestCreateNanosphereArray::test_silica_spheres	1	python-only	same	crates/highuvlith-core/tests/test_mnsl.rs::test_nanosphere_array_creation	
+test_mnsl.py::TestCreateNanosphereArray::test_unknown_material	1	python-only	none		checks mnsl.py's create_nanosphere_array, def at :196, its own argument check; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestSimulateMoireEmission::test_emission_pattern_shape	1	plumbing	same	crates/highuvlith-core/tests/test_mnsl.rs::test_convenience_function	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_mnsl.py::TestSimulateMoireEmission::test_invalid_coupling_out_of_range	1	python-only	none		checks mnsl.py's simulate_moire_emission, def at :121, its own argument check; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestSimulateMoireEmission::test_invalid_diameter_negative	1	python-only	none		checks _validation.py's _validate_positive, under mnsl.py's simulate_moire_emission, def at :121; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestSimulateMoireEmission::test_invalid_grid_not_power_of_two	1	python-only	same	crates/highuvlith-core/tests/ported_bindings.rs::test_invalid_not_power_of_two	mnsl.py's _validate_power_of_two refuses it first, with its own message; core's GridConfig::new makes the same refusal (types.rs:219), which the holder asserts
+test_mnsl.py::TestSimulateMoireEmission::test_invalid_pitch_negative	1	python-only	none		checks mnsl.py's simulate_moire_emission, def at :121, its own argument check; core's MNSL (mnsl.rs) refuses nothing, so after step 2f no Rust code makes this check
+test_mnsl.py::TestSimulateMoireEmission::test_moire_period_positive	1	logic	same	crates/highuvlith-core/tests/test_mnsl.rs::test_convenience_function	
+test_mnsl.py::TestSimulateMoireEmission::test_peak_enhancement_positive	1	logic	same	crates/highuvlith-core/tests/test_mnsl.rs::test_convenience_function	
+test_mnsl.py::TestSimulateMoireEmission::test_returns_result	1	plumbing	none		checks the binding itself, which goes with it
+test_mnsl.py::TestSweepRotationAngle::test_invalid_angle_range	1	python-only	none		checks mnsl.py's sweep_rotation_angle, def at :243; dropped with the package (Jon, 2026-12-10)
+test_mnsl.py::TestSweepRotationAngle::test_invalid_angle_steps_too_few	1	python-only	none		checks mnsl.py's sweep_rotation_angle, def at :243; dropped with the package (Jon, 2026-12-10)
+test_mnsl.py::TestSweepRotationAngle::test_returns_dict_with_keys	1	python-only	none		checks mnsl.py's sweep_rotation_angle, def at :243; dropped with the package (Jon, 2026-12-10)
+test_mnsl.py::TestSweepRotationAngle::test_steps_match_output_length	1	python-only	none		checks mnsl.py's sweep_rotation_angle, def at :243; dropped with the package (Jon, 2026-12-10)
+test_mnsl.py::test_python_result_wrappers_forward_status_and_notes	1	python-only	none		checks the status and notes labels, which only the binding has; step 2b moves them into core, and this test is ported then
+test_mnsl.py::test_sim_result_carries_honesty_labels	1	plumbing	none		checks the status and notes labels, which only the binding has; step 2b moves them into core, and this test is ported then
+test_optim.py::test_fragment_opc_line_end_converges	1	logic	ported	crates/highuvlith-core/tests/ported_optim.rs::test_fragment_opc_line_end_converges	
+test_optim.py::test_ilt_contact_array_adjoint_beats_proxy	1	logic	ported	crates/highuvlith-core/tests/ported_optim.rs::test_ilt_contact_array_adjoint_beats_proxy	
+test_optim.py::test_ilt_snapshots_and_validation	1	logic	ported	crates/highuvlith-core/tests/ported_optim.rs::test_ilt_snapshots_and_validation	
+test_optim.py::test_mask_from_features_is_a_deprecated_alias	1	plumbing	none		checks the binding itself, which goes with it
+test_optim.py::test_sadp_and_saqp_geometry	1	logic	ported	crates/highuvlith-core/tests/ported_optim.rs::test_sadp_and_saqp_geometry	
+test_optim.py::test_sraf_insertion_and_dof	1	python-only	weaker	crates/highuvlith-core/src/sraf.rs::test_sraf_improves_isolated_line_dof_engine;crates/highuvlith-cli/src/commands/optimize.rs::test_sraf_places_non_printing_assists	checks api.py's isolated_line_sraf_study, def at :1187; dropped with the package (Jon, 2026-12-10); the holders check the core calls under it
+test_quantum.py::test_flux_budget_from_entangled_source_constants	1	logic	same	crates/highuvlith-core/src/quantum.rs::test_flux_budget_tied_to_entangled_source_constants	
+test_quantum.py::test_n_photon_absorption_is_the_power_law_and_alias_ignores_fidelity	1	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_n_photon_absorption_is_the_power_law_and_alias_ignores_fidelity	
+test_quantum.py::test_noon_ideal_image_fidelity_mixture_and_grid_check	1	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_noon_ideal_image_fidelity_mixture_and_grid_check	
+test_quantum.py::test_noon_ideal_image_resolves_below_the_classical_cutoff	1	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_noon_ideal_image_resolves_below_the_classical_cutoff	
+test_quantum.py::test_quantum_line_space_models	1	python-only	weaker	crates/highuvlith-core/src/quantum.rs::test_compare_classical_quantum_labels_resolution_honestly	checks api.py's simulate_quantum_line_space, def at :816; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_quantum.py::test_two_beam_periods_and_harmonics_fixture	1	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_two_beam_periods_and_harmonics_fixture	
+test_quantum.py::test_two_beam_profile_matches_closed_form	1	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_two_beam_profile_matches_closed_form	
+test_quantum.py::test_two_beam_rejects_bad_parameters	5	logic	ported	crates/highuvlith-core/tests/ported_quantum.rs::test_two_beam_rejects_bad_parameters	
+test_sources.py::TestEntangledSource::test_bad_fidelity_rejected	1	logic	same	crates/highuvlith-core/src/source_models/entangled.rs::test_invalid_parameters_rejected	
+test_sources.py::TestEntangledSource::test_n1_rejected	1	logic	same	crates/highuvlith-core/src/source_models/entangled.rs::test_invalid_parameters_rejected	
+test_sources.py::TestEntangledSource::test_noon_reports_physical_wavelength	1	logic	same	crates/highuvlith-core/src/source_models/entangled.rs::test_n2_halves_effective_wavelength;crates/highuvlith-core/src/source.rs::test_new_source_families_toml_roundtrip	
+test_sources.py::TestHhgSource::test_cutoff_violation_rejected	1	logic	same	crates/highuvlith-core/src/source_models/hhg.rs::test_cutoff_rejection	
+test_sources.py::TestHhgSource::test_even_harmonic_rejected	1	logic	same	crates/highuvlith-core/src/source_models/hhg.rs::test_even_harmonic_rejected	
+test_sources.py::TestHhgSource::test_ne_13nm5_preset	1	logic	ported	crates/highuvlith-core/tests/ported_sources.rs::hhg_ne_13nm5_preset	
+test_sources.py::TestHhgSource::test_unknown_gas_rejected	1	plumbing	none		checks the binding itself, which goes with it
+test_sources.py::TestIcsSource::test_impossible_upshift_rejected	1	logic	same	crates/highuvlith-core/src/source_models/ics.rs::test_invalid_targets_rejected	
+test_sources.py::TestIcsSource::test_wavelength_from_kinematics	1	logic	same	crates/highuvlith-core/src/source_models/ics.rs::test_wavelength_derived_from_kinematics;crates/highuvlith-core/src/source.rs::test_new_source_families_toml_roundtrip	
+test_sources.py::TestLppSource::test_bad_sigma_rejected	1	logic	same	crates/highuvlith-core/src/source_models/lpp.rs::test_invalid_sigma_rejected	
+test_sources.py::TestLppSource::test_gd_beuv_preset	1	logic	same	crates/highuvlith-core/src/source_models/lpp.rs::test_beuv_presets_in_band	
+test_sources.py::TestLppSource::test_sn_preset	1	logic	same	crates/highuvlith-core/src/source_models/lpp.rs::test_sn_preset_band_and_energy;crates/highuvlith-core/src/source_models/lpp.rs::test_power_chain_is_live;crates/highuvlith-core/src/source.rs::test_new_source_families_toml_roundtrip	
+test_sources.py::TestSsmbSource::test_design_point	1	logic	same	crates/highuvlith-core/src/source_models/ssmb.rs::test_preset_is_78th_harmonic;crates/highuvlith-core/src/source_models/ssmb.rs::test_cw_power_passthrough;crates/highuvlith-core/src/source.rs::test_new_source_families_toml_roundtrip	
+test_sources.py::TestSynchrotronSource::test_energy_scaling	1	logic	same	crates/highuvlith-core/src/source_models/synchrotron.rs::test_undulator_wavelength_is_derived	
+test_sources.py::TestSynchrotronSource::test_even_harmonic_rejected	1	logic	same	crates/highuvlith-core/src/source_models/synchrotron.rs::test_even_harmonic_rejected	
+test_sources.py::TestSynchrotronSource::test_liga_bending_magnet	1	plumbing	same	crates/highuvlith-cli/src/commands/sources.rs::test_every_preset_builds_from_its_toml	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_sources.py::TestSynchrotronSource::test_wavelength_derived_from_machine	1	logic	same	crates/highuvlith-core/src/source_models/synchrotron.rs::test_undulator_wavelength_is_derived;crates/highuvlith-core/src/source.rs::test_new_source_families_toml_roundtrip	
+test_sources.py::TestXfelSource::test_sase_jitter_is_live	1	logic	ported	crates/highuvlith-core/tests/ported_sources.rs::xfel_sase_jitter_is_live	
+test_sources.py::TestXfelSource::test_seeded_stable	1	logic	same	crates/highuvlith-core/src/source_models/xfel.rs::test_sase_jitter_from_mode_count;crates/highuvlith-core/src/source_models/xfel.rs::test_seeded_much_narrower_than_sase	
+test_sources.py::test_end_to_end_imaging_smoke	7	logic	ported	crates/highuvlith-core/tests/ported_sources.rs::end_to_end_imaging_smoke	
+test_sources_new.py::TestBetatron::test_critical_energy_scales_with_density	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::betatron_critical_energy_scales_with_density	
+test_sources_new.py::TestBetatron::test_derived_physics	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::betatron_derived_physics	
+test_sources_new.py::TestBetatron::test_spectrum_and_flux	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::betatron_spectrum_and_flux	
+test_sources_new.py::TestBetatron::test_undulator_regime_rejected	1	logic	same	crates/highuvlith-core/src/source_models/betatron.rs::test_validation	
+test_sources_new.py::TestDpp::test_bad_sigma_rejected	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::dpp_bad_sigma_rejected	
+test_sources_new.py::TestDpp::test_sn_power_chain	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::dpp_sn_power_chain	
+test_sources_new.py::TestDpp::test_xe_etendue_limited	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::dpp_xe_etendue_limited	
+test_sources_new.py::TestSmithPurcell::test_bad_inputs_rejected	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::smith_purcell_bad_inputs_rejected	
+test_sources_new.py::TestSmithPurcell::test_default_targets_13nm5	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::smith_purcell_default_targets_13nm5	
+test_sources_new.py::TestSmithPurcell::test_dispersion_with_explicit_period	1	logic	same	crates/highuvlith-core/src/source_models/smith_purcell.rs::test_dispersion_relation_fixture;crates/highuvlith-core/src/source_models/smith_purcell.rs::test_tuning_range_and_limits	
+test_sources_new.py::TestSxrl::test_ar_capillary_preset	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::sxrl_ar_capillary_preset	
+test_sources_new.py::TestSxrl::test_fixed_lasing_lines	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::sxrl_fixed_lasing_lines	
+test_sources_new.py::TestSxrl::test_overrides_and_errors	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::sxrl_overrides_and_errors	
+test_sources_new.py::TestXrayTube::test_absolute_flux_feeds_liga_manually	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::xray_tube_absolute_flux_feeds_liga_manually	
+test_sources_new.py::TestXrayTube::test_bad_inputs_rejected	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::xray_tube_bad_inputs_rejected	
+test_sources_new.py::TestXrayTube::test_cu_anode_ka_dominates	1	logic	same	crates/highuvlith-core/src/source_models/xray_tube.rs::test_xray_spectrum_is_normalized_tabulated;crates/highuvlith-core/src/source_models/xray_tube.rs::test_duane_hunt_limit	
+test_sources_new.py::TestXrayTube::test_flux_density_scaling	1	logic	same	crates/highuvlith-core/src/source_models/xray_tube.rs::test_spectral_flux_density_fixture_and_scaling	
+test_sources_new.py::TestXrayTube::test_other_families_have_no_xray_spectrum	1	plumbing	none		checks the binding itself, which goes with it
+test_sources_new.py::TestXrayTube::test_voltage_hardens_spectrum	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::xray_tube_voltage_hardens_spectrum	
+test_sources_new.py::TestXrayTube::test_w_preset_physics	1	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::xray_tube_w_preset_physics	
+test_sources_new.py::test_derived_quantities_are_finite	5	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::derived_quantities_are_finite	
+test_sources_new.py::test_euv_families_drive_imaging	4	logic	ported	crates/highuvlith-core/tests/ported_sources_new.rs::euv_families_drive_imaging	
+test_sources_physics.py::TestEntangled::test_exposure_time_range	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::entangled_exposure_time_range	
+test_sources_physics.py::TestHeritage::test_lamp_images_like_a_monochromatic_source	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::heritage_lamp_images_like_a_monochromatic_source	
+test_sources_physics.py::TestHeritage::test_lasers_vs_lamps	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::heritage_lasers_vs_lamps	
+test_sources_physics.py::TestHeritage::test_wavelengths_and_photon_energy	5	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::heritage_wavelengths_and_photon_energy	
+test_sources_physics.py::TestHhg::test_comb_passband	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::hhg_comb_passband	
+test_sources_physics.py::TestHhg::test_default_powers_anchored_to_measured_records	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::hhg_default_powers_anchored_to_measured_records	
+test_sources_physics.py::TestHhg::test_driver_power_derives_harmonic_power	1	logic	same	crates/highuvlith-cli/src/config.rs::test_hhg_driver_power_and_passband;crates/highuvlith-core/src/source_models/hhg.rs::test_derived_power_from_driver;crates/highuvlith-core/src/source_models/hhg.rs::test_power_anchored_to_measured_records	
+test_sources_physics.py::TestHhg::test_phase_matching_and_efficiency	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::hhg_phase_matching_and_efficiency	
+test_sources_physics.py::TestIcs::test_derived_yield_and_gap	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::ics_derived_yield_and_gap	
+test_sources_physics.py::TestIcs::test_factory_collision_parameters	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::ics_factory_collision_parameters	
+test_sources_physics.py::TestLpaFel::test_bandwidth_derived_from_beam_unless_overridden	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::lpa_fel_bandwidth_derived_from_beam_unless_overridden	
+test_sources_physics.py::TestLpaFel::test_factory_undulator_and_five_percent_rule	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::lpa_fel_factory_undulator_and_five_percent_rule	
+test_sources_physics.py::TestLpaFel::test_preset_violates_energy_spread_criterion	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::lpa_fel_preset_violates_energy_spread_criterion	
+test_sources_physics.py::TestLpp::test_drive_laser_options	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::lpp_drive_laser_options	
+test_sources_physics.py::TestLpp::test_power_at_intermediate_focus	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::lpp_power_at_intermediate_focus	
+test_sources_physics.py::TestLpp::test_tb_preset	1	logic	same	crates/highuvlith-core/src/source_models/lpp.rs::test_beuv_presets_in_band	
+test_sources_physics.py::TestSsmb::test_quadratic_bunching_sensitivity	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::ssmb_quadratic_bunching_sensitivity	
+test_sources_physics.py::TestSynchrotron::test_absolute_flux_and_sinc2_line	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::synchrotron_absolute_flux_and_sinc2_line	
+test_sources_physics.py::TestSynchrotron::test_bending_magnet_power_per_mrad	1	logic	same	crates/highuvlith-core/src/source_models/synchrotron.rs::test_bending_magnet_absolute_flux_and_power	
+test_sources_physics.py::TestSynchrotron::test_emittance_derives_coherence	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::synchrotron_emittance_derives_coherence	
+test_sources_physics.py::TestThroughput::test_euv_hvm_like	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::throughput_euv_hvm_like	
+test_sources_physics.py::TestThroughput::test_power_ranking_and_saturation	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::throughput_power_ranking_and_saturation	
+test_sources_physics.py::TestThroughput::test_stage_limit_and_no_power	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::throughput_stage_limit_and_no_power	
+test_sources_physics.py::TestVuv::test_ar2_flagged_hypothetical	1	logic	same	crates/highuvlith-core/src/source.rs::test_vuv_derived_quantities	
+test_sources_physics.py::TestVuv::test_f2_photon_budget	1	logic	same	crates/highuvlith-core/src/source.rs::test_vuv_derived_quantities	
+test_sources_physics.py::TestXfel::test_flash_rho_derived	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::xfel_flash_rho_derived	
+test_sources_physics.py::TestXfel::test_machine_class_presets	1	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::xfel_machine_class_presets	
+test_sources_physics.py::test_every_family_reports_derived_physics	18	logic	ported	crates/highuvlith-core/tests/ported_sources_physics.rs::every_family_reports_derived_physics	
+test_stub_drift.py::test_native_class_members_in_stub	1	plumbing	none		checks the binding itself, which goes with it
+test_stub_drift.py::test_native_classes_and_functions_in_stub	1	plumbing	none		checks the binding itself, which goes with it
+test_stub_drift.py::test_native_member_kinds_match_stub	1	plumbing	none		checks the binding itself, which goes with it
+test_stub_drift.py::test_native_signatures_match_stub	1	plumbing	none		checks the binding itself, which goes with it
+test_stub_drift.py::test_stub_has_no_members_the_module_lacks	1	plumbing	none		checks the binding itself, which goes with it
+test_sweep.py::TestBatchSimulator::test_batch_defocus	1	logic	ported	crates/highuvlith-core/tests/ported_sweep.rs::test_batch_defocus	
+test_sweep.py::TestBatchSimulator::test_process_window	1	logic	ported	crates/highuvlith-core/tests/ported_sweep.rs::test_process_window	
+test_sweep.py::TestBatchSimulator::test_single_focus_batch	1	logic	ported	crates/highuvlith-core/tests/ported_sweep.rs::test_single_focus_batch	
+test_vector.py::test_field_on_axis_is_the_jones_vector	1	logic	ported	crates/highuvlith-core/tests/ported_vector.rs::test_field_on_axis_is_the_jones_vector	
+test_vector.py::test_fresnel_coefficients	1	logic	ported	crates/highuvlith-core/tests/ported_vector.rs::test_fresnel_coefficients	
+test_vector.py::test_pupil_map_norm_and_symmetry	1	python-only	same	crates/highuvlith-core/tests/vector_pupil.rs::public_pupil_map_norm_and_symmetry	
+test_vector.py::test_pupil_map_obliquity_energy_statement	1	python-only	same	crates/highuvlith-core/tests/vector_pupil.rs::public_pupil_map_obliquity_energy_statement	
+test_vector.py::test_radiometric_factor_fixture	1	logic	same	crates/highuvlith-core/src/optics/vector.rs::radiometric_factor_fixtures_and_limits	
+test_vector.py::test_settings_defaults_and_getters	1	plumbing	related	crates/highuvlith-core/src/optics/vector.rs::columns_per_source_point_counts;crates/highuvlith-core/tests/vector_pupil.rs::settings_reject_unknown_toml_keys	checks the binding itself, which goes with it; the holders check the Rust code it reaches
+test_vector.py::test_settings_reject_bad_parameters	6	logic	ported	crates/highuvlith-core/tests/ported_vector.rs::test_settings_reject_bad_parameters	
+test_vector.py::test_two_beam_contrast_closed_forms	3	python-only	same	crates/highuvlith-core/tests/vector_pupil.rs::public_two_beam_contrast_closed_forms	
+test_vector.py::test_two_beam_tm_contrast_inside_film	1	python-only	same	crates/highuvlith-core/tests/vector_pupil.rs::public_two_beam_contrast_closed_forms	
+test_vector.py::test_validate_against_na	1	logic	same	crates/highuvlith-core/src/optics/vector.rs::validate_accepts_defaults_and_rejects_bad_settings	
+test_viz.py::test_categorical_palette_is_the_validated_order	1	python-only	related	crates/highuvlith-gui/src/widgets.rs::ordinal_ramp_is_monotone_and_theme_aware	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_deep_litho_helpers	2	python-only	related	crates/highuvlith-gui/src/compute.rs::liga_depth_dose_and_volume	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_development_front	2	python-only	related	crates/highuvlith-gui/src/compute.rs::volumetric_exposure_and_development	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_ed_window_from_a_threshold_model_draws_the_dose_band	1	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_export_light_dark_writes_both_themes	1	python-only	related	crates/highuvlith-gui/src/png.rs::round_trip_small_image	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_imaging_helpers	2	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_optimization_helpers	2	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_ordinal_and_sequential_ramps_flip_with_the_theme	1	python-only	related	crates/highuvlith-gui/src/colormap.rs::blues_runs_light_to_dark_and_flips_in_dark_mode;crates/highuvlith-gui/src/widgets.rs::ordinal_ramp_is_monotone_and_theme_aware	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_resist_and_process_window_helpers	2	python-only	related	crates/highuvlith-gui/src/compute.rs::process_window_has_bossung_curves_and_a_window	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_source_helpers	2	python-only	related	crates/highuvlith-gui/src/compute.rs::xray_spectra_for_the_source_view	checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_source_landscape	2	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_source_landscape_from_the_api_when_available	1	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_viz.py::test_use_theme_does_not_leak_rcparams	1	python-only	none		checks the package's own plotting (highuvlith.viz), which goes with it
+test_volumetric.py::test_cd_at_z_returns_per_slice	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::cd_at_z_returns_per_slice	
+test_volumetric.py::test_euv_il_fringe_period_independent_of_wavelength	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_euv_il_fringe_period_is_wavelength_independent	checks api.py's simulate_euv_il, def at :1407; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_euv_il_visibility_and_beam_intensities	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_euv_il_visibility_formula	checks api.py's simulate_euv_il, def at :1407; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_expose_volumetric_bounds_and_depth_trend	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::expose_volumetric_bounds_and_depth_trend	
+test_volumetric.py::test_fast_marching_and_height_map	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::fast_marching_and_height_map	
+test_volumetric.py::test_grayscale_blazed_round_trip	1	python-only	same	crates/highuvlith-core/tests/grayscale_print.rs::a_blazed_grating_prints_its_sawtooth	
+test_volumetric.py::test_grayscale_transmittance_helpers	1	logic	same	crates/highuvlith-core/tests/grayscale_print.rs::a_microlens_mask_stays_physical	
+test_volumetric.py::test_height_map_from_depth_map	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::height_map_from_depth_map	
+test_volumetric.py::test_interference_two_beam_period	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::interference_two_beam_period	
+test_volumetric.py::test_interference_two_photon_less_consumed	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::interference_two_photon_less_consumed	
+test_volumetric.py::test_level_set_agrees_with_fast_marching	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::level_set_agrees_with_fast_marching	
+test_volumetric.py::test_level_set_exponential_developer_ageing	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::level_set_exponential_developer_ageing	
+test_volumetric.py::test_level_set_planar_front_is_exact	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::level_set_planar_front_is_exact	
+test_volumetric.py::test_peb_car_exact_limit_and_mass_balance	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::peb_car_exact_limit_and_mass_balance	
+test_volumetric.py::test_peb_gaussian_anisotropic_moments	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::peb_gaussian_anisotropic_moments	
+test_volumetric.py::test_quantum_line_space_sharpens	1	python-only	weaker	crates/highuvlith-core/src/quantum.rs::test_compare_classical_quantum_labels_resolution_honestly	checks api.py's simulate_quantum_line_space, def at :816; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_simulate_liga_smoke	1	python-only	weaker	crates/highuvlith-cli/src/commands/deep.rs::test_liga_end_to_end_dose_ratio;crates/highuvlith-core/src/deep_xray.rs::test_volumetric_open_column_hits_target	checks api.py's simulate_liga, def at :449; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_simulate_volumetric_development_notes	1	python-only	weaker	crates/highuvlith-cli/src/commands/deep.rs::test_volumetric_development_notes	checks api.py's _development_notes, def at :1688, under simulate_volumetric; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_simulate_volumetric_end_to_end	1	python-only	weaker	crates/highuvlith-cli/src/commands/deep.rs::test_volumetric_bake_and_development_end_to_end	checks api.py's simulate_volumetric, def at :1708; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_surface_inhibition_rate_and_top_arrival	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::surface_inhibition_rate_and_top_arrival	
+test_volumetric.py::test_talbot_atl_converges_beyond_achromatic_distance	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_atl_gaussian_converges_beyond_z_a_only	checks api.py's simulate_talbot, def at :1274; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_talbot_dtl_prints_half_period	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_dtl_image_has_half_period_and_closed_form	checks api.py's simulate_talbot, def at :1274; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_talbot_hex_hole_array_is_2d	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_hole_array_coefficients_fixture	checks api.py's simulate_talbot, def at :1274; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_talbot_lengths_and_paraxial_revival	1	python-only	weaker	crates/highuvlith-core/src/talbot.rs::test_talbot_length_fixtures_and_limits	checks api.py's simulate_talbot, def at :1274; the docs figures call it: it is computed in Rust with them in steps 2c to 2e, and this test is ported then; the holders check the core calls under it
+test_volumetric.py::test_talbot_resist_volume_feeds_development	1	python-only	same	crates/highuvlith-core/src/talbot.rs::test_volume_feeds_pac_and_development	
+test_volumetric.py::test_volumetric_result_from_array_round_trip	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::volumetric_result_from_array_round_trip	
+test_volumetric.py::test_volumetric_result_shape_and_coords	1	logic	ported	crates/highuvlith-core/tests/ported_volumetric.rs::volumetric_result_shape_and_coords	
