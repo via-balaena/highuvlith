@@ -11,6 +11,7 @@ use std::f64::consts::PI;
 use ndarray::Array2;
 
 use highuvlith_core::aerial::{AerialImageEngine, ImagingSettings};
+use highuvlith_core::double_patterning::{self, SpacerTone};
 use highuvlith_core::ilt::{
     self, ContactShape, ILTConfig, IltCost, IltGradient, IltInit, IltOptimizer, IltTermination,
 };
@@ -257,4 +258,52 @@ fn test_fragment_opc_line_end_converges() {
     );
     assert_eq!(r.polygons.len(), 1);
     assert!(r.polygons[0].len() >= 4);
+}
+
+/// `np.testing.assert_allclose(actual, desired)` at its defaults (rtol 1e-7, atol 0): the
+/// same length, and `|a − d| ≤ 1e-7·|d|` element by element.
+fn assert_allclose_default(actual: &[f64], desired: &[f64]) {
+    assert_eq!(actual.len(), desired.len(), "{actual:?} vs {desired:?}");
+    for (a, d) in actual.iter().zip(desired) {
+        assert!((a - d).abs() <= 1e-7 * d.abs(), "{actual:?} vs {desired:?}");
+    }
+}
+
+#[test]
+fn test_sadp_and_saqp_geometry() {
+    // Python: tests/python/test_optim.py::test_sadp_and_saqp_geometry
+    // api.sadp(P, W, t) and api.saqp(P, W, t1, t2) pass tone "spacer_is_line" by default
+    // (api.py:1246-1266) to the binding, which parses it to SpacerTone::SpacerIsLine
+    // (py_optim.rs:1111-1119) and calls double_patterning::sadp / saqp
+    // (py_optim.rs:1122-1158). The getters return the result's fields
+    // (py_optim.rs:1051-1080).
+    let r = double_patterning::sadp(128.0, 32.0, 32.0, SpacerTone::SpacerIsLine).unwrap();
+    assert_eq!(r.nominal_pitch_nm, 64.0);
+    assert_allclose_default(&r.pitches_nm, &[64.0, 64.0]);
+    assert!(r.pitch_walk_nm.abs() < 1e-12);
+    let walked = double_patterning::sadp(128.0, 34.0, 32.0, SpacerTone::SpacerIsLine).unwrap();
+    // 2W + 2t − P
+    assert!((walked.pitch_walk_nm - 4.0).abs() < 1e-12);
+    let q = double_patterning::saqp(128.0, 48.0, 16.0, 16.0, SpacerTone::SpacerIsLine).unwrap();
+    assert_allclose_default(&q.line_cds_nm, &[16.0; 4]);
+    assert_allclose_default(&q.spaces_nm, &[16.0; 4]);
+    // api.sadp(..., tone="spacer_is_dielectric"): SpacerTone::SpacerIsDielectric
+    // (py_optim.rs:1114).
+    let sid = double_patterning::sadp(128.0, 36.0, 30.0, SpacerTone::SpacerIsDielectric).unwrap();
+    // sorted(sid.line_cds_nm) == pytest.approx([32.0, 36.0]): the same length, each within
+    // max(1e-6·|e|, 1e-12).
+    let mut cds = sid.line_cds_nm.clone();
+    cds.sort_by(f64::total_cmp);
+    assert_eq!(cds.len(), 2, "{cds:?}");
+    for (got, want) in cds.iter().zip([32.0, 36.0]) {
+        assert!(
+            (got - want).abs() <= (1e-6 * want).max(1e-12),
+            "{cds:?} vs [32, 36]"
+        );
+    }
+    // Spacers merge: P − W = 60 ≤ 2t = 64. The core error is the binding's ValueError
+    // (py_optim.rs:1136).
+    assert!(double_patterning::sadp(128.0, 68.0, 32.0, SpacerTone::SpacerIsLine).is_err());
+    // Left out: api.sadp(..., tone="bogus") raising ValueError, the binding's own tone parse
+    // (py_optim.rs:1111-1119).
 }
