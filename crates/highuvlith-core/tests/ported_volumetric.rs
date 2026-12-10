@@ -11,13 +11,16 @@ use approx::assert_abs_diff_eq;
 use highuvlith_core::aerial::AerialImageEngine;
 use highuvlith_core::interference::{self, ExposureKinetics, InterferenceSetup};
 use highuvlith_core::mask::{LineOrientation, Mask};
+use highuvlith_core::metrics;
 use highuvlith_core::optics::ProjectionOptics;
-use highuvlith_core::resist::{DevelopmentModel, DiffusionBoundary, PebDiffusion, ResistParams};
+use highuvlith_core::resist::{
+    CarParams, CarPebResult, DevelopmentModel, DiffusionBoundary, PebDiffusion, ResistParams,
+};
 use highuvlith_core::source::{LithographySource, SourceKind, VuvSource};
 use highuvlith_core::thinfilm::FilmStack;
 use highuvlith_core::types::{Complex64, Grid3D, GridConfig};
 use highuvlith_core::volumetric::{
-    self, DeveloperDepletion, DevelopmentOptions, LevelSetConfig, SurfaceInhibition,
+    self, DeveloperDepletion, DevelopmentOptions, LevelSetConfig, PebModel, SurfaceInhibition,
     VolumetricExposureConfig, VolumetricLatentImage,
 };
 
@@ -307,7 +310,8 @@ fn fast_marching_and_height_map() {
         assert!(t.is_finite(), "{t}");
         assert!(t >= 0.0, "{t}");
     }
-    // huv.height_map_from_times(times, dev_time_s=2.0) (py_volumetric.rs:353-363).
+    // huv.height_map_from_times(times, dev_time_s=2.0) (py_volumetric.rs:353-363). Not ported:
+    // `isinstance(hm, huv.HeightMapResult)`, the binding's wrapper type.
     let hm = volumetric::height_map_from_times(&times, 2.0);
     assert_eq!(hm.data.dim(), (NY, NX));
     for &h in hm.data.iter() {
@@ -545,4 +549,300 @@ fn peb_gaussian_anisotropic_moments() {
         mass,
         epsilon = f64::max(1e-12 * mass.abs(), 1e-12)
     );
+}
+
+#[test]
+fn cd_at_z_returns_per_slice() {
+    // Python: tests/python/test_volumetric.py::test_cd_at_z_returns_per_slice
+    // `vol.cd_at_z(threshold=0.5)` is core's `metrics::cd_at_z` on the volume
+    // (crates/highuvlith-py/src/py_volumetric.rs:143-145). Not ported: `isinstance(cds, list)`,
+    // the binding's conversion of the Vec into a Python list.
+    let s = volumetric_setup();
+    let cds = metrics::cd_at_z(&s.volume, 0.5);
+    assert_eq!(cds.len(), NZ);
+    // Entries are either None or a positive width.
+    for c in &cds {
+        assert!(c.is_none_or(|w| w > 0.0), "{cds:?}");
+    }
+}
+
+/// `huv.develop_fast_marching(volume, resist, pixel_xy_nm, pixel_z_nm, surface_rate_ratio,
+/// inhibition_depth_nm, lateral)` with the lateral boundary given (py_volumetric.rs:309-349).
+fn develop_fast_marching_lateral(
+    volume: &Grid3D<f64>,
+    resist: &ResistParams,
+    pixel_xy_nm: f64,
+    pixel_z_nm: f64,
+    lateral_boundary: DiffusionBoundary,
+) -> Grid3D<f64> {
+    // The binding's defaults `surface_rate_ratio=1.0, inhibition_depth_nm=0.0`
+    // (py_volumetric.rs:315-316).
+    let options = DevelopmentOptions {
+        surface_inhibition: parse_inhibition(1.0, 0.0),
+        lateral_boundary,
+    };
+    let latent = VolumetricLatentImage {
+        pac: volume.clone(),
+    };
+    volumetric::develop_fast_marching_with(&latent, resist, pixel_xy_nm, pixel_z_nm, &options)
+        .unwrap()
+}
+
+/// numpy's `median`: NaN when any value is NaN, else the middle value, or the mean of the two
+/// middle values for an even count.
+fn np_median(mut values: Vec<f64>) -> f64 {
+    assert!(!values.is_empty());
+    if values.iter().any(|v| v.is_nan()) {
+        return f64::NAN;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let n = values.len();
+    if n % 2 == 1 {
+        values[n / 2]
+    } else {
+        (values[n / 2 - 1] + values[n / 2]) / 2.0
+    }
+}
+
+#[test]
+fn level_set_agrees_with_fast_marching() {
+    // Python: tests/python/test_volumetric.py::test_level_set_agrees_with_fast_marching
+    // Not ported: the last check, that `develop_fast_marching(vol, resist, 8.0, dz)` equals the
+    // same call with `surface_rate_ratio=1.0, inhibition_depth_nm=0.0, lateral="reflecting"`
+    // spelled out. Those are the binding's defaults (py_volumetric.rs:315-317), so both calls
+    // reach core with the same arguments; core keeps no default of its own to compare.
+    let s = volumetric_setup();
+    let dz = THICKNESS_NM / NZ as f64;
+    let t_end = 30.0;
+    // `huv.develop_fast_marching(vol, resist, pixel_xy_nm=8.0, pixel_z_nm=dz, lateral="periodic")`.
+    let fmm = develop_fast_marching_lateral(
+        &s.volume,
+        &s.resist,
+        PIXEL_NM,
+        dz,
+        DiffusionBoundary::Periodic,
+    );
+    // `develop_level_set(vol, resist, dev_time_s=t_end, lateral="periodic")`: the api's
+    // `depletion="none"` (api.py:1514).
+    let ls = develop_level_set(&s.volume, &s.resist, t_end, DeveloperDepletion::None);
+    let (a, b) = (&fmm.data, &ls.arrival_times.data);
+    // Added: the two volumes have one shape (numpy compares them element by element).
+    assert_eq!(a.dim(), b.dim());
+    // `both = (a <= 0.9 * t_end) & np.isfinite(b)`; `rel = |a - b| / a` over `both`.
+    let rel: Vec<f64> = a
+        .iter()
+        .zip(b.iter())
+        .filter(|(&a, &b)| a <= 0.9 * t_end && b.is_finite())
+        .map(|(&a, &b)| (a - b).abs() / a)
+        .collect();
+    assert!(rel.len() > 100, "{} voxels in both", rel.len());
+    let median = np_median(rel);
+    assert!(median < 0.05, "median relative difference {median}");
+}
+
+/// `highuvlith.api.peb_car(volume, ...)` (api.py:1607-1647) through the binding's `peb_car`
+/// (py_volumetric.rs:796-851): `CarParams` from the arguments, then `apply_peb` with the
+/// chemically amplified model on the volume as the latent image. Returns the protected volume
+/// (`.protected`) and the bake's state (`.acid`, `.quencher`, `.neutralized_total`).
+#[allow(clippy::too_many_arguments)]
+fn peb_car(
+    volume: &Grid3D<f64>,
+    peb_time_s: f64,
+    k_amp: f64,
+    k_quench: f64,
+    quencher: f64,
+    acid_diffusivity_nm2_s: f64,
+    quencher_diffusivity_nm2_s: f64,
+    vertical_ratio: f64,
+    lateral_boundary: DiffusionBoundary,
+    max_time_step_s: Option<f64>,
+) -> (Grid3D<f64>, CarPebResult) {
+    let params = CarParams {
+        peb_time_s,
+        k_amp_per_s: k_amp,
+        k_quench_per_s: k_quench,
+        quencher_initial: quencher,
+        acid_diffusivity_nm2_s,
+        quencher_diffusivity_nm2_s,
+        vertical_diffusivity_ratio: vertical_ratio,
+        lateral_boundary,
+        max_time_step_s,
+    };
+    let mut latent = VolumetricLatentImage {
+        pac: volume.clone(),
+    };
+    let state = volumetric::apply_peb(&mut latent, &PebModel::ChemicallyAmplified(params))
+        .unwrap()
+        .expect("the CAR bake returns its state");
+    (latent.pac, state)
+}
+
+/// `peb_car(volume, quencher=q)` with the api's other defaults `peb_time_s=60.0, k_amp=0.1,
+/// k_quench=10.0, acid_diffusivity_nm2_s=2.0, quencher_diffusivity_nm2_s=0.5,
+/// vertical_ratio=1.0, lateral="periodic", max_time_step_s=None` (api.py:1610-1618).
+fn peb_car_quencher(volume: &Grid3D<f64>, quencher: f64) -> (Grid3D<f64>, CarPebResult) {
+    peb_car(
+        volume,
+        60.0,
+        0.1,
+        10.0,
+        quencher,
+        2.0,
+        0.5,
+        1.0,
+        DiffusionBoundary::Periodic,
+        None,
+    )
+}
+
+/// `np.random.default_rng(7).uniform(0.2, 1.0, size=(4, 8, 8))`, printed with `repr` by numpy
+/// 2.4.2 under Python 3.14.
+#[rustfmt::skip]
+const RNG_7_UNIFORM_0P2_1: [[[f64; 8]; 8]; 4] = [
+    [
+        [0.7000763732837336, 0.9177710407756604, 0.8205485521961549, 0.3801657519924735, 0.44013302792898035, 0.8988427563170096, 0.2042122436524598, 0.8569827347062131],
+        [0.837655543001637, 0.5743479622749766, 0.44242594145545083, 0.42274048968061867, 0.4038956701232997, 0.5560610447061173, 0.6036386071663626, 0.6427978816595941],
+        [0.9964002267475142, 0.8341295353710025, 0.6977433835529302, 0.991168118145508, 0.37224695858847917, 0.3281696270862757, 0.6900316834184247, 0.2351536063691067],
+        [0.22854422301887692, 0.6119110562170963, 0.5729648202602313, 0.9337342185542818, 0.7033810035928084, 0.6112941172796111, 0.5974987483148034, 0.3980119376218647],
+        [0.2094352204340047, 0.35392171518824855, 0.7536256967054714, 0.36048537918959617, 0.49562904848176537, 0.20298739364166077, 0.8640381838413965, 0.3235688648491519],
+        [0.4140794436510284, 0.9042657231846629, 0.6078326478947386, 0.8777201970926956, 0.7117737335540211, 0.7934167578894857, 0.27319648405043656, 0.632915057101191],
+        [0.60621778904028, 0.8970715013543046, 0.4890112472113261, 0.6785472537657705, 0.2474013138764029, 0.510105440888583, 0.4584290770065653, 0.3201597832563615],
+        [0.8530704830552606, 0.50355693724025, 0.9829983075289773, 0.6719933544084883, 0.684045003063881, 0.7103972646306658, 0.7411601950502307, 0.320630415334695],
+    ],
+    [
+        [0.5522507737505501, 0.39165116946361866, 0.5219986384831853, 0.2773632751453965, 0.9742624408390572, 0.372003229884704, 0.737412130089028, 0.44033606518325624],
+        [0.8992616209196036, 0.729771790670763, 0.3052926526466446, 0.8760594566996424, 0.9559585369159836, 0.9231334305567415, 0.6557753182874219, 0.31636796300874154],
+        [0.3539707959746659, 0.9423245477956196, 0.641861190133811, 0.34444199875912934, 0.907245515357176, 0.7132573641779847, 0.6557554195790464, 0.5010302689039361],
+        [0.5287642257257039, 0.3915913701454759, 0.2304458293529913, 0.9009750464874169, 0.5741841734512769, 0.6381081593709883, 0.4577306478241801, 0.8010599358839423],
+        [0.2201574966414083, 0.4977482180521632, 0.22428023550728932, 0.29831368176400747, 0.9737185883178943, 0.7262085840308116, 0.5425761971115851, 0.6189920863283843],
+        [0.8982473668518196, 0.47536853359682096, 0.6722327858317718, 0.746947498671635, 0.4843310216188097, 0.6152787891967921, 0.8121979066228181, 0.9273434511924402],
+        [0.32084982246145244, 0.9467355138459429, 0.20414309265234573, 0.8023820028782032, 0.8484214642537962, 0.30941124123406527, 0.5351229207305481, 0.8522050223960366],
+        [0.2114169517476885, 0.7027695582930327, 0.8344189264784273, 0.6104028662577669, 0.7806795364408697, 0.3811387861577153, 0.3588169183941383, 0.4905015604402813],
+    ],
+    [
+        [0.34352482205371726, 0.4768491512899828, 0.9584992491286518, 0.6586661740888968, 0.4720544539366719, 0.4172196958470282, 0.9616315925660178, 0.5555825677176907],
+        [0.9843158007044717, 0.6124181352850169, 0.6169329032209792, 0.9172324189728007, 0.7942139345720317, 0.6645222910822581, 0.5413196030690067, 0.9025502875346244],
+        [0.5293169199255108, 0.938207660934774, 0.25497228169748926, 0.5439974895209304, 0.6156118559022872, 0.9607505564654799, 0.40079939733180653, 0.8448313178096871],
+        [0.7411769599988748, 0.7736687234248985, 0.7036977462721629, 0.9772485667692641, 0.4661451673690599, 0.5186204477434965, 0.36232940177081296, 0.2405632442178164],
+        [0.37032655598027137, 0.9323715176991266, 0.8721350537267117, 0.2899245931940632, 0.6830232202534923, 0.5833571959116999, 0.6757478963906229, 0.7274200052872506],
+        [0.44532759271109756, 0.9690806757891656, 0.5726720280488999, 0.7024806838919255, 0.7081809471197706, 0.34711151720775296, 0.24949233452509934, 0.52921345879838],
+        [0.811224070750775, 0.8521774306334174, 0.7839913992016521, 0.2905639620201784, 0.9306838892248365, 0.8416292623978271, 0.9021530933196269, 0.6186433223801419],
+        [0.932508348080586, 0.23732179036310974, 0.2242310671452816, 0.21617245868491752, 0.40221494236196514, 0.3988558185671863, 0.35000266748477327, 0.6536446547083166],
+    ],
+    [
+        [0.2311886728264363, 0.6723102942678815, 0.33280892243777366, 0.7422989668538476, 0.2168602835551129, 0.4484561576425559, 0.9506730294916912, 0.6307171039017958],
+        [0.8492699221974007, 0.7264208652893807, 0.688600628490821, 0.3530021440679179, 0.6595157986062449, 0.23174913476720002, 0.8413315240734986, 0.9680567336209409],
+        [0.8832072570734762, 0.24056771677284897, 0.4709280667041748, 0.45440255828982584, 0.290173593378296, 0.7012894554624969, 0.8379665402930667, 0.4509771776017951],
+        [0.8902473879349878, 0.8377015302769037, 0.30331035317945987, 0.8134873253905243, 0.9060965759215347, 0.35782605586539723, 0.6589129435988186, 0.7109999728176823],
+        [0.68746740599408, 0.2769965421024348, 0.7289531688119594, 0.705563779743615, 0.8591083912016115, 0.8428101593042627, 0.46173456634612453, 0.7776378663412431],
+        [0.8938187100578848, 0.9143582065526317, 0.3292098615575994, 0.2213618800690277, 0.7206459547377829, 0.3717410181950107, 0.6509677794136555, 0.9558436238454728],
+        [0.5034556994020541, 0.4022196403074454, 0.5652080399694955, 0.725795130616587, 0.28087917428372705, 0.5044678108004342, 0.3069769510708182, 0.7299569772914031],
+        [0.8644420258105472, 0.501483025127026, 0.49737916221953465, 0.6316173271579477, 0.3720462237104749, 0.3979276732934167, 0.4638818266259313, 0.565940558510574],
+    ],
+];
+
+#[test]
+fn peb_car_exact_limit_and_mass_balance() {
+    // Python: tests/python/test_volumetric.py::test_peb_car_exact_limit_and_mass_balance
+    // The random volume is numpy's, copied in as `RNG_7_UNIFORM_0P2_1`. The sums here are
+    // ndarray's; they differ from numpy's in the last digits (ran: `acid0` is
+    // 101.69002546880469 here and 101.69002546880468 from numpy 2.4.2), far inside rel 1e-10.
+    let m_exp = ndarray::Array3::from_shape_fn((4, 8, 8), |(k, i, j)| RNG_7_UNIFORM_0P2_1[k][i][j]);
+    let vol = from_array(m_exp.clone(), (0.0, 16.0), (0.0, 16.0), (0.0, 20.0));
+
+    // No quencher, no diffusion: m = exp(-k_amp (1 - m_exp) t) exactly.
+    // `peb_car(vol, peb_time_s=30.0, k_amp=0.2, quencher=0.0, acid_diffusivity_nm2_s=0.0,
+    // quencher_diffusivity_nm2_s=0.0)`, the other arguments at the api's defaults.
+    let (exact, _) = peb_car(
+        &vol,
+        30.0,
+        0.2,
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        DiffusionBoundary::Periodic,
+        None,
+    );
+    assert_eq!(exact.data.dim(), m_exp.dim());
+    for (a, m) in exact.data.iter().zip(m_exp.iter()) {
+        let d = (-0.2 * (1.0 - m) * 30.0).exp();
+        // assert_allclose(rtol=1e-12), atol 0.
+        assert!((a - d).abs() <= 1e-12 * d.abs(), "{a} vs {d}");
+    }
+
+    // Coupled bake: acid + neutralized = initial acid, and (acid - quencher) is conserved by the
+    // 1:1 neutralization. `peb_car(vol, quencher=0.2)`.
+    let (protected, coupled) = peb_car_quencher(&vol, 0.2);
+    let acid0 = m_exp.mapv(|m| 1.0 - m).sum();
+    // pytest.approx(acid0, rel=1e-10).
+    assert_abs_diff_eq!(
+        coupled.acid.sum() + coupled.neutralized_total,
+        acid0,
+        epsilon = f64::max(1e-10 * acid0.abs(), 1e-12)
+    );
+    let conserved = acid0 - 0.2 * m_exp.len() as f64;
+    assert_abs_diff_eq!(
+        coupled.acid.sum() - coupled.quencher.sum(),
+        conserved,
+        epsilon = f64::max(1e-10 * conserved.abs(), 1e-12)
+    );
+    for &p in protected.data.iter() {
+        assert!((0.0..=1.0).contains(&p), "{p}");
+    }
+    // `peb_car(vol, quencher=0.4)`: more base leaves more of the resist protected.
+    let (more_base, _) = peb_car_quencher(&vol, 0.4);
+    let (more, less) = (
+        more_base.data.mean().unwrap(),
+        protected.data.mean().unwrap(),
+    );
+    assert!(more > less, "quencher 0.4: {more}, quencher 0.2: {less}");
+}
+
+#[test]
+fn volumetric_result_from_array_round_trip() {
+    // Python: tests/python/test_volumetric.py::test_volumetric_result_from_array_round_trip
+    // `VolumetricResult.from_array` (py_volumetric.rs:78-92) is `Grid3D::new` with its data
+    // replaced; `from_array` here does the same. Not ported:
+    // `np.testing.assert_array_equal(vol.values, values)`, the binding's copy of the array into
+    // the grid and its read-only view of it (py_volumetric.rs:86-90, 96-99), which core does not
+    // touch.
+    let values = ndarray::Array3::from_shape_fn((2, 3, 4), |(k, i, j)| (k * 12 + i * 4 + j) as f64);
+    let vol = from_array(values, (0.0, 8.0), (-3.0, 3.0), (0.0, 20.0));
+    // `vol.shape` is `(nz, ny, nx)` (py_volumetric.rs:135-138).
+    assert_eq!((vol.nz(), vol.ny(), vol.nx()), (2, 3, 4));
+    // `vol.x_nm` / `vol.z_nm` are the cell centres `x_at` / `z_at` (py_volumetric.rs:102-106,
+    // 116-120); assert_allclose with numpy's default rtol=1e-7, atol 0.
+    let x: Vec<f64> = (0..vol.nx()).map(|j| vol.x_at(j)).collect();
+    let z: Vec<f64> = (0..vol.nz()).map(|k| vol.z_at(k)).collect();
+    for (got, want) in [(x, vec![1.0, 3.0, 5.0, 7.0]), (z, vec![5.0, 15.0])] {
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for (a, d) in got.iter().zip(want.iter()) {
+            assert!((a - d).abs() <= 1e-7 * d.abs(), "{got:?} vs {want:?}");
+        }
+    }
+    // `from_array(values, (1.0, 0.0), (0.0, 1.0), (0.0, 1.0))` raises ValueError: core refuses
+    // the reversed x range.
+    assert!(Grid3D::<f64>::new(4, 3, 2, (1.0, 0.0), (0.0, 1.0), (0.0, 1.0)).is_err());
+}
+
+#[test]
+fn volumetric_result_shape_and_coords() {
+    // Python: tests/python/test_volumetric.py::test_volumetric_result_shape_and_coords
+    // Not ported: `values.dtype == np.float64`, the binding's array type; core's volume is a
+    // `Grid3D<f64>`.
+    let vol = volumetric_setup().volume;
+    // `vol.values` is a view of the grid's data (py_volumetric.rs:94-98) and `vol.shape` is
+    // `(nz, ny, nx)` (py_volumetric.rs:134-138).
+    assert_eq!(vol.data.dim(), (NZ, NY, NX));
+    assert_eq!((vol.nz(), vol.ny(), vol.nx()), (NZ, NY, NX));
+    // `vol.x_nm` / `y_nm` / `z_nm` are the cell centres `x_at` / `y_at` / `z_at`
+    // (py_volumetric.rs:103-120).
+    let x: Vec<f64> = (0..vol.nx()).map(|j| vol.x_at(j)).collect();
+    let y: Vec<f64> = (0..vol.ny()).map(|i| vol.y_at(i)).collect();
+    let z: Vec<f64> = (0..vol.nz()).map(|k| vol.z_at(k)).collect();
+    assert_eq!((x.len(), y.len(), z.len()), (NX, NY, NZ));
+    // z runs from the resist top downward, strictly increasing.
+    assert!(z.windows(2).all(|w| w[1] - w[0] > 0.0), "{z:?}");
 }

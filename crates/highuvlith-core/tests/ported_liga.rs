@@ -359,3 +359,149 @@ fn mo_si_multilayer_matches_cxro() {
     let (_, r_capped) = capped.peak(normal, u, 13.0, 14.0).unwrap();
     assert!(r_capped < 0.76, "capped peak {r_capped}");
 }
+
+/// numpy's `argmax`: the first index of the maximum, or of the first NaN when there is one.
+fn np_argmax(values: &[f64]) -> usize {
+    if let Some(i) = values.iter().position(|v| v.is_nan()) {
+        return i;
+    }
+    let mut best = 0;
+    for (i, &v) in values.iter().enumerate() {
+        if v > values[best] {
+            best = i;
+        }
+    }
+    best
+}
+
+/// numpy's `argmin` on NaN-free values: the first index of the minimum.
+fn np_argmin(values: &[f64]) -> usize {
+    let mut best = 0;
+    for (i, &v) in values.iter().enumerate() {
+        if v < values[best] {
+            best = i;
+        }
+    }
+    best
+}
+
+#[test]
+fn edge_profile_reproduces_fresnel_straight_edge() {
+    // Python: tests/python/test_liga.py::test_edge_profile_reproduces_fresnel_straight_edge
+    // Monochromatic 8 keV, opaque absorber (200 um Au), 100 um gap: the surface dose is the
+    // textbook straight-edge pattern - 1/4 of the open level at the geometric edge, first maximum
+    // 1.3704 at v = 1.2172 with v = x sqrt(2 / (lambda g)).
+    let lam: f64 = 1.23984193 / 8.0;
+    let g = 100e3;
+    let scale = (lam * g / 2.0).sqrt();
+    // `api.liga_edge_profile(spectrum_table=[(8.0, 1.0)], ...)` (api.py:584-638) passes the
+    // table on; the binding's `liga_edge_profile` (crates/highuvlith-py/src/py_xray.rs:334-412)
+    // turns it into a one-line `Tabulated` spectrum (py_xray.rs:85-96) and builds the stack with
+    // `build_liga_config` and its own defaults `energy_bins=100`, `absorber="Au"`,
+    // `membrane="Ti"`, `target_bottom_dose_kj_cm3=3.0`, damage 20.0 and Fresnel
+    // (py_xray.rs:336-353, 386-399), which `liga_config` writes out. The call's own arguments:
+    // resist 100 um, gap 100 um (liga_config's), absorber 200 um, membrane 0 um.
+    let spectrum = XraySpectrum::Tabulated {
+        energies_kev: vec![8.0],
+        relative_flux: vec![1.0],
+    };
+    let mut config = liga_config(spectrum, 100.0, 100, &[], None).unwrap();
+    config.absorber = BeamFilter::new(Compound::from_spec("Au").unwrap(), 200.0);
+    config.membrane = BeamFilter::new(Compound::from_spec("Ti").unwrap(), 0.0);
+    let p = deep_xray::fresnel_edge_profile_1d(&config, -400.0, 400.0, 0.5, &[0.0]).unwrap();
+    let x = &p.x_nm;
+    // `rel = p.dose_kj_cm3[0] / p.open_dose_kj_cm3[0]`.
+    let rel: Vec<f64> = p.dose_kj_cm3[0]
+        .iter()
+        .map(|d| d / p.open_dose_kj_cm3[0])
+        .collect();
+    assert_eq!(rel.len(), x.len());
+    // `rel[np.argmin(np.abs(x))] == pytest.approx(0.25, abs=1e-9)`.
+    let abs_x: Vec<f64> = x.iter().map(|v| v.abs()).collect();
+    let i0 = np_argmin(&abs_x);
+    assert_abs_diff_eq!(rel[i0], 0.25, epsilon = 1e-9);
+    // `i = np.argmax(rel)`; `rel[i] == pytest.approx(1.37044, rel=1e-4)`.
+    let i = np_argmax(&rel);
+    assert_abs_diff_eq!(rel[i], 1.37044, epsilon = f64::max(1e-4 * 1.37044, 1e-12));
+    // `x[i] / scale == pytest.approx(1.2172, abs=5e-3)`.
+    assert_abs_diff_eq!(x[i] / scale, 1.2172, epsilon = 5e-3);
+}
+
+#[test]
+fn edge_profile_sidewall_metrics() {
+    // Python: tests/python/test_liga.py::test_edge_profile_sidewall_metrics
+    // `api.liga_edge_profile(resist_thickness_um=200.0, energy_bins=24, x_min_nm=-2000.0,
+    // x_max_nm=2000.0, dx_nm=10.0, depths_um=[0.0, 100.0, 200.0])`: no spectrum selector, so the
+    // binding's `critical_energy_kev=6.23` (py_xray.rs:336) selects the relative bending magnet
+    // (py_xray.rs:173-183); the stack is the defaults `liga_config` writes out.
+    let config = liga_config(default_spectrum(), 200.0, 24, &[], None).unwrap();
+    let depths = [0.0, 100.0, 200.0];
+    let p = deep_xray::fresnel_edge_profile_1d(&config, -2000.0, 2000.0, 10.0, &depths).unwrap();
+    // `p.dose_kj_cm3.shape == (3, len(p.x_nm))`: the binding reshapes the rows into
+    // (rows, len(x_nm)) (py_xray.rs:265-272); here each row's length is checked, which is
+    // tighter than the reshape's total-length check.
+    assert_eq!(p.dose_kj_cm3.len(), 3);
+    for row in &p.dose_kj_cm3 {
+        assert_eq!(row.len(), p.x_nm.len());
+    }
+    // `p.open_dose_kj_cm3[-1] == pytest.approx(3.0, rel=1e-9)`.
+    let open_bottom = *p.open_dose_kj_cm3.last().unwrap();
+    assert_abs_diff_eq!(open_bottom, 3.0, epsilon = f64::max(1e-9 * 3.0, 1e-12));
+    let edges = p.edge_positions_nm(2.7);
+    assert!(edges.iter().all(|e| e.is_some()), "{edges:?}");
+    // `0.0 < angle < 5.0`: a `None` angle would raise in Python's comparison.
+    let angle = p
+        .sidewall_angle_deg(2.7)
+        .expect("a sidewall angle at threshold 2.7");
+    assert!(0.0 < angle && angle < 5.0, "sidewall angle {angle} deg");
+}
+
+#[test]
+fn window_clipping_is_reported() {
+    // Python: tests/python/test_liga.py::test_window_clipping_is_reported
+    // No membrane: the soft end of the bending-magnet spectrum reaches the resist, and the result
+    // reports the power outside the sampled energy window. The Python comment's "~4.6 %" is not
+    // asserted and is left out. `_quiet_liga(membrane_thickness_um=0.0, **SMALL)` keeps the api
+    // defaults `resist_thickness_um=500.0` and `energy_bins=100` (api.py:449-477) and the
+    // binding's `critical_energy_kev=6.23`; only the membrane's thickness changes.
+    let mut config = liga_config(default_spectrum(), 500.0, 100, &[], None).unwrap();
+    config.membrane = BeamFilter::new(Compound::from_spec("Ti").unwrap(), 0.0);
+    let r = simulate_liga(&config);
+    let w = r.exposure.window_power_fraction;
+    assert!(0.93 < w && w < 0.97, "window power fraction {w}");
+    let warnings = r.warnings();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("outside the sampled energy window")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn xray_optical_constants_match_cxro() {
+    // Python: tests/python/test_liga.py::test_xray_optical_constants_match_cxro
+    // CXRO calculator (henke.lbl.gov): Mo at 10.22 g/cm^3, 13.5 nm: delta = 0.0762065,
+    // beta = 0.00643542. `api.xray_optical_constants` is the binding's
+    // `xray_optical_constants` (py_xray.rs:703-723): with no density it takes
+    // `Material::with_default_density` (py_xray.rs:712), then `delta_beta` at each wavelength
+    // (py_xray.rs:718), its error turned into a ValueError.
+    let mo = Material::with_default_density("Mo").unwrap();
+    let (delta, beta) = mo.delta_beta(13.5).unwrap();
+    // pytest.approx(e, rel=5e-4): |a - e| <= max(5e-4 |e|, 1e-12).
+    assert_abs_diff_eq!(
+        delta,
+        0.0762065,
+        epsilon = f64::max(5e-4 * 0.0762065, 1e-12)
+    );
+    assert_abs_diff_eq!(
+        beta,
+        0.00643542,
+        epsilon = f64::max(5e-4 * 0.00643542, 1e-12)
+    );
+    // `xray_optical_constants("B4C", [6.7], density_g_cm3=2.52)`: `Material::new`.
+    let (d2, _) = Material::new("B4C", 2.52).unwrap().delta_beta(6.7).unwrap();
+    assert_abs_diff_eq!(d2, 0.00103261, epsilon = 3e-6);
+    // `xray_optical_constants("Mo", [100.0])` raises ValueError: core's range refusal.
+    assert!(mo.delta_beta(100.0).is_err());
+}
